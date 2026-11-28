@@ -7,7 +7,7 @@
 @using Microsoft.JSInterop
 
 @inject AsistenteIAService AsistenteService
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject UsuarioSesionService Sesion
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
@@ -15,7 +15,7 @@
 @inject IJSRuntime JS
 @inject AuditoriaService Auditoria
 
-<PageTitle>Asistente IA · Almacén</PageTitle>
+<PageTitle>Asistente IA · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud">
 
@@ -26,13 +26,13 @@
         </div>
 
         <div class="header-actions d-flex align-items-center gap-2">
-            @if (Sesion.VeTodasLasSedes)
+            @if (Sesion.VeTodasLasDependencias)
             {
                 <div class="conc-selector-compact" style="margin: 0;">
                     <i class="bi bi-geo-alt-fill"></i>
-                    <select @bind="_sedeSeleccionada" @bind:after="LimpiarChat">
-                        <option value="-1">🌟 Todas las sedes</option>
-                        @foreach (var s in _sedes)
+                    <select @bind="_dependenciaseleccionada" @bind:after="LimpiarChat">
+                        <option value="-1">🌟 Todas las dependencias</option> <!-- ✅ CAMBIADO -->
+                        @foreach (var s in _dependencias)
                         {
                             <option value="@s.Id">@s.Nombre</option>
                         }
@@ -186,8 +186,8 @@
     private bool _cargando = false;
     private List<PreguntaFrecuenteDTO> _preguntasFrecuentes = new();
     private List<MensajeChatDTO> _mensajes = new();
-    private List<SedeDTO> _sedes = new();
-    private int _sedeSeleccionada = -1;
+    private List<DependenciaDTO> _dependencias = new();
+    private int _dependenciaseleccionada = -1;
 
     protected override async Task OnInitializedAsync()
     {
@@ -199,10 +199,10 @@
 
         _preguntasFrecuentes = AsistenteIAService.ObtenerPreguntasFrecuentes();
 
-        if (Sesion.VeTodasLasSedes)
+        if (Sesion.VeTodasLasDependencias)
         {
-            _sedes = (await SedeRepo.ObtenerTodasAsync()).ToList();
-            _sedeSeleccionada = -1;
+            _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
+            _dependenciaseleccionada = -1;
         }
     }
 
@@ -225,8 +225,7 @@
 
         try
         {
-            // 👇 LE PASAMOS LA SEDE SELECCIONADA 👇
-            var respuesta = await AsistenteService.ResolverAsync(idPregunta, _sedeSeleccionada);
+            var respuesta = await AsistenteService.ResolverAsync(idPregunta, _dependenciaseleccionada);
 
             await Task.Delay(400);
 
@@ -241,7 +240,7 @@
 
             await Auditoria.RegistrarExportacionAsync(
                 "asistente_ia",
-                $"Pregunta: {pregunta.Titulo} (Sede: {_sedeSeleccionada})"
+                $"Pregunta: {pregunta.Titulo} (Dependencia: {_dependenciaseleccionada})"
             );
         }
         catch (Exception ex)

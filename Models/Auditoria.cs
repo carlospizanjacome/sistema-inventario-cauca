@@ -29,7 +29,7 @@ public class Auditoria
     public string? UserAgent { get; set; }
 
    
-    public int? SedeId { get; set; } // <--- AGREGAR ESTA LÍNEA
+    public int? DependenciaId { get; set; } // <--- AGREGAR ESTA LÍNEA
 
    
 }

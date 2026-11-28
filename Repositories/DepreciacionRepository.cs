@@ -4,6 +4,7 @@ using Almacen.Interfaces;
 using Almacen.Services;
 using Dapper;
 using Npgsql;
+using System.Data;
 
 namespace Almacen.Repositories;
 
@@ -19,10 +20,7 @@ public class DepreciacionRepository : IDepreciacionRepository
         _sesion = sesion;
     }
 
-    // ═══════════════════════════════════════════════════════
-    // REGLA DE NEGOCIO: MULTI-SEDE
-    // ═══════════════════════════════════════════════════════
-    private bool DebeFiltrarPorSede() => !_sesion.VeTodasLasSedes;
+    private bool DebeFiltrarPorSede() => !_sesion.VeTodasLasDependencias;
 
     private (string Sql, DynamicParameters Parametros) ConstruirFiltros(string alias)
     {
@@ -37,26 +35,85 @@ public class DepreciacionRepository : IDepreciacionRepository
 
         if (DebeFiltrarPorSede())
         {
-            condiciones.Add($"{alias}.sede_id = @SedeId");
-            parametros.Add("SedeId", _sesion.SedeId!.Value);
+            condiciones.Add($"{alias}.dependencia_id = @DependenciaId");
+            parametros.Add("DependenciaId", _sesion.DependenciaId!.Value);
         }
 
         var sql = condiciones.Count > 0 ? " AND " + string.Join(" AND ", condiciones) : string.Empty;
         return (sql, parametros);
     }
 
-    public async Task<IEnumerable<BienDepreciacionDTO>> ObtenerResumenBienesAsync()
+    // 🚀 CÁLCULO MASIVO EN 1 SEGUNDO (Actualiza todo en un solo viaje)
+    public async Task<int> EjecutarCalculoMasivoAsync()
     {
         var (filtroSql, parametros) = ConstruirFiltros("b");
 
-        // ✅ CORREGIDO: Agregamos c.codigo_cgn y usamos COALESCE para asegurar la vida útil
         var sql = $@"
+            UPDATE bienes b
+            SET 
+                depreciacion_acumulada = GREATEST(0, 
+                    ((b.valor_adquisicion - (b.valor_adquisicion * (COALESCE(v.valor_residual_pct, 0) / 100))) / v.vida_util_meses) 
+                    * (EXTRACT(YEAR FROM AGE(CURRENT_DATE, b.fecha_adquisicion)) * 12 + EXTRACT(MONTH FROM AGE(CURRENT_DATE, b.fecha_adquisicion)))
+                ),
+                valor_neto = GREATEST(0, b.valor_adquisicion - 
+                    ((b.valor_adquisicion - (b.valor_adquisicion * (COALESCE(v.valor_residual_pct, 0) / 100))) / v.vida_util_meses) 
+                    * (EXTRACT(YEAR FROM AGE(CURRENT_DATE, b.fecha_adquisicion)) * 12 + EXTRACT(MONTH FROM AGE(CURRENT_DATE, b.fecha_adquisicion)))
+                ),
+                fecha_ultimo_calculo = NOW(),
+                updated_at = NOW()
+            FROM catalogo_cgn v
+            WHERE b.vida_util_id = v.id 
+              AND b.tipo_bien = 'devolutivo'
+              AND b.activo = true
+              AND b.fecha_adquisicion IS NOT NULL
+              AND v.vida_util_meses > 0
+              {filtroSql};";
+
+        using var cn = new NpgsqlConnection(_cs);
+        return await cn.ExecuteAsync(sql, parametros);
+    }
+
+    // 🚀 PAGINACIÓN REAL EN SQL (Trae solo 25 registros de la base de datos)
+    public async Task<ResultadoPaginado<BienDepreciacionDTO>> ObtenerResumenBienesPaginadoAsync(int pagina, int tamano, string? filtroTexto, string? filtroEstado)
+    {
+        if (pagina < 1) pagina = 1;
+        if (tamano < 1) tamano = 25;
+
+        var (filtroSql, parametros) = ConstruirFiltros("b");
+
+        var condiciones = new List<string> {
+            "b.activo = TRUE",
+            "b.tipo_bien = 'devolutivo'",
+            "b.fecha_adquisicion IS NOT NULL"
+        };
+
+        if (!string.IsNullOrWhiteSpace(filtroTexto))
+        {
+            condiciones.Add("(b.codigo ILIKE @Buscar OR b.nombre ILIKE @Buscar)");
+            parametros.Add("Buscar", $"%{filtroTexto}%");
+        }
+
+        if (!string.IsNullOrWhiteSpace(filtroEstado))
+        {
+            if (filtroEstado == "activos") condiciones.Add("b.depreciacion_acumulada = 0");
+            else if (filtroEstado == "parcial") condiciones.Add("b.depreciacion_acumulada > 0 AND b.valor_neto > 0");
+            else if (filtroEstado == "completos") condiciones.Add("b.valor_neto = 0");
+        }
+
+        var whereExtra = " AND " + string.Join(" AND ", condiciones);
+
+        parametros.Add("Tamano", tamano);
+        parametros.Add("Offset", (pagina - 1) * tamano);
+
+        var sqlCount = $"SELECT COUNT(*) FROM bienes b WHERE 1=1 {filtroSql} {whereExtra};";
+
+        var sqlData = $@"
             SELECT
                 b.id                       AS BienId,
                 b.codigo,
                 b.nombre,
                 c.nombre                   AS CategoriaNombre,
-                c.codigo_cgn               AS CodigoCgn,
+                v.codigo_cgn               AS CodigoCgn,
                 b.fecha_adquisicion::timestamp AS FechaAdquisicion,
                 COALESCE(v.vida_util_meses, 60) AS VidaUtilMeses,
                 b.valor_adquisicion        AS ValorInicial,
@@ -66,38 +123,35 @@ public class DepreciacionRepository : IDepreciacionRepository
             FROM bienes b
             LEFT JOIN categorias c ON c.id = b.categoria_id
             LEFT JOIN catalogo_cgn v ON v.id = b.vida_util_id
-            WHERE b.activo = TRUE
-              AND b.tipo_bien = 'devolutivo'
-              AND b.fecha_adquisicion IS NOT NULL
-              {filtroSql}
-            ORDER BY b.nombre;";
+            WHERE 1=1 {filtroSql} {whereExtra}
+            ORDER BY b.nombre 
+            LIMIT @Tamano OFFSET @Offset;";
 
         using var cn = new NpgsqlConnection(_cs);
-        var lista = (await cn.QueryAsync<BienDepreciacionDTO>(sql, parametros)).ToList();
 
-        // Calcular campos derivados en memoria
+        var total = await cn.ExecuteScalarAsync<int>(sqlCount, parametros);
+        var items = (await cn.QueryAsync<BienDepreciacionDTO>(sqlData, parametros)).ToList();
+
+        // Calculamos los campos visuales SOLO para los 25 registros de esta página
         var hoy = DateTime.Today;
-        foreach (var b in lista)
+        foreach (var b in items)
         {
-            var meses = b.VidaUtilMeses ?? 60; // Valor por defecto si sigue null
-            b.DepreciacionMensual = meses > 0
-                ? Math.Round((b.ValorInicial - b.ValorResidual) / meses, 2)
-                : 0;
-
-            b.MesesTranscurridos = b.FechaAdquisicion.HasValue
-                ? ((hoy.Year - b.FechaAdquisicion.Value.Year) * 12)
-                  + (hoy.Month - b.FechaAdquisicion.Value.Month) + 1
-                : 0;
+            var meses = b.VidaUtilMeses ?? 60;
+            b.DepreciacionMensual = meses > 0 ? Math.Round((b.ValorInicial - b.ValorResidual) / meses, 2) : 0;
+            b.MesesTranscurridos = b.FechaAdquisicion.HasValue ? ((hoy.Year - b.FechaAdquisicion.Value.Year) * 12) + (hoy.Month - b.FechaAdquisicion.Value.Month) + 1 : 0;
 
             var valorADepreciar = b.ValorInicial - b.ValorResidual;
-            b.PorcentajeDepreciado = valorADepreciar > 0
-                ? Math.Round(b.DepreciacionAcumulada / valorADepreciar * 100, 2)
-                : 0;
-
+            b.PorcentajeDepreciado = valorADepreciar > 0 ? Math.Round(b.DepreciacionAcumulada / valorADepreciar * 100, 2) : 0;
             b.CompletamenteDepreciado = b.DepreciacionAcumulada >= valorADepreciar;
         }
 
-        return lista;
+        return new ResultadoPaginado<BienDepreciacionDTO>
+        {
+            Items = items,
+            TotalRegistros = total,
+            PaginaActual = pagina,
+            TamanoPagina = tamano
+        };
     }
 
     public async Task<IEnumerable<DepreciacionDTO>> ObtenerHistoricoAsync(int bienId)

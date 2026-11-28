@@ -1,48 +1,47 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace Almacen.DTOs;
-
-public class TrasladoDTO
+namespace Almacen.DTOs
 {
-    public int Id { get; set; }
+    public class TrasladoDTO
+    {
+        public int Id { get; set; }
 
-    [Required(ErrorMessage = "El bien es obligatorio")]
-    public int BienId { get; set; }
+        // ✅ Agregado para solucionar el error del Repositorio
+        public int? InstitucionId { get; set; }
 
-    public int? AulaOrigenId { get; set; }
+        [Required(ErrorMessage = "El bien es obligatorio")]
+        public int BienId { get; set; }
 
-    [Required(ErrorMessage = "El aula destino es obligatoria")]
-    public int AulaDestinoId { get; set; }
+        public string? BienNombre { get; set; }
+        public string? BienCodigo { get; set; }
 
-    public int? FuncionarioAnteriorId { get; set; }
+        [Required(ErrorMessage = "La fecha es obligatoria")]
+        public DateTime? FechaTraslado { get; set; }
 
-    public int? FuncionarioNuevoId { get; set; }
+        // ✅ CAMBIADO: Ubicaciones
+        public int? UbicacionOrigenId { get; set; }
+        public string? UbicacionOrigenNombre { get; set; }
 
-    [Required(ErrorMessage = "La fecha es obligatoria")]
-    public DateTime? FechaTraslado { get; set; } = DateTime.Today;
+        [Required(ErrorMessage = "La ubicación destino es obligatoria")]
+        public int? UbicacionDestinoId { get; set; }
+        public string? UbicacionDestinoNombre { get; set; }
 
-    public string? Motivo { get; set; }
+        // ✅ CAMBIADO: Funcionarios (Cuentadantes)
+        public int? FuncionarioAnteriorId { get; set; }
+        public string? FuncionarioAnteriorNombre { get; set; }
 
-    public int InstitucionId { get; set; }
+        public int? FuncionarioNuevoId { get; set; }
+        public string? FuncionarioNuevoNombre { get; set; }
 
-    // ⬇️ NUEVO — Soporte multi-sede
-    public int? SedeId { get; set; }
+        // Dependencia (Sede)
+        public int? DependenciaId { get; set; }
+        public string? DependenciaNombre { get; set; }
 
-    // ═══════════════════════════════════════════════════════════
-    // PROPIEDADES DE SOFT-DELETE (ANULACIÓN)
-    // ═══════════════════════════════════════════════════════════
-    public bool Anulada { get; set; }
-    public int? AnuladaPor { get; set; }
-    public DateTime? AnuladaFecha { get; set; }
-    public string? AnuladaMotivo { get; set; }
-    // ═══════════════════════════════════════════════════════════
+        [Required(ErrorMessage = "El motivo es obligatorio")]
+        public string Motivo { get; set; } = string.Empty;
 
-    // ── Navegación (read-only) ──
-    public string? BienCodigo { get; set; }
-    public string? BienNombre { get; set; }
-    public string? AulaOrigenNombre { get; set; }
-    public string? AulaDestinoNombre { get; set; }
-    public string? FuncionarioAnteriorNombre { get; set; }
-    public string? FuncionarioNuevoNombre { get; set; }
-    public string? SedeNombre { get; set; } // ⬅️ NUEVO
+        public bool Anulada { get; set; } = false;
+        public DateTime? AnuladaFecha { get; set; }
+        public string? AnuladaMotivo { get; set; }
+    }
 }

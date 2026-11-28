@@ -18,7 +18,7 @@
         public string? InstitucionNombre { get; set; }
 
         // ⬇️ NUEVAS — Soporte multi-sede
-        public int? SedeId { get; set; }
-        public string? SedeNombre { get; set; }
+        public int? DependenciaId { get; set; }
+        public string? DependenciaNombre { get; set; }
     }
 }

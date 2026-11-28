@@ -25,13 +25,13 @@ public class AuditoriaRepository : IAuditoriaRepository
     {
         const string sql = @"
             INSERT INTO auditoria (
-                institucion_id, sede_id, usuario_id, usuario_email, usuario_nombre,
+                institucion_id, dependencia_id, usuario_id, usuario_email, usuario_nombre,
                 fecha_hora, operacion, modulo, severidad,
                 objeto_tipo, objeto_id, objeto_codigo, objeto_descripcion,
                 valor_antes, valor_despues, motivo, documento_referencia,
                 ip, user_agent
             ) VALUES (
-                @InstitucionId, @SedeId, @UsuarioId, @UsuarioEmail, @UsuarioNombre,
+                @InstitucionId, @DependenciaId, @UsuarioId, @UsuarioEmail, @UsuarioNombre,
                 @FechaHora, @Operacion, @Modulo, @Severidad,
                 @ObjetoTipo, @ObjetoId, @ObjetoCodigo, @ObjetoDescripcion,
                 @ValorAntes, @ValorDespues, @Motivo, @DocumentoReferencia,
@@ -48,9 +48,9 @@ public class AuditoriaRepository : IAuditoriaRepository
             _sesion.EsSuperAdmin, _sesion.InstitucionId, tabla: "a");
 
         // FILTRO MULTI-SEDE
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            filtro += " AND a.sede_id = @SedeId";
+            filtro += " AND a.dependencia_id = @DependenciaId";
         }
 
         var where = ConstruirWhere(f, filtro);
@@ -83,9 +83,9 @@ public class AuditoriaRepository : IAuditoriaRepository
         p.Add("Offset", (f.Pagina - 1) * f.Tamano);
         p.Add("Tamano", f.Tamano);
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            p.Add("SedeId", _sesion.SedeId.Value, DbType.Int32);
+            p.Add("DependenciaId", _sesion.DependenciaId.Value, DbType.Int32);
         }
 
         using var cn = new NpgsqlConnection(_cs);
@@ -106,9 +106,9 @@ public class AuditoriaRepository : IAuditoriaRepository
         var (filtro, param) = FiltroInstitucion.Construir(
             _sesion.EsSuperAdmin, _sesion.InstitucionId, tabla: "a");
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            filtro += " AND a.sede_id = @SedeId";
+            filtro += " AND a.dependencia_id = @DependenciaId";
         }
 
         var sql = $@"
@@ -123,9 +123,9 @@ public class AuditoriaRepository : IAuditoriaRepository
         WHERE 1=1 {filtro};";
 
         var p = ObtenerParametrosBase(param);
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            p.Add("SedeId", _sesion.SedeId.Value, DbType.Int32);
+            p.Add("DependenciaId", _sesion.DependenciaId.Value, DbType.Int32);
         }
 
         using var cn = new NpgsqlConnection(_cs);
@@ -137,9 +137,9 @@ public class AuditoriaRepository : IAuditoriaRepository
         var (filtro, param) = FiltroInstitucion.Construir(
             _sesion.EsSuperAdmin, _sesion.InstitucionId, tabla: "a");
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            filtro += " AND a.sede_id = @SedeId";
+            filtro += " AND a.dependencia_id = @DependenciaId";
         }
 
         var sql = $@"
@@ -152,9 +152,9 @@ public class AuditoriaRepository : IAuditoriaRepository
             ORDER BY 2;";
 
         var p = ObtenerParametrosBase(param);
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            p.Add("SedeId", _sesion.SedeId.Value, DbType.Int32);
+            p.Add("DependenciaId", _sesion.DependenciaId.Value, DbType.Int32);
         }
 
         using var cn = new NpgsqlConnection(_cs);

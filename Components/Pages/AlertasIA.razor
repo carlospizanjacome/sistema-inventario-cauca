@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 
 @using Almacen.DTOs
+@using Almacen.Helpers
 @using Almacen.Services
 @using Microsoft.JSInterop
 
@@ -22,7 +23,6 @@
             <p class="subtitle">Detección automática de problemas en el inventario</p>
         </div>
 
-        @* Solo queda el botón de re-escanear *@
         <div class="header-actions">
             <button class="btn-export-cgn" @onclick="RefrescarAlertas" disabled="@_refrescando">
                 <i class="bi @(_refrescando ? "bi-hourglass-split" : "bi-arrow-clockwise")"></i>
@@ -42,48 +42,47 @@
     }
     else
     {
-        <div class="card-table">
+        <div class="card-table" style="display:flex; flex-direction:column; flex:1; min-height:0; overflow:hidden;">
 
-            <!-- ═══ TABS ═══ -->
-            <div class="cd-tabs">
+            <!-- ═══ TABS (Fijos arriba) ═══ -->
+            <div class="cd-tabs" style="flex-shrink:0;">
                 <button class="cd-tab @(_tab == 0 ? "active" : "")" @onclick="() => _tab = 0">
                     <i class="bi bi-speedometer2"></i> Resumen
                 </button>
                 <button class="cd-tab @(_tab == 1 ? "active" : "")" @onclick="() => _tab = 1">
                     <i class="bi bi-box-seam"></i> Stock Crítico
-                    @if (_stock.Count > 0)
+                    @if ((_resumen?.TotalStock ?? 0) > 0)
                     {
-                        <span class="cd-tab-badge">@_stock.Count</span>
+                        <span class="cd-tab-badge">@_resumen?.TotalStock</span>
                     }
                 </button>
                 <button class="cd-tab @(_tab == 2 ? "active" : "")" @onclick="() => _tab = 2">
                     <i class="bi bi-clock-history"></i> Préstamos Vencidos
-                    @if (_prestamos.Count > 0)
+                    @if ((_resumen?.TotalPrestamos ?? 0) > 0)
                     {
-                        <span class="cd-tab-badge">@_prestamos.Count</span>
+                        <span class="cd-tab-badge">@_resumen?.TotalPrestamos</span>
                     }
                 </button>
                 <button class="cd-tab @(_tab == 3 ? "active" : "")" @onclick="() => _tab = 3">
                     <i class="bi bi-person-dash"></i> Sin Responsable
-                    @if (_sinResponsable.Count > 0)
+                    @if ((_resumen?.TotalSinResponsable ?? 0) > 0)
                     {
-                        <span class="cd-tab-badge">@_sinResponsable.Count</span>
+                        <span class="cd-tab-badge">@_resumen?.TotalSinResponsable</span>
                     }
                 </button>
                 <button class="cd-tab @(_tab == 4 ? "active" : "")" @onclick="() => _tab = 4">
                     <i class="bi bi-geo-alt"></i> Sin Ubicación
-                    @if (_sinUbicacion.Count > 0)
+                    @if ((_resumen?.TotalSinUbicacion ?? 0) > 0)
                     {
-                        <span class="cd-tab-badge">@_sinUbicacion.Count</span>
+                        <span class="cd-tab-badge">@_resumen?.TotalSinUbicacion</span>
                     }
                 </button>
             </div>
 
-            <div class="table-responsive">
-
-                <!-- ═══ TAB 0: RESUMEN ═══ -->
-                @if (_tab == 0)
-                {
+            <!-- ═══ TAB 0: RESUMEN (sin paginación) ═══ -->
+            @if (_tab == 0)
+            {
+                <div style="flex:1; overflow-y:auto; min-height:0;">
                     <div class="cd-content">
                         <div class="cd-kpi-grid">
                             <div class="cd-kpi">
@@ -121,49 +120,51 @@
                         <h3 class="cd-section-title"><i class="bi bi-list-check"></i> Alertas Detectadas</h3>
 
                         <div class="ai-resumen-grid">
-                            <div class="ai-resumen-card @(_stock.Count > 0 ? "tiene-alerta" : "")">
+                            <div class="ai-resumen-card @((_resumen?.TotalStock ?? 0) > 0 ? "tiene-alerta" : "")">
                                 <div class="ai-resumen-icon red"><i class="bi bi-box-seam"></i></div>
                                 <div class="ai-resumen-info">
                                     <h4>Stock Crítico</h4>
                                     <p>Consumibles por debajo del mínimo</p>
-                                    <span class="ai-resumen-count">@_stock.Count</span>
+                                    <span class="ai-resumen-count">@_resumen?.TotalStock</span>
                                 </div>
                             </div>
-                            <div class="ai-resumen-card @(_prestamos.Count > 0 ? "tiene-alerta" : "")">
+                            <div class="ai-resumen-card @((_resumen?.TotalPrestamos ?? 0) > 0 ? "tiene-alerta" : "")">
                                 <div class="ai-resumen-icon orange"><i class="bi bi-clock-history"></i></div>
                                 <div class="ai-resumen-info">
                                     <h4>Préstamos Vencidos</h4>
                                     <p>Bienes no devueltos en fecha</p>
-                                    <span class="ai-resumen-count">@_prestamos.Count</span>
+                                    <span class="ai-resumen-count">@_resumen?.TotalPrestamos</span>
                                 </div>
                             </div>
-                            <div class="ai-resumen-card @(_sinResponsable.Count > 0 ? "tiene-alerta" : "")">
+                            <div class="ai-resumen-card @((_resumen?.TotalSinResponsable ?? 0) > 0 ? "tiene-alerta" : "")">
                                 <div class="ai-resumen-icon blue"><i class="bi bi-person-dash"></i></div>
                                 <div class="ai-resumen-info">
                                     <h4>Sin Responsable</h4>
                                     <p>Bienes sin funcionario asignado</p>
-                                    <span class="ai-resumen-count">@_sinResponsable.Count</span>
+                                    <span class="ai-resumen-count">@_resumen?.TotalSinResponsable</span>
                                 </div>
                             </div>
-                            <div class="ai-resumen-card @(_sinUbicacion.Count > 0 ? "tiene-alerta" : "")">
+                            <div class="ai-resumen-card @((_resumen?.TotalSinUbicacion ?? 0) > 0 ? "tiene-alerta" : "")">
                                 <div class="ai-resumen-icon purple"><i class="bi bi-geo-alt"></i></div>
                                 <div class="ai-resumen-info">
                                     <h4>Sin Ubicación</h4>
                                     <p>Bienes sin aula asignada</p>
-                                    <span class="ai-resumen-count">@_sinUbicacion.Count</span>
+                                    <span class="ai-resumen-count">@_resumen?.TotalSinUbicacion</span>
                                 </div>
                             </div>
                         </div>
                     </div>
-                }
+                </div>
+            }
 
-                <!-- ═══ TAB 1: STOCK CRÍTICO ═══ -->
-                @if (_tab == 1)
-                {
+            <!-- ═══ TAB 1: STOCK CRÍTICO ═══ -->
+            @if (_tab == 1)
+            {
+                <div class="table-responsive" style="flex:1; overflow-y:auto; min-height:0;">
                     <div class="cd-content">
                         <h3 class="cd-section-title"><i class="bi bi-box-seam"></i> Consumibles con Stock Crítico</h3>
 
-                        @if (!_stock.Any())
+                        @if (_paginaStock is null || !_paginaStock.Items.Any())
                         {
                             <div class="cd-empty">
                                 <i class="bi bi-check-circle"></i>
@@ -186,7 +187,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var s in _stock)
+                                    @foreach (var s in _paginaStock.Items)
                                     {
                                         <tr>
                                             <td><code>@s.Codigo</code></td>
@@ -207,15 +208,27 @@
                             </table>
                         }
                     </div>
-                }
-
-                <!-- ═══ TAB 2: PRÉSTAMOS VENCIDOS ═══ -->
-                @if (_tab == 2)
+                </div>
+                <!-- ✅ Paginador FUERA del scroll -->
+                @if (_paginaStock is not null && _paginaStock.TotalRegistros > 0)
                 {
+                    <div style="flex-shrink:0; padding: 10px 15px; border-top: 1px solid #e5e7eb; background: #fff;">
+                        <Paginador T="AlertaStockDTO"
+                                   Resultado="_paginaStock"
+                                   OnCambioPagina="CambioPaginaStock"
+                                   OnCambioTamano="CambioTamanoStock" />
+                    </div>
+                }
+            }
+
+            <!-- ═══ TAB 2: PRÉSTAMOS VENCIDOS ═══ -->
+            @if (_tab == 2)
+            {
+                <div class="table-responsive" style="flex:1; overflow-y:auto; min-height:0;">
                     <div class="cd-content">
                         <h3 class="cd-section-title"><i class="bi bi-clock-history"></i> Préstamos Vencidos</h3>
 
-                        @if (!_prestamos.Any())
+                        @if (_paginaPrestamos is null || !_paginaPrestamos.Items.Any())
                         {
                             <div class="cd-empty">
                                 <i class="bi bi-check-circle"></i>
@@ -236,7 +249,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var p in _prestamos)
+                                    @foreach (var p in _paginaPrestamos.Items)
                                     {
                                         <tr>
                                             <td>
@@ -260,15 +273,26 @@
                             </table>
                         }
                     </div>
-                }
-
-                <!-- ═══ TAB 3: SIN RESPONSABLE ═══ -->
-                @if (_tab == 3)
+                </div>
+                @if (_paginaPrestamos is not null && _paginaPrestamos.TotalRegistros > 0)
                 {
+                    <div style="flex-shrink:0; padding: 10px 15px; border-top: 1px solid #e5e7eb; background: #fff;">
+                        <Paginador T="AlertaPrestamoDTO"
+                                   Resultado="_paginaPrestamos"
+                                   OnCambioPagina="CambioPaginaPrestamos"
+                                   OnCambioTamano="CambioTamanoPrestamos" />
+                    </div>
+                }
+            }
+
+            <!-- ═══ TAB 3: SIN RESPONSABLE ═══ -->
+            @if (_tab == 3)
+            {
+                <div class="table-responsive" style="flex:1; overflow-y:auto; min-height:0;">
                     <div class="cd-content">
                         <h3 class="cd-section-title"><i class="bi bi-person-dash"></i> Bienes sin Responsable Asignado</h3>
 
-                        @if (!_sinResponsable.Any())
+                        @if (_paginaSinResponsable is null || !_paginaSinResponsable.Items.Any())
                         {
                             <div class="cd-empty">
                                 <i class="bi bi-check-circle"></i>
@@ -288,7 +312,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var b in _sinResponsable)
+                                    @foreach (var b in _paginaSinResponsable.Items)
                                     {
                                         <tr>
                                             <td><code>@b.Codigo</code></td>
@@ -316,15 +340,26 @@
                             </table>
                         }
                     </div>
-                }
-
-                <!-- ═══ TAB 4: SIN UBICACIÓN ═══ -->
-                @if (_tab == 4)
+                </div>
+                @if (_paginaSinResponsable is not null && _paginaSinResponsable.TotalRegistros > 0)
                 {
+                    <div style="flex-shrink:0; padding: 10px 15px; border-top: 1px solid #e5e7eb; background: #fff;">
+                        <Paginador T="AlertaSinResponsableDTO"
+                                   Resultado="_paginaSinResponsable"
+                                   OnCambioPagina="CambioPaginaSinResponsable"
+                                   OnCambioTamano="CambioTamanoSinResponsable" />
+                    </div>
+                }
+            }
+
+            <!-- ═══ TAB 4: SIN UBICACIÓN ═══ -->
+            @if (_tab == 4)
+            {
+                <div class="table-responsive" style="flex:1; overflow-y:auto; min-height:0;">
                     <div class="cd-content">
                         <h3 class="cd-section-title"><i class="bi bi-geo-alt"></i> Bienes sin Ubicación Asignada</h3>
 
-                        @if (!_sinUbicacion.Any())
+                        @if (_paginaSinUbicacion is null || !_paginaSinUbicacion.Items.Any())
                         {
                             <div class="cd-empty">
                                 <i class="bi bi-check-circle"></i>
@@ -344,7 +379,7 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var b in _sinUbicacion)
+                                    @foreach (var b in _paginaSinUbicacion.Items)
                                     {
                                         <tr>
                                             <td><code>@b.Codigo</code></td>
@@ -372,9 +407,17 @@
                             </table>
                         }
                     </div>
+                </div>
+                @if (_paginaSinUbicacion is not null && _paginaSinUbicacion.TotalRegistros > 0)
+                {
+                    <div style="flex-shrink:0; padding: 10px 15px; border-top: 1px solid #e5e7eb; background: #fff;">
+                        <Paginador T="AlertaSinUbicacionDTO"
+                                   Resultado="_paginaSinUbicacion"
+                                   OnCambioPagina="CambioPaginaSinUbicacion"
+                                   OnCambioTamano="CambioTamanoSinUbicacion" />
+                    </div>
                 }
-
-            </div>
+            }
         </div>
     }
 </div>
@@ -384,15 +427,22 @@
     private bool _refrescando = false;
     private int _tab = 0;
 
-    private List<AlertaStockDTO> _stock = new();
-    private List<AlertaPrestamoDTO> _prestamos = new();
-    private List<AlertaSinResponsableDTO> _sinResponsable = new();
-    private List<AlertaSinUbicacionDTO> _sinUbicacion = new();
+    private ResumenAlertasDTO? _resumen;
+    private ResultadoPaginado<AlertaStockDTO>? _paginaStock;
+    private ResultadoPaginado<AlertaPrestamoDTO>? _paginaPrestamos;
+    private ResultadoPaginado<AlertaSinResponsableDTO>? _paginaSinResponsable;
+    private ResultadoPaginado<AlertaSinUbicacionDTO>? _paginaSinUbicacion;
 
-    private int TotalAlertas => _stock.Count + _prestamos.Count + _sinResponsable.Count + _sinUbicacion.Count;
-    private int Criticas => _stock.Count(s => s.Severidad == "CRITICO") + _prestamos.Count(p => p.Severidad == "CRITICO");
-    private int Altas => _stock.Count(s => s.Severidad == "ALTO") + _prestamos.Count(p => p.Severidad == "ALTO");
-    private int Medias => _stock.Count(s => s.Severidad == "MEDIO") + _prestamos.Count(p => p.Severidad == "MEDIO");
+    private int _pagStock = 1;
+    private int _pagPrestamos = 1;
+    private int _pagSinResp = 1;
+    private int _pagSinUbi = 1;
+    private int _tamano = 25;
+
+    private int TotalAlertas => (_resumen?.TotalStock ?? 0) + (_resumen?.TotalPrestamos ?? 0) + (_resumen?.TotalSinResponsable ?? 0) + (_resumen?.TotalSinUbicacion ?? 0);
+    private int Criticas => _resumen?.Criticas ?? 0;
+    private int Altas => _resumen?.Altas ?? 0;
+    private int Medias => _resumen?.Medias ?? 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -412,18 +462,19 @@
 
         try
         {
-            // Ya no se le pasa la sede al servicio, él la toma de la sesión global
-            var t1 = AlertasService.ObtenerAlertasStockAsync();
-            var t2 = AlertasService.ObtenerAlertasPrestamosAsync();
-            var t3 = AlertasService.ObtenerAlertasSinResponsableAsync();
-            var t4 = AlertasService.ObtenerAlertasSinUbicacionAsync();
+            var t1 = AlertasService.ObtenerResumenAsync();
+            var t2 = AlertasService.ObtenerAlertasStockAsync(_pagStock, _tamano);
+            var t3 = AlertasService.ObtenerAlertasPrestamosAsync(_pagPrestamos, _tamano);
+            var t4 = AlertasService.ObtenerAlertasSinResponsableAsync(_pagSinResp, _tamano);
+            var t5 = AlertasService.ObtenerAlertasSinUbicacionAsync(_pagSinUbi, _tamano);
 
-            await Task.WhenAll(t1, t2, t3, t4);
+            await Task.WhenAll(t1, t2, t3, t4, t5);
 
-            _stock = (await t1).ToList();
-            _prestamos = (await t2).ToList();
-            _sinResponsable = (await t3).ToList();
-            _sinUbicacion = (await t4).ToList();
+            _resumen = await t1;
+            _paginaStock = await t2;
+            _paginaPrestamos = await t3;
+            _paginaSinResponsable = await t4;
+            _paginaSinUbicacion = await t5;
         }
         catch (Exception ex)
         {
@@ -435,6 +486,18 @@
             StateHasChanged();
         }
     }
+
+    private async Task CambioPaginaStock(int p) { _pagStock = p; _paginaStock = await AlertasService.ObtenerAlertasStockAsync(_pagStock, _tamano); StateHasChanged(); }
+    private async Task CambioTamanoStock(int t) { _tamano = t; _pagStock = 1; _paginaStock = await AlertasService.ObtenerAlertasStockAsync(_pagStock, _tamano); StateHasChanged(); }
+
+    private async Task CambioPaginaPrestamos(int p) { _pagPrestamos = p; _paginaPrestamos = await AlertasService.ObtenerAlertasPrestamosAsync(_pagPrestamos, _tamano); StateHasChanged(); }
+    private async Task CambioTamanoPrestamos(int t) { _tamano = t; _pagPrestamos = 1; _paginaPrestamos = await AlertasService.ObtenerAlertasPrestamosAsync(_pagPrestamos, _tamano); StateHasChanged(); }
+
+    private async Task CambioPaginaSinResponsable(int p) { _pagSinResp = p; _paginaSinResponsable = await AlertasService.ObtenerAlertasSinResponsableAsync(_pagSinResp, _tamano); StateHasChanged(); }
+    private async Task CambioTamanoSinResponsable(int t) { _tamano = t; _pagSinResp = 1; _paginaSinResponsable = await AlertasService.ObtenerAlertasSinResponsableAsync(_pagSinResp, _tamano); StateHasChanged(); }
+
+    private async Task CambioPaginaSinUbicacion(int p) { _pagSinUbi = p; _paginaSinUbicacion = await AlertasService.ObtenerAlertasSinUbicacionAsync(_pagSinUbi, _tamano); StateHasChanged(); }
+    private async Task CambioTamanoSinUbicacion(int t) { _tamano = t; _pagSinUbi = 1; _paginaSinUbicacion = await AlertasService.ObtenerAlertasSinUbicacionAsync(_pagSinUbi, _tamano); StateHasChanged(); }
 
     private async Task RefrescarAlertas()
     {

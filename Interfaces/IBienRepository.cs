@@ -30,4 +30,9 @@ public interface IBienRepository
     // ✨ NUEVOS — Verificación de duplicados por código contable
     Task<Bien?> ObtenerPorCodigoAsync(string codigo);
     Task<bool> ExisteCodigoAsync(string codigo);
+
+    Task<string> GenerarCodigoArticuloAsync(int categoriaId);
+
+
+    Task<IEnumerable<BienBusquedaDTO>> BuscarParaEntradaAsync(string? filtro, int limite = 20);
 }

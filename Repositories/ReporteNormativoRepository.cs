@@ -201,10 +201,10 @@ public class ReporteNormativoRepository : IReporteNormativoRepository
 
         var parametros = new DynamicParameters(paramBase);
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            filtro += " AND e.sede_id = @SedeId";
-            parametros.Add("SedeId", _sesion.SedeId.Value);
+            filtro += " AND e.dependencia_id = @DependenciaId";
+            parametros.Add("DependenciaId", _sesion.DependenciaId.Value);
         }
 
         // ✅ CORREGIDO: Hacemos JOIN con bienes y filtramos para que solo salgan bienes Activos
@@ -244,10 +244,10 @@ public class ReporteNormativoRepository : IReporteNormativoRepository
 
         var parametros = new DynamicParameters(paramBase);
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            filtro += " AND m.sede_id = @SedeId";
-            parametros.Add("SedeId", _sesion.SedeId.Value);
+            filtro += " AND m.dependencia_id = @DependenciaId";
+            parametros.Add("DependenciaId", _sesion.DependenciaId.Value);
         }
 
         var sql = $@"

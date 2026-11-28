@@ -1,10 +1,12 @@
-﻿
-@page "/imprimir-qr"
+﻿@page "/imprimir-qr"
 @rendermode InteractiveServer
 
 @using Almacen.DTOs
 @using Almacen.Interfaces
+@using Almacen.Models
 @using Almacen.Services
+@using Almacen.Helpers
+@using Almacen.Components.Shared
 @using Microsoft.JSInterop
 
 @inject IBienRepository BienRepo
@@ -14,14 +16,15 @@
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
 @inject ToastService Toast
+@inject UsuarioSesionService Sesion
 
-<PageTitle>Imprimir QRs · Almacén</PageTitle>
+<PageTitle>Imprimir QRs · Alcaldía de Popayán</PageTitle>
 
 <div class="qr-container no-print">
     <div class="page-header">
         <div>
             <h1><i class="bi bi-qr-code"></i> Generación de QRs</h1>
-            <p class="subtitle">Imprime etiquetas QR para pegar en los bienes</p>
+            <p class="subtitle">Imprime etiquetas QR para pegar en los bienes de la entidad</p>
         </div>
         <button class="btn-imprimir" @onclick="Imprimir" disabled="@_cargando">
             <i class="bi bi-printer-fill"></i>
@@ -33,7 +36,7 @@
     <div class="filtros-card">
         <div class="filtro-field">
             <label>Categoría</label>
-            <select @bind="_filtroCategoria">
+            <select @bind="_filtroCategoriaId" @bind:after="AplicarFiltros">
                 <option value="">Todas</option>
                 @foreach (var c in _categorias)
                 {
@@ -43,7 +46,7 @@
         </div>
         <div class="filtro-field">
             <label>Tipo</label>
-            <select @bind="_filtroTipo">
+            <select @bind="_filtroTipo" @bind:after="AplicarFiltros">
                 <option value="">Todos</option>
                 <option value="devolutivo">Devolutivo</option>
                 <option value="consumo">Consumo</option>
@@ -51,14 +54,14 @@
         </div>
         <div class="filtro-field">
             <label>Buscar</label>
-            <input type="text" placeholder="Código o nombre…" @bind="_filtroTexto" @bind:event="oninput" />
+            <input type="text" placeholder="Código o nombre…" @bind="_filtroTexto" @bind:event="oninput" @bind:after="BuscarConDebounce" />
         </div>
         <div class="filtro-field">
             <label>Incluir inactivos</label>
-            <input type="checkbox" @bind="_incluirInactivos" />
+            <input type="checkbox" @bind="_incluirInactivos" @bind:after="AplicarFiltros" />
         </div>
         <div class="filtro-info">
-            <strong>@BienesFiltrados.Count()</strong> bienes seleccionados
+            <strong>@(_pagina?.TotalRegistros ?? 0)</strong> bienes seleccionados
         </div>
     </div>
 </div>
@@ -67,12 +70,12 @@
 <div class="qr-print-area">
     @if (_cargando)
     {
-        <div class="loading">
+        <div class="loading no-print">
             <div class="spinner"></div>
             <p>Cargando bienes…</p>
         </div>
     }
-    else if (!BienesFiltrados.Any())
+    else if (_pagina is null || !_pagina.Items.Any())
     {
         <div class="empty no-print">
             <i class="bi bi-inbox"></i>
@@ -82,17 +85,17 @@
     else
     {
         <div class="etiquetas-grid">
-            @foreach (var b in BienesFiltrados)
+            @foreach (var b in _pagina.Items)
             {
                 <div class="etiqueta">
                     <img src="@Qr.GenerarDataUri(b.Codigo, 180)" alt="QR @b.Codigo" />
                     <div class="etiqueta-info">
                         <div class="etiqueta-codigo">@b.Codigo</div>
                         <div class="etiqueta-nombre">@Recortar(b.Nombre, 24)</div>
-                        @if (!string.IsNullOrEmpty(b.AulaNombre))
+                        @if (!string.IsNullOrEmpty(b.UbicacionNombre))
                         {
                             <div class="etiqueta-ubicacion">
-                                <i class="bi bi-geo-alt-fill"></i> @Recortar(b.AulaNombre, 20)
+                                <i class="bi bi-geo-alt-fill"></i> @Recortar(b.UbicacionNombre, 20)
                             </div>
                         }
                     </div>
@@ -102,53 +105,30 @@
     }
 </div>
 
-<!-- Botón flotante para imprimir (visible solo cuando hay datos) -->
-@if (BienesFiltrados.Any() && !_cargando)
+<!-- PAGINADOR -->
+@if (_pagina is not null && _pagina.TotalRegistros > 0)
 {
-    <button class="btn-imprimir-flotante no-print" @onclick="Imprimir">
-        <i class="bi bi-printer-fill"></i>
-        Imprimir @BienesFiltrados.Count() etiquetas
-    </button>
+    <div class="paginador no-print">
+        <Paginador T="Bien"
+                   Resultado="_pagina"
+                   OnCambioPagina="CambioPagina"
+                   OnCambioTamano="CambioTamano" />
+    </div>
 }
 
 @code {
-    private IEnumerable<Bien>? _bienes;
-    private IEnumerable<Categoria> _categorias = [];
+    private ResultadoPaginado<Bien>? _pagina;
+    private List<Categoria> _categorias = new();
     private bool _cargando = true;
 
-    private int? _filtroCategoria;
-    private string _filtroTipo = string.Empty;
+    private int? _filtroCategoriaId;
+    private string? _filtroTipo;
     private string _filtroTexto = string.Empty;
     private bool _incluirInactivos = false;
+    private CancellationTokenSource? _debounceCts;
 
-    private IEnumerable<Bien> BienesFiltrados
-    {
-        get
-        {
-            if (_bienes is null) return Enumerable.Empty<Bien>();
-
-            var q = _bienes.AsEnumerable();
-
-            if (!_incluirInactivos)
-                q = q.Where(b => b.Activo);
-
-            if (_filtroCategoria.HasValue)
-                q = q.Where(b => b.CategoriaId == _filtroCategoria);
-
-            if (!string.IsNullOrWhiteSpace(_filtroTipo))
-                q = q.Where(b => b.TipoBien == _filtroTipo);
-
-            if (!string.IsNullOrWhiteSpace(_filtroTexto))
-            {
-                var t = _filtroTexto.Trim().ToLower();
-                q = q.Where(b =>
-                    b.Codigo.ToLower().Contains(t) ||
-                    b.Nombre.ToLower().Contains(t));
-            }
-
-            return q.OrderBy(b => b.Codigo);
-        }
-    }
+    private int _paginaActual = 1;
+    private int _tamanoPagina = 24;
 
     protected override async Task OnInitializedAsync()
     {
@@ -160,8 +140,8 @@
 
         try
         {
-            _bienes = await BienRepo.ObtenerTodosAsync();
-            _categorias = await CategoriaRepo.ObtenerTodosAsync();
+            _categorias = (await CategoriaRepo.ObtenerTodosAsync()).ToList();
+            await CargarBienes();
         }
         catch (Exception ex)
         {
@@ -170,11 +150,81 @@
         finally
         {
             _cargando = false;
+            StateHasChanged();
         }
+    }
+
+    private async Task CargarBienes()
+    {
+        _cargando = true;
+        StateHasChanged();
+
+        try
+        {
+            bool? activo = _incluirInactivos ? null : true;
+
+            _pagina = await BienRepo.ObtenerPaginadoConFiltrosAsync(
+                new FiltroBienDTO
+                {
+                    Texto = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
+                    CategoriaId = _filtroCategoriaId,
+                    TipoBien = string.IsNullOrWhiteSpace(_filtroTipo) ? null : _filtroTipo,
+                    Activo = activo,
+                    DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId
+                },
+                _paginaActual,
+                _tamanoPagina);
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error al cargar bienes: {ex.Message}");
+        }
+        finally
+        {
+            _cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AplicarFiltros()
+    {
+        _paginaActual = 1;
+        await CargarBienes();
+    }
+
+    private async Task BuscarConDebounce()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new CancellationTokenSource();
+        var token = _debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(350, token);
+            if (token.IsCancellationRequested) return;
+
+            _paginaActual = 1;
+            await CargarBienes();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task CambioPagina(int nuevaPagina)
+    {
+        _paginaActual = nuevaPagina;
+        await CargarBienes();
+    }
+
+    private async Task CambioTamano(int nuevoTamano)
+    {
+        _tamanoPagina = nuevoTamano;
+        _paginaActual = 1;
+        await CargarBienes();
     }
 
     private async Task Imprimir()
     {
+        await Task.Delay(300);
         await JS.InvokeVoidAsync("window.print");
     }
 

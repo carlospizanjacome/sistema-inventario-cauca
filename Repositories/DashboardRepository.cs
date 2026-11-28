@@ -31,10 +31,10 @@ public class DashboardRepository : IDashboardRepository
             sql += $" AND {alias}.institucion_id = @InstitucionId";
         }
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            sql += $" AND {alias}.sede_id = @SedeId";
-            p.Add("SedeId", _sesion.SedeId.Value, DbType.Int32);
+            sql += $" AND {alias}.dependencia_id = @DependenciaId";
+            p.Add("DependenciaId", _sesion.DependenciaId.Value, DbType.Int32);
         }
 
         return (sql, p);
@@ -78,7 +78,7 @@ public class DashboardRepository : IDashboardRepository
                    AND b.tipo_bien = 'devolutivo' {filtroB}) AS BienesSinResponsable,
 
                 (SELECT COUNT(*) FROM bienes b 
-                 WHERE b.activo = TRUE AND b.aula_id IS NULL {filtroB}) AS BienesSinUbicacion,
+                 WHERE b.activo = TRUE AND b.ubicacion_id IS NULL {filtroB}) AS BienesSinUbicacion,
 
                 (SELECT COUNT(*) FROM bienes b 
                  WHERE b.activo = TRUE AND b.tipo_bien = 'consumo' 

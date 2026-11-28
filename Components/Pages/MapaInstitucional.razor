@@ -10,27 +10,28 @@
 @using Dapper
 @using Npgsql
 
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
+@inject IUbicacionRepository UbicacionRepo
 @inject IInstitucionRepository InstRepo
 @inject IReporteRepository ReporteRepo
 @inject IJSRuntime JS
 @inject ToastService Toast
 @inject IConfiguration Config
 
-<PageTitle>Mapa Institucional · Almacén</PageTitle>
+<PageTitle>Mapa Municipal · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud">
     <div class="page-header">
         <div>
             <h1><i class="bi bi-geo-alt-fill"></i> Mapa de Popayán</h1>
-            <p class="subtitle">Ubicación de sedes con resumen de inventario</p>
+            <p class="subtitle">Ubicación de dependencias y bodegas con resumen de inventario</p>
         </div>
 
         <div class="header-actions">
             <div class="input-icon" style="width: 320px; background: white;">
                 <i class="bi bi-bank"></i>
                 <select class="form-control" @bind="InstitucionSeleccionadaId" @bind:after="FiltrarMapaAsync">
-                    <option value="0">🌍 Todas las Instituciones (Popayán)</option>
+                    <option value="0">🌍 Todas las Entidades (Popayán)</option>
                     @foreach (var inst in _instituciones)
                     {
                         <option value="@inst.Id">@inst.Nombre</option>
@@ -57,24 +58,25 @@
 
             <div class="card-table" style="flex: 3; padding: 20px; display: flex; flex-direction: column; overflow-y: auto;">
 
-                @if (_sedeSeleccionada is null)
+                @if (_dependenciaSeleccionada is null)
                 {
                     <div style="text-align: center; margin: auto; color: #64748b;">
                         <i class="bi bi-hand-index-thumb" style="font-size: 3rem; color: #cbd5e1;"></i>
-                        <h4 style="margin-top: 15px;">Selecciona una Sede</h4>
-                        <p>Haz clic en uno de los pines del mapa para visualizar su inventario.</p>
+                        <h4 style="margin-top: 15px;">Selecciona una Ubicación</h4>
+                        <p>Haz clic en uno de los pines del mapa para visualizar el resumen de inventario.</p>
                     </div>
                 }
                 else
                 {
                     <h3 style="color: var(--primary); border-bottom: 2px solid var(--primary-light); padding-bottom: 10px; margin-bottom: 15px;">
-                        @_sedeSeleccionada.Nombre
+                        @_dependenciaSeleccionada.Nombre
                     </h3>
 
+                    <!-- ✅ CORREGIDO: Muestra el Tipo de la Ubicación y la Dependencia a la que pertenece -->
                     <div style="margin-bottom: 10px;">
-                        <span class="badge" style="background: #e0e7ff; color: #3730a3; padding: 5px 10px;">@_sedeSeleccionada.Tipo</span>
+                        <span class="badge" style="background: #e0e7ff; color: #3730a3; padding: 5px 10px;">@_dependenciaSeleccionada.Tipo</span>
                         <span class="text-muted" style="font-size: 0.85rem; margin-left: 5px;">
-                            <i class="bi bi-geo"></i> @_sedeSeleccionada.Direccion
+                            <i class="bi bi-building"></i> @_dependenciaSeleccionada.DependenciaNombre
                         </span>
                     </div>
 
@@ -84,7 +86,7 @@
                     {
                         <div class="alert alert-warning" style="font-size: 0.85rem;">
                             <i class="bi bi-exclamation-triangle"></i>
-                            Esta sede aún no tiene datos consolidados de inventario.
+                            Esta ubicación aún no tiene datos consolidados de inventario.
                         </div>
                     }
                     else
@@ -106,11 +108,6 @@
                             </div>
                         </div>
                     }
-
-                    <button class="btn btn-outline-primary btn-sm" style="margin-top: 15px;"
-                            @onclick="CentrarSedeSeleccionada">
-                        <i class="bi bi-crosshair"></i> Centrar en el mapa
-                    </button>
                 }
             </div>
         </div>
@@ -118,18 +115,13 @@
 </div>
 
 @code {
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
+    private List<UbicacionDTO> _ubicaciones = new();
     private List<InstitucionDTO> _instituciones = new();
     private List<ConsolidadoInstitucionDTO> _stats = new();
 
-    // Diccionarios para los 4 contadores
-    private Dictionary<int, int> _entradasPpe = new();
-    private Dictionary<int, int> _entradasConsumo = new();
-    private Dictionary<int, int> _salidasPpe = new();
-    private Dictionary<int, int> _salidasConsumo = new();
-
     private int InstitucionSeleccionadaId = 0;
-    private SedeDTO? _sedeSeleccionada;
+    private UbicacionDTO? _dependenciaSeleccionada;
     private ConsolidadoInstitucionDTO? _statsSeleccionada;
     private DotNetObjectReference<MapaInstitucional>? _objRef;
 
@@ -137,36 +129,23 @@
     private bool _jsListo = false;
     private bool _mapaDibujado = false;
 
-    // CLASES PARA MAPEAR DAPPER CORRECTAMENTE Y EVITAR EL ERROR DE DYNAMIC
-    public class ConteoMovimientoDto
-    {
-        public int SedeId { get; set; }
-        public int Count { get; set; }
-    }
-
-    public class ConteoConsumoDto
-    {
-        public int SedeId { get; set; }
-        public int Entradas { get; set; }
-        public int Salidas { get; set; }
-    }
-
     protected override async Task OnInitializedAsync()
     {
         _objRef = DotNetObjectReference.Create(this);
 
         try
         {
-            var t1 = SedeRepo.ObtenerTodasAsync();
-            var t2 = ReporteRepo.ObtenerConsolidadoInstitucionesAsync();
-            var t3 = InstRepo.ObtenerTodasAsync();
-            var t4 = ObtenerConteoMovimientosAsync();
+            var t1 = DependenciaRepo.ObtenerTodasAsync();
+            var t2 = UbicacionRepo.ObtenerTodasAsync();
+            var t3 = ReporteRepo.ObtenerConsolidadoInstitucionesAsync();
+            var t4 = InstRepo.ObtenerTodasAsync();
 
             await Task.WhenAll(t1, t2, t3, t4);
 
-            _sedes = (await t1).ToList();
-            _stats = (await t2).ToList();
-            _instituciones = (await t3).ToList();
+            _dependencias = (await t1).ToList();
+            _ubicaciones = (await t2).ToList();
+            _stats = (await t3).ToList();
+            _instituciones = (await t4).ToList();
         }
         catch (Exception ex)
         {
@@ -175,50 +154,6 @@
         finally
         {
             _cargando = false;
-        }
-    }
-
-    private async Task ObtenerConteoMovimientosAsync()
-    {
-        try
-        {
-            var cs = Config.GetConnectionString("DefaultConnection");
-            using var cn = new NpgsqlConnection(cs);
-
-            // Consultas independientes para cada tipo
-            var entPpeSql = "SELECT sede_id AS SedeId, COUNT(*)::int AS Count FROM entradas WHERE anulada = FALSE GROUP BY sede_id;";
-            var salPpeSql = "SELECT sede_id AS SedeId, COUNT(*)::int AS Count FROM salidas WHERE anulada = FALSE GROUP BY sede_id;";
-
-            var movConsumoSql = @"
-                SELECT b.sede_id AS SedeId, 
-                       COUNT(CASE WHEN m.tipo_movimiento = 'ENTRADA' THEN 1 END)::int AS Entradas,
-                       COUNT(CASE WHEN m.tipo_movimiento = 'SALIDA' THEN 1 END)::int AS Salidas
-                FROM movimientos_consumo m
-                INNER JOIN bienes b ON b.id = m.bien_id
-                WHERE m.anulada = FALSE
-                GROUP BY b.sede_id;";
-
-            // Usamos DTOs en lugar de dynamic para que no falle por mayúsculas/minúsculas
-            var entPpe = await cn.QueryAsync<ConteoMovimientoDto>(entPpeSql);
-            var salPpe = await cn.QueryAsync<ConteoMovimientoDto>(salPpeSql);
-            var movConsumo = await cn.QueryAsync<ConteoConsumoDto>(movConsumoSql);
-
-            _entradasPpe = entPpe.ToDictionary(x => x.SedeId, x => x.Count);
-            _salidasPpe = salPpe.ToDictionary(x => x.SedeId, x => x.Count);
-
-            _entradasConsumo = new();
-            _salidasConsumo = new();
-            foreach (var row in movConsumo)
-            {
-                _entradasConsumo[row.SedeId] = row.Entradas;
-                _salidasConsumo[row.SedeId] = row.Salidas;
-            }
-        }
-        catch (Exception ex)
-        {
-            // Ahora si falla, sabremos exactamente por qué en la consola de VS
-            Console.WriteLine("Error conteo movimientos: " + ex.Message);
-            Toast.Error("Error al cargar contadores: " + ex.Message);
         }
     }
 
@@ -263,49 +198,41 @@
 
     private async Task FiltrarMapaAsync()
     {
-        if (!_jsListo || _sedes == null || !_sedes.Any()) return;
+        if (!_jsListo || _ubicaciones == null) return;
 
-        var sedesFiltradas = InstitucionSeleccionadaId == 0
-            ? _sedes
-            : _sedes.Where(s => s.InstitucionId == InstitucionSeleccionadaId).ToList();
+        var ubicacionesFiltradas = InstitucionSeleccionadaId == 0
+            ? _ubicaciones
+            : _ubicaciones.Where(u =>
+                _dependencias.Any(d => d.Id == u.DependenciaId && d.InstitucionId == InstitucionSeleccionadaId)).ToList();
 
-        _sedeSeleccionada = null;
+        _dependenciaSeleccionada = null;
         _statsSeleccionada = null;
 
-        var sedesConMapa = sedesFiltradas
-            .Where(s => s.Latitud.HasValue && s.Longitud.HasValue)
-            .Select(s =>
+        // ✅ CORREGIDO: Enviamos el tipo de la ubicación y el nombre de la dependencia
+        var ubicacionesConMapa = ubicacionesFiltradas
+            .Where(u => u.Latitud.HasValue && u.Longitud.HasValue)
+            .Select(u =>
             {
-                var stat = _stats.FirstOrDefault(x => x.SedeId == s.Id);
-
-                int entPpe = _entradasPpe.TryGetValue(s.Id, out var ep) ? ep : 0;
-                int salPpe = _salidasPpe.TryGetValue(s.Id, out var sp) ? sp : 0;
-                int entConsumo = _entradasConsumo.TryGetValue(s.Id, out var ec) ? ec : 0;
-                int salConsumo = _salidasConsumo.TryGetValue(s.Id, out var sc) ? sc : 0;
+                var stat = _stats.FirstOrDefault(x => x.DependenciaId == u.DependenciaId);
 
                 return new
                 {
-                    id = s.Id,
-                    nombre = s.Nombre,
-                    tipo = s.Tipo,
-                    direccion = s.Direccion,
-                    lat = (double)s.Latitud!.Value,
-                    lng = (double)s.Longitud!.Value,
+                    id = u.Id,
+                    nombre = u.Nombre,
+                    tipo = u.Tipo, // Tipo de la ubicación (Bodega, Oficina, etc.)
+                    direccion = u.DependenciaNombre ?? u.Nombre, // Nombre de la dependencia
+                    lat = (double)u.Latitud!.Value,
+                    lng = (double)u.Longitud!.Value,
                     bienes = stat?.TotalBienes ?? 0,
                     ppe = stat?.ValorAdquisicion ?? 0,
-                    consumo = stat?.ValorStockConsumo ?? 0,
-
-                    entradasPpe = entPpe,
-                    entradasConsumo = entConsumo,
-                    salidasPpe = salPpe,
-                    salidasConsumo = salConsumo
+                    consumo = stat?.ValorStockConsumo ?? 0
                 };
             })
             .ToList();
 
         try
         {
-            await JS.InvokeVoidAsync("inicializarMapaInstitucional", _objRef, sedesConMapa);
+            await JS.InvokeVoidAsync("inicializarMapaInstitucional", _objRef, ubicacionesConMapa);
         }
         catch (Exception ex)
         {
@@ -314,21 +241,13 @@
     }
 
     [JSInvokable]
-    public void SeleccionarSedeEnMapa(int sedeId)
+    public void SeleccionarSedeEnMapa(int ubicacionId)
     {
-        _sedeSeleccionada = _sedes.FirstOrDefault(s => s.Id == sedeId);
-        _statsSeleccionada = _stats.FirstOrDefault(x => x.SedeId == sedeId);
+        _dependenciaSeleccionada = _ubicaciones.FirstOrDefault(u => u.Id == ubicacionId);
+        _statsSeleccionada = _dependenciaSeleccionada != null
+            ? _stats.FirstOrDefault(x => x.DependenciaId == _dependenciaSeleccionada.DependenciaId)
+            : null;
         StateHasChanged();
-    }
-
-    private async Task CentrarSedeSeleccionada()
-    {
-        if (_sedeSeleccionada is null) return;
-        try
-        {
-            await JS.InvokeVoidAsync("eval", $"window._mapaInst.setView([{_sedeSeleccionada.Latitud}, {_sedeSeleccionada.Longitud}], 16)");
-        }
-        catch { }
     }
 
     public ValueTask DisposeAsync()

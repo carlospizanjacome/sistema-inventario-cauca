@@ -52,7 +52,7 @@ public class ExpedienteRepository : IExpedienteRepository
 
                 a.nombre                 AS AulaNombre,
                 bl.nombre                AS BloqueNombre,
-                s.nombre                 AS SedeNombre,
+                s.nombre                 AS DependenciaNombre,
                 i.nombre                 AS InstitucionNombre,
 
                 f.nombre_completo        AS FuncionarioNombre,
@@ -72,7 +72,7 @@ public class ExpedienteRepository : IExpedienteRepository
             LEFT JOIN catalogo_cgn vu ON vu.id = b.vida_util_id
             LEFT JOIN aulas a        ON a.id = b.aula_id
             LEFT JOIN bloques bl     ON bl.id = a.bloque_id
-            LEFT JOIN sedes s        ON s.id = bl.sede_id
+            LEFT JOIN sedes s        ON s.id = bl.dependencia_id
             LEFT JOIN instituciones i ON i.id = b.institucion_id
             LEFT JOIN funcionarios f ON f.id = b.funcionario_id
             WHERE b.id = @Id {filtro};";

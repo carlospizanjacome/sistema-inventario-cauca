@@ -21,6 +21,13 @@ public interface IKardexRepository
         bool? soloBajoStock = null);
 
     // ── Kardex ──
+    Task<ResultadoPaginado<MovimientoConsumoDTO>> ObtenerMovimientosPaginadosAsync(
+        int pagina = 1,
+        int tamano = 25,
+        string? filtroTexto = null,
+        int? bienId = null,
+        string? tipoMovimiento = null); // 🆕 Nuevo filtro
+
     Task<IEnumerable<MovimientoConsumoDTO>> ObtenerMovimientosAsync(int? bienId = null);
     Task<IEnumerable<MovimientoConsumoDTO>> ObtenerKardexAsync(int bienId);
     Task<int> RegistrarMovimientoAsync(MovimientoConsumoDTO dto);

@@ -8,7 +8,7 @@ public class BienConsumoDTO
     public int InstitucionId { get; set; }
 
     // ⬇️ NUEVO — Soporte multi-sede
-    public int? SedeId { get; set; }
+    public int? DependenciaId { get; set; }
 
     // El código se autogenera en el repositorio. No es requerido desde el form.
     [StringLength(30)]
@@ -37,7 +37,7 @@ public class BienConsumoDTO
 
     // Navegación
     public string? CategoriaNombre { get; set; }
-    public string? SedeNombre { get; set; }   // ⬅️ NUEVO
+    public string? DependenciaNombre { get; set; }   // ⬅️ NUEVO
 
     // Calculado
     public bool BajoStockMinimo => StockActual <= StockMinimo;

@@ -1,10 +1,17 @@
 ﻿using Almacen.DTOs;
+using Almacen.Helpers;
 
 namespace Almacen.Interfaces;
 
 public interface IDepreciacionRepository
 {
-    Task<IEnumerable<BienDepreciacionDTO>> ObtenerResumenBienesAsync();
+    // Nuevo método paginado (rápido)
+    Task<ResultadoPaginado<BienDepreciacionDTO>> ObtenerResumenBienesPaginadoAsync(int pagina, int tamano, string? filtroTexto, string? filtroEstado);
+
+    // Nuevo método masivo (1 segundo en lugar de 10)
+    Task<int> EjecutarCalculoMasivoAsync();
+
+    // Métodos del histórico
     Task<IEnumerable<DepreciacionDTO>> ObtenerHistoricoAsync(int bienId);
     Task<DepreciacionDTO?> ObtenerUltimoPeriodoAsync(int bienId);
     Task GuardarDepreciacionAsync(int bienId, IEnumerable<DepreciacionDTO> registros);

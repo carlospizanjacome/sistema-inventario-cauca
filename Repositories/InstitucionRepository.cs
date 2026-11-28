@@ -20,14 +20,17 @@ public class InstitucionRepository : IInstitucionRepository
     }
 
     /// <summary>
-    /// Solo el super-admin ve TODAS las instituciones.
+    /// Solo el super-admin ve TODAS las entidades.
     /// Usuarios normales solo ven la suya.
     /// </summary>
     public async Task<IEnumerable<InstitucionDTO>> ObtenerTodasAsync()
     {
         const string sql = @"
             SELECT id, nombre, nit, codigo_dane AS CodigoDane, direccion,
-                   telefono, email, rector, activo
+                   telefono, email, activo,
+                   nombre_oficina AS NombreOficina, iva_pct AS IvaPct,
+                   fecha_vigencia::timestamp AS FechaVigencia,
+                   elaboro AS Elaboro, cargo AS Cargo
             FROM instituciones";
 
         if (_sesion.EsSuperAdmin)
@@ -47,7 +50,10 @@ public class InstitucionRepository : IInstitucionRepository
     {
         const string sql = @"
             SELECT id, nombre, nit, codigo_dane AS CodigoDane, direccion,
-                   telefono, email, rector, activo
+                   telefono, email, activo,
+                   nombre_oficina AS NombreOficina, iva_pct AS IvaPct,
+                   fecha_vigencia::timestamp AS FechaVigencia,
+                   elaboro AS Elaboro, cargo AS Cargo
             FROM instituciones WHERE id = @Id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -58,9 +64,11 @@ public class InstitucionRepository : IInstitucionRepository
     {
         const string sql = @"
             INSERT INTO instituciones
-                (nombre, nit, codigo_dane, direccion, telefono, email, rector, activo)
+                (nombre, nit, codigo_dane, direccion, telefono, email, activo,
+                 nombre_oficina, iva_pct, fecha_vigencia, elaboro, cargo)
             VALUES
-                (@Nombre, @Nit, @CodigoDane, @Direccion, @Telefono, @Email, @Rector, @Activo)
+                (@Nombre, @Nit, @CodigoDane, @Direccion, @Telefono, @Email, @Activo,
+                 @NombreOficina, @IvaPct, @FechaVigencia, @Elaboro, @Cargo)
             RETURNING id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -73,7 +81,10 @@ public class InstitucionRepository : IInstitucionRepository
             UPDATE instituciones
             SET nombre = @Nombre, nit = @Nit, codigo_dane = @CodigoDane,
                 direccion = @Direccion, telefono = @Telefono, email = @Email,
-                rector = @Rector, activo = @Activo, updated_at = NOW()
+                activo = @Activo,
+                nombre_oficina = @NombreOficina, iva_pct = @IvaPct,
+                fecha_vigencia = @FechaVigencia, elaboro = @Elaboro, cargo = @Cargo,
+                updated_at = NOW()
             WHERE id = @Id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -91,7 +102,7 @@ public class InstitucionRepository : IInstitucionRepository
     {
         using var cn = new NpgsqlConnection(_cs);
         var n = await cn.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM sedes WHERE institucion_id = @Id;",
+            "SELECT COUNT(*) from dependencias WHERE institucion_id = @Id;",
             new { Id = institucionId });
         return n > 0;
     }

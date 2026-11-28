@@ -32,7 +32,7 @@ public class MantenimientoDTO
     public string? Observaciones { get; set; }
 
     public int InstitucionId { get; set; }
-    public int? SedeId { get; set; } // ⬅️ NUEVO
+    public int? DependenciaId { get; set; } // ⬅️ NUEVO
 
     // ═══════════════════════════════════════════════════════════
     // PROPIEDADES DE SOFT-DELETE (ANULACIÓN)
@@ -49,7 +49,7 @@ public class MantenimientoDTO
     public string? BienCategoriaNombre { get; set; }
     public string? ProveedorNombre { get; set; }
     public string? ProveedorNit { get; set; }
-    public string? SedeNombre { get; set; } // ⬅️ NUEVO
+    public string? DependenciaNombre { get; set; } // ⬅️ NUEVO
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

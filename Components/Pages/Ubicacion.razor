@@ -1,4 +1,4 @@
-﻿@page "/aulas"
+﻿@page "/ubicaciones"
 @rendermode InteractiveServer
 
 @using Almacen.Components.Shared
@@ -9,15 +9,16 @@
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.JSInterop
 
-@inject IAulaRepository AulaRepo
-@inject IBloqueRepository BloqueRepo
-@inject ISedeRepository SedeRepo
+@inject IUbicacionRepository UbicacionRepo
+@inject IDependenciaRepository DependenciaRepo
+@inject ITipoRepository TipoRepo
+@inject IFuncionarioRepository FuncionarioRepo
 @inject UsuarioSesionService Sesion
 @inject ToastService Toast
 @inject ConfirmService Confirm
 @inject IJSRuntime JS
 
-<PageTitle>Aulas · Almacén</PageTitle>
+<PageTitle>Oficinas y Bodegas · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
 
@@ -25,13 +26,13 @@
     {
         <div class="page-header">
             <div>
-                <h1><i class="bi bi-door-open"></i> Aulas y Espacios</h1>
-                <p class="subtitle">Aulas, laboratorios, oficinas y demás espacios físicos</p>
+                <h1><i class="bi bi-geo-alt"></i> Oficinas y Bodegas</h1>
+                <p class="subtitle">Gestión de espacios físicos de la Alcaldía (Oficinas, Bodegas, Almacenes)</p>
             </div>
 
             <div class="header-actions">
                 <button class="btn-nuevo" @onclick="AbrirFormulario">
-                    <i class="bi bi-plus-lg"></i> Nueva Aula
+                    <i class="bi bi-plus-lg"></i> Nueva Ubicación
                 </button>
             </div>
         </div>
@@ -43,14 +44,14 @@
             <div class="form-header">
                 <div class="form-header-left">
                     <i class="bi bi-@(_editando ? "pencil-square" : "plus-circle")"></i>
-                    <span>@(_editando ? "Editar Aula" : "Nueva Aula")</span>
+                    <span>@(_editando ? "Editar Ubicación" : "Nueva Ubicación")</span>
                 </div>
 
                 <div class="form-header-center">
-                    <i class="bi bi-door-open"></i>
+                    <i class="bi bi-geo-alt"></i>
                     <div>
-                        <div class="form-header-title">Aulas y Espacios</div>
-                        <div class="form-header-subtitle">Aulas, laboratorios, oficinas y demás espacios físicos</div>
+                        <div class="form-header-title">Oficinas y Bodegas</div>
+                        <div class="form-header-subtitle">Registre la ubicación física dentro de la dependencia</div>
                     </div>
                 </div>
 
@@ -64,28 +65,28 @@
 
                 <div class="form-grid">
                     <div class="form-group">
-                        <label>Bloque *</label>
+                        <label>Dependencia *</label>
                         <div class="input-icon">
-                            <i class="bi bi-box"></i>
-                            <InputSelect @bind-Value="_model.BloqueId" class="form-control">
+                            <i class="bi bi-building"></i>
+                            <InputSelect @bind-Value="_model.DependenciaId" class="form-control">
                                 <option value="0">— Seleccione —</option>
-                                @foreach (var b in _bloques)
+                                @foreach (var s in _dependencias)
                                 {
-                                    <option value="@b.Id">
-                                        @b.InstitucionNombre / @b.SedeNombre / @b.Nombre
+                                    <option value="@s.Id">
+                                        @s.InstitucionNombre / @s.Nombre
                                     </option>
                                 }
                             </InputSelect>
                         </div>
-                        <ValidationMessage For="() => _model.BloqueId" />
+                        <ValidationMessage For="() => _model.DependenciaId" />
                     </div>
 
                     <div class="form-group">
-                        <label>Nombre *</label>
+                        <label>Nombre de la Ubicación *</label>
                         <div class="input-icon">
                             <i class="bi bi-door-open"></i>
                             <InputText @bind-Value="_model.Nombre" class="form-control"
-                                       placeholder="Ej: Aula 101" />
+                                       placeholder="Ej: Bodega General, Oficina 101" />
                         </div>
                         <ValidationMessage For="() => _model.Nombre" />
                     </div>
@@ -95,21 +96,35 @@
                         <div class="input-icon">
                             <i class="bi bi-tag"></i>
                             <InputSelect @bind-Value="_model.Tipo" class="form-control">
-                                @foreach (var t in _tiposDisponibles)
+                                @foreach (var tipo in _tiposUbicacion)
                                 {
-                                    <option value="@t">@t</option>
+                                    <option value="@tipo">@tipo</option>
                                 }
                             </InputSelect>
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label>Capacidad</label>
+                        <label>Capacidad (Opcional)</label>
                         <div class="input-icon">
                             <i class="bi bi-people"></i>
                             <InputNumber @bind-Value="_model.Capacidad" class="form-control" />
                         </div>
                         <ValidationMessage For="() => _model.Capacidad" />
+                    </div>
+
+                    <div class="form-group" style="grid-column: span 2;">
+                        <label>Responsable</label>
+                        <div class="input-icon">
+                            <i class="bi bi-person-badge"></i>
+                            <InputSelect @bind-Value="_model.ResponsableId" class="form-control">
+                                <option value="">— Sin asignar —</option>
+                                @foreach (var f in _funcionarios)
+                                {
+                                    <option value="@f.Id">@f.NombreCompleto (@f.Cedula)</option>
+                                }
+                            </InputSelect>
+                        </div>
                     </div>
 
                     <div class="form-group checkbox-group">
@@ -119,6 +134,31 @@
                         </label>
                     </div>
                 </div>
+
+                @if (ResponsableSeleccionado is not null)
+                {
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin:0 0 14px;padding:10px 12px;border:1px solid #E3E7EC;border-left:3px solid #1B3A5C;border-radius:6px;background:#F7F9FB;font-size:.8rem;color:#33404F;">
+                        <span style="font-weight:600;color:#1B3A5C;">
+                            <i class="bi bi-person-badge"></i> @ResponsableSeleccionado.NombreCompleto
+                        </span>
+                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.Cargo))
+                        {
+                            <span><i class="bi bi-briefcase" style="color:#6B7684;"></i> @ResponsableSeleccionado.Cargo</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.DependenciaNombre))
+                        {
+                            <span><i class="bi bi-building" style="color:#6B7684;"></i> @ResponsableSeleccionado.DependenciaNombre</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.Telefono))
+                        {
+                            <span><i class="bi bi-telephone" style="color:#6B7684;"></i> @ResponsableSeleccionado.Telefono</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.Email))
+                        {
+                            <span><i class="bi bi-envelope" style="color:#6B7684;"></i> @ResponsableSeleccionado.Email</span>
+                        }
+                    </div>
+                }
 
                 <div class="form-actions">
                     <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
@@ -134,13 +174,11 @@
     }
 
     <div class="card-table">
-
-        @* ═══ Barra de filtros ═══ *@
         <div class="filtros-tabla">
             <div class="filtro-busqueda">
                 <i class="bi bi-search"></i>
                 <input type="text"
-                       placeholder="Buscar aula por nombre…"
+                       placeholder="Buscar ubicación por nombre…"
                        @bind="_filtroTexto"
                        @bind:event="oninput"
                        @bind:after="BuscarConDebounce" />
@@ -153,35 +191,30 @@
             </div>
 
             <div class="filtros-tabla-derecha">
-
-                @* ═══ Dropdown Bloque ═══ *@
-                <details class="dropdown-filtro" id="dropdown-bloque-aulas">
+                <details class="dropdown-filtro" id="dropdown-dependencia-ubicaciones">
                     <summary class="dropdown-filtro-trigger">
-                        <i class="bi bi-box"></i>
-                        <span>@(string.IsNullOrEmpty(_bloqueSeleccionadoNombre) ? "Todos los bloques" : _bloqueSeleccionadoNombre)</span>
+                        <i class="bi bi-building"></i>
+                        <span>@(string.IsNullOrEmpty(_dependenciaSeleccionadaNombre) ? "Todas las dependencias" : _dependenciaSeleccionadaNombre)</span>
                         <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
                     </summary>
-
                     <div class="dropdown-filtro-panel">
-                        <div class="dropdown-filtro-item @(_bloqueSeleccionadoId is null ? "active" : "")"
-                             @onclick="() => SeleccionarBloque(null)">
+                        <div class="dropdown-filtro-item @(_dependenciaSeleccionadaId is null ? "active" : "")"
+                             @onclick="() => SeleccionarDependencia(null)">
                             <i class="bi bi-grid-3x3"></i>
-                            <span>Todos los bloques</span>
-                            @if (_bloqueSeleccionadoId is null)
+                            <span>Todas las dependencias</span>
+                            @if (_dependenciaSeleccionadaId is null)
                             {
                                 <i class="bi bi-check2 dropdown-filtro-check"></i>
                             }
                         </div>
-
                         <div class="dropdown-filtro-divider"></div>
-
-                        @foreach (var b in _bloques)
+                        @foreach (var d in _dependencias)
                         {
-                            <div class="dropdown-filtro-item @(_bloqueSeleccionadoId == b.Id ? "active" : "")"
-                                 @onclick="() => SeleccionarBloque(b)">
-                                <i class="bi bi-box"></i>
-                                <span>@b.SedeNombre / @b.Nombre</span>
-                                @if (_bloqueSeleccionadoId == b.Id)
+                            <div class="dropdown-filtro-item @(_dependenciaSeleccionadaId == d.Id ? "active" : "")"
+                                 @onclick="() => SeleccionarDependencia(d)">
+                                <i class="bi bi-building"></i>
+                                <span>@d.Nombre</span>
+                                @if (_dependenciaSeleccionadaId == d.Id)
                                 {
                                     <i class="bi bi-check2 dropdown-filtro-check"></i>
                                 }
@@ -190,14 +223,12 @@
                     </div>
                 </details>
 
-                @* ═══ Dropdown Tipo ═══ *@
-                <details class="dropdown-filtro" id="dropdown-tipo-aulas">
+                <details class="dropdown-filtro" id="dropdown-tipo-ubicaciones">
                     <summary class="dropdown-filtro-trigger">
                         <i class="bi bi-tag"></i>
                         <span>@(string.IsNullOrEmpty(_tipoSeleccionado) ? "Todos los tipos" : _tipoSeleccionado)</span>
                         <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
                     </summary>
-
                     <div class="dropdown-filtro-panel">
                         <div class="dropdown-filtro-item @(string.IsNullOrEmpty(_tipoSeleccionado) ? "active" : "")"
                              @onclick="() => SeleccionarTipo(null)">
@@ -208,10 +239,8 @@
                                 <i class="bi bi-check2 dropdown-filtro-check"></i>
                             }
                         </div>
-
                         <div class="dropdown-filtro-divider"></div>
-
-                        @foreach (var t in _tiposDisponibles)
+                        @foreach (var t in _tiposUbicacion)
                         {
                             <div class="dropdown-filtro-item @(_tipoSeleccionado == t ? "active" : "")"
                                  @onclick="() => SeleccionarTipo(t)">
@@ -227,9 +256,9 @@
                 </details>
 
                 <span class="badge-total">
-                    <i class="bi bi-door-open"></i>
-                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> aulas
-                    @if (!string.IsNullOrEmpty(_filtroTexto) || _bloqueSeleccionadoId.HasValue || !string.IsNullOrEmpty(_tipoSeleccionado))
+                    <i class="bi bi-geo-alt"></i>
+                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> ubicaciones
+                    @if (!string.IsNullOrEmpty(_filtroTexto) || _dependenciaSeleccionadaId.HasValue || !string.IsNullOrEmpty(_tipoSeleccionado))
                     {
                         <span class="filtro-activo-tag">· Filtrado</span>
                     }
@@ -237,13 +266,12 @@
             </div>
         </div>
 
-        @* ═══ Tabla ═══ *@
         <div class="table-responsive">
             <table class="table modern-table">
                 <thead>
                     <tr>
-                        <th>Bloque</th>
-                        <th>Aula</th>
+                        <th>Dependencia</th>
+                        <th>Ubicación</th>
                         <th>Tipo</th>
                         <th>Capacidad</th>
                         <th>Estado</th>
@@ -253,35 +281,35 @@
                 <tbody>
                     @if (_pagina is null)
                     {
-                        <tr><td colspan="6" class="text-center py-3 text-muted">Cargando aulas…</td></tr>
+                        <tr><td colspan="6" class="text-center py-3 text-muted">Cargando ubicaciones…</td></tr>
                     }
                     else if (!_pagina.Items.Any())
                     {
                         <tr>
                             <td colspan="6" class="text-center py-3 text-muted">
-                                @(SinFiltros() ? "Sin aulas registradas." : "Sin resultados para los filtros aplicados.")
+                                @(SinFiltros() ? "Sin ubicaciones registradas." : "Sin resultados para los filtros aplicados.")
                             </td>
                         </tr>
                     }
                     else
                     {
-                        @foreach (var a in _pagina.Items)
+                        @foreach (var u in _pagina.Items)
                         {
                             <tr class="table-row-hover">
-                                <td>@a.InstitucionNombre / @a.SedeNombre / @a.BloqueNombre</td>
-                                <td><strong>@a.Nombre</strong></td>
-                                <td>@a.Tipo</td>
-                                <td>@a.Capacidad</td>
+                                <td>@u.InstitucionNombre / @u.DependenciaNombre</td>
+                                <td><strong>@u.Nombre</strong></td>
+                                <td>@u.Tipo</td>
+                                <td>@u.Capacidad</td>
                                 <td>
-                                    <span class="badge @(a.Activo ? "badge-ok" : "badge-off")">
-                                        @(a.Activo ? "Activa" : "Inactiva")
+                                    <span class="badge @(u.Activo ? "badge-ok" : "badge-off")">
+                                        @(u.Activo ? "Activa" : "Inactiva")
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    <button class="btn-icon me-1" @onclick="() => Editar(a)" title="Editar">
+                                    <button class="btn-icon me-1" @onclick="() => Editar(u)" title="Editar">
                                         <i class="bi bi-pencil-fill"></i>
                                     </button>
-                                    <button class="btn-icon danger" @onclick="() => Eliminar(a)" title="Eliminar">
+                                    <button class="btn-icon danger" @onclick="() => Eliminar(u)" title="Eliminar">
                                         <i class="bi bi-trash-fill"></i>
                                     </button>
                                 </td>
@@ -294,7 +322,7 @@
 
         @if (_pagina is not null && _pagina.TotalRegistros > 0)
         {
-            <Paginador T="AulaDTO"
+            <Paginador T="UbicacionDTO"
                        Resultado="_pagina"
                        OnCambioPagina="CambioPagina"
                        OnCambioTamano="CambioTamano" />
@@ -303,9 +331,11 @@
 </div>
 
 @code {
-    private ResultadoPaginado<AulaDTO>? _pagina;
-    private List<BloqueDTO> _bloques = new();
-    private AulaDTO _model = new();
+    private ResultadoPaginado<UbicacionDTO>? _pagina;
+    private List<DependenciaDTO> _dependencias = new();
+    private List<string> _tiposUbicacion = new();
+    private List<FuncionarioDTO> _funcionarios = new();
+    private UbicacionDTO _model = new();
     private bool _editando = false;
     private bool _mostrarFormulario = false;
 
@@ -314,26 +344,24 @@
     private string _filtroTexto = string.Empty;
     private CancellationTokenSource? _debounceCts;
 
-    private int? _bloqueSeleccionadoId;
-    private string _bloqueSeleccionadoNombre = string.Empty;
+    private int? _dependenciaSeleccionadaId;
+    private string _dependenciaSeleccionadaNombre = string.Empty;
 
     private string? _tipoSeleccionado;
 
-    private static readonly string[] _tiposDisponibles =
-    {
-        "Aula", "Laboratorio", "Oficina", "Bodega", "Biblioteca", "Baño", "Otro"
-    };
+    private FuncionarioDTO? ResponsableSeleccionado
+        => _funcionarios.FirstOrDefault(f => f.Id == _model.ResponsableId);
 
     protected override async Task OnInitializedAsync()
     {
-        // BloqueRepo ya filtra por sede del usuario
-        _bloques = (await BloqueRepo.ObtenerTodosAsync()).ToList();
+        _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
+        _tiposUbicacion = (await TipoRepo.ObtenerTiposUbicacionAsync()).ToList();
+        _funcionarios = (await FuncionarioRepo.ObtenerTodosAsync()).ToList();
 
-        // Si solo ve una sede, preseleccionar el único bloque si es el caso
-        if (!Sesion.VeTodasLasSedes && _bloques.Count == 1)
+        if (!Sesion.VeTodasLasDependencias && _dependencias.Count == 1)
         {
-            _bloqueSeleccionadoId = _bloques[0].Id;
-            _bloqueSeleccionadoNombre = $"{_bloques[0].SedeNombre} / {_bloques[0].Nombre}";
+            _dependenciaSeleccionadaId = _dependencias[0].Id;
+            _dependenciaSeleccionadaNombre = _dependencias[0].Nombre;
         }
 
         await Cargar();
@@ -341,17 +369,17 @@
 
     private async Task Cargar()
     {
-        _pagina = await AulaRepo.ObtenerPaginadoAsync(
+        _pagina = await UbicacionRepo.ObtenerPaginadoAsync(
             _paginaActual,
             _tamanoPagina,
             string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-            _bloqueSeleccionadoId,
+            _dependenciaSeleccionadaId,
             string.IsNullOrWhiteSpace(_tipoSeleccionado) ? null : _tipoSeleccionado);
     }
 
     private bool SinFiltros()
         => string.IsNullOrEmpty(_filtroTexto)
-           && _bloqueSeleccionadoId is null
+           && _dependenciaSeleccionadaId is null
            && string.IsNullOrEmpty(_tipoSeleccionado);
 
     private async Task BuscarConDebounce()
@@ -380,18 +408,16 @@
         StateHasChanged();
     }
 
-    private async Task SeleccionarBloque(BloqueDTO? bloque)
+    private async Task SeleccionarDependencia(DependenciaDTO? dependencia)
     {
-        _bloqueSeleccionadoId = bloque?.Id;
-        _bloqueSeleccionadoNombre = bloque is null
-            ? string.Empty
-            : $"{bloque.SedeNombre} / {bloque.Nombre}";
+        _dependenciaSeleccionadaId = dependencia?.Id;
+        _dependenciaSeleccionadaNombre = dependencia?.Nombre ?? string.Empty;
         _paginaActual = 1;
 
         try
         {
             await JS.InvokeVoidAsync("eval",
-                "document.getElementById('dropdown-bloque-aulas')?.removeAttribute('open')");
+                "document.getElementById('dropdown-dependencia-ubicaciones')?.removeAttribute('open')");
         }
         catch { /* silencioso */ }
 
@@ -407,7 +433,7 @@
         try
         {
             await JS.InvokeVoidAsync("eval",
-                "document.getElementById('dropdown-tipo-aulas')?.removeAttribute('open')");
+                "document.getElementById('dropdown-tipo-ubicaciones')?.removeAttribute('open')");
         }
         catch { /* silencioso */ }
 
@@ -432,12 +458,15 @@
 
     private void AbrirFormulario()
     {
-        _model = new AulaDTO { Activo = true, Tipo = _tiposDisponibles[0] };
-
-        // Preselección de bloque
-        if (!Sesion.VeTodasLasSedes && _bloques.Count == 1)
+        _model = new UbicacionDTO
         {
-            _model.BloqueId = _bloques[0].Id;
+            Activo = true,
+            Tipo = _tiposUbicacion.FirstOrDefault() ?? string.Empty
+        };
+
+        if (!Sesion.VeTodasLasDependencias && _dependencias.Count == 1)
+        {
+            _model.DependenciaId = _dependencias[0].Id;
         }
 
         _editando = false;
@@ -447,16 +476,16 @@
     private void CerrarFormulario()
     {
         _mostrarFormulario = false;
-        _model = new AulaDTO();
+        _model = new UbicacionDTO();
         _editando = false;
         StateHasChanged();
     }
 
     private async Task Guardar()
     {
-        if (_model.BloqueId <= 0)
+        if (_model.DependenciaId <= 0)
         {
-            Toast.Error("Debe seleccionar un bloque.");
+            Toast.Error("Debe seleccionar una dependencia.");
             return;
         }
 
@@ -464,22 +493,22 @@
         {
             if (_editando)
             {
-                await AulaRepo.ActualizarAsync(_model);
-                Toast.Exito($"Aula '{_model.Nombre}' actualizada. Puede seguir editando.");
+                await UbicacionRepo.ActualizarAsync(_model);
+                Toast.Exito($"Ubicación '{_model.Nombre}' actualizada.");
             }
             else
             {
-                await AulaRepo.CrearAsync(_model);
-                Toast.Exito($"Aula '{_model.Nombre}' creada. Puede continuar registrando.");
+                await UbicacionRepo.CrearAsync(_model);
+                Toast.Exito($"Ubicación '{_model.Nombre}' creada.");
 
-                var bloqueActual = _model.BloqueId;
+                var dependenciaActual = _model.DependenciaId;
                 var tipoActual = _model.Tipo;
                 var capacidadActual = _model.Capacidad;
 
-                _model = new AulaDTO
+                _model = new UbicacionDTO
                 {
                     Activo = true,
-                    BloqueId = bloqueActual,
+                    DependenciaId = dependenciaActual,
                     Tipo = tipoActual,
                     Capacidad = capacidadActual
                 };
@@ -501,38 +530,39 @@
         }
     }
 
-    private void Editar(AulaDTO a)
+    private void Editar(UbicacionDTO u)
     {
-        _model = new AulaDTO
+        _model = new UbicacionDTO
         {
-            Id = a.Id,
-            BloqueId = a.BloqueId,
-            Nombre = a.Nombre,
-            Tipo = a.Tipo,
-            Capacidad = a.Capacidad,
-            Activo = a.Activo
+            Id = u.Id,
+            DependenciaId = u.DependenciaId,
+            Nombre = u.Nombre,
+            Tipo = u.Tipo,
+            Capacidad = u.Capacidad,
+            ResponsableId = u.ResponsableId,
+            Activo = u.Activo
         };
         _editando = true;
         _mostrarFormulario = true;
         StateHasChanged();
     }
 
-    private async Task Eliminar(AulaDTO a)
+    private async Task Eliminar(UbicacionDTO u)
     {
         var ok = await Confirm.Peligroso(
-            $"¿Eliminar el aula '{a.Nombre}'? Esta acción no se puede deshacer.");
+            $"¿Eliminar la ubicación '{u.Nombre}'? Esta acción no se puede deshacer.");
         if (!ok) return;
 
-        if (await AulaRepo.TieneBienesAsync(a.Id))
+        if (await UbicacionRepo.TieneBienesAsync(u.Id))
         {
-            Toast.Error("No se puede eliminar: el aula tiene bienes asignados.");
+            Toast.Error("No se puede eliminar: la ubicación tiene bienes asignados.");
             return;
         }
 
         try
         {
-            await AulaRepo.EliminarAsync(a.Id);
-            Toast.Exito("Aula eliminada correctamente");
+            await UbicacionRepo.EliminarAsync(u.Id);
+            Toast.Exito("Ubicación eliminada correctamente");
             await Cargar();
         }
         catch (Exception ex)

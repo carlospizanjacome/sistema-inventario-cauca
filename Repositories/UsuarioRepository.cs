@@ -33,21 +33,22 @@ namespace Almacen.Repositories
                 u.institucion_id   AS InstitucionId,
                 u.es_super_admin   AS EsSuperAdmin,
                 i.nombre           AS InstitucionNombre,
-                u.sede_id          AS SedeId,
-                s.nombre           AS SedeNombre
+                u.dependencia_id   AS DependenciaId,
+                s.nombre           AS DependenciaNombre
             FROM usuarios u
             LEFT JOIN roles r         ON r.id = u.rol_id
             LEFT JOIN instituciones i ON i.id = u.institucion_id
-            LEFT JOIN sedes s         ON s.id = u.sede_id";
+            LEFT JOIN dependencias s  ON s.id = u.dependencia_id"; // ✅ CAMBIADO AQUÍ
 
         private bool DebeFiltrarPorInstitucion()
             => !_sesion.EsSuperAdmin && _sesion.InstitucionId > 0;
 
         private static void ValidarSedeObligatoria(Usuario usuario)
         {
-            if (!usuario.EsSuperAdmin && usuario.SedeId == null)
+            if (!usuario.EsSuperAdmin && usuario.DependenciaId == null)
             {
-                throw new InvalidOperationException("La sede es obligatoria. Seleccione una sede para el usuario.");
+                // ✅ CAMBIADO MENSAJE DE ERROR
+                throw new InvalidOperationException("La dependencia es obligatoria. Seleccione una dependencia para el usuario.");
             }
         }
 
@@ -122,29 +123,29 @@ namespace Almacen.Repositories
 
             const string sql = @"
                 INSERT INTO usuarios
-                (nombre_completo, email, password_hash, activo, rol_id, institucion_id, es_super_admin, sede_id)
-                VALUES (@NombreCompleto, @Email, @PasswordHash, @Activo, @RolId, @InstitucionId, @EsSuperAdmin, @SedeId)
+                (nombre_completo, email, password_hash, activo, rol_id, institucion_id, es_super_admin, dependencia_id)
+                VALUES (@NombreCompleto, @Email, @PasswordHash, @Activo, @RolId, @InstitucionId, @EsSuperAdmin, @DependenciaId)
                 RETURNING id;";
 
             const string sqlCheckMovil = "SELECT COUNT(*) FROM mobile.usuarios_mobile WHERE email = @Email";
             const string sqlInsertMovil = @"
                 INSERT INTO mobile.usuarios_mobile 
-                (email, password_hash, nombre_completo, institucion_id, sede_id, rol_id, activo, created_at, updated_at)
-                VALUES (@Email, @PasswordHash, @NombreCompleto, @InstitucionId, @SedeId, @RolId, @Activo, NOW(), NOW());";
+                (email, password_hash, nombre_completo, institucion_id, dependencia_id, rol_id, activo, created_at, updated_at)
+                VALUES (@Email, @PasswordHash, @NombreCompleto, @InstitucionId, @DependenciaId, @RolId, @Activo, NOW(), NOW());";
             const string sqlUpdateMovil = @"
                 UPDATE mobile.usuarios_mobile 
                 SET password_hash = @PasswordHash, nombre_completo = @NombreCompleto,
-                    institucion_id = @InstitucionId, sede_id = @SedeId, rol_id = @RolId, activo = @Activo, updated_at = NOW()
+                    institucion_id = @InstitucionId, dependencia_id = @DependenciaId, rol_id = @RolId, activo = @Activo, updated_at = NOW()
                 WHERE email = @Email;";
 
             using var connection = Connection;
             await connection.OpenAsync();
             using var transaction = connection.BeginTransaction();
-            
+
             try
             {
                 var nuevoId = await connection.ExecuteScalarAsync<int>(sql, usuario, transaction);
-                
+
                 if (!usuario.EsSuperAdmin)
                 {
                     var existe = await connection.ExecuteScalarAsync<int>(sqlCheckMovil, usuario, transaction);
@@ -183,19 +184,19 @@ namespace Almacen.Repositories
             const string sql = @"
                 UPDATE usuarios
                 SET nombre_completo = @NombreCompleto, email = @Email, password_hash = @PasswordHash,
-                    activo = @Activo, rol_id = @RolId, institucion_id = @InstitucionId, es_super_admin = @EsSuperAdmin, sede_id = @SedeId
+                    activo = @Activo, rol_id = @RolId, institucion_id = @InstitucionId, es_super_admin = @EsSuperAdmin, dependencia_id = @DependenciaId
                 WHERE id = @Id AND (@EsSuperAdminUser = TRUE OR institucion_id = @InstitucionId);";
 
             const string sqlCheckMovil = "SELECT COUNT(*) FROM mobile.usuarios_mobile WHERE email = @Email";
             const string sqlUpdateMovil = @"
                 UPDATE mobile.usuarios_mobile 
                 SET password_hash = @PasswordHash, nombre_completo = @NombreCompleto,
-                    institucion_id = @InstitucionId, sede_id = @SedeId, rol_id = @RolId, activo = @Activo, updated_at = NOW()
+                    institucion_id = @InstitucionId, dependencia_id = @DependenciaId, rol_id = @RolId, activo = @Activo, updated_at = NOW()
                 WHERE email = @Email;";
             const string sqlInsertMovil = @"
                 INSERT INTO mobile.usuarios_mobile 
-                (email, password_hash, nombre_completo, institucion_id, sede_id, rol_id, activo, created_at, updated_at)
-                VALUES (@Email, @PasswordHash, @NombreCompleto, @InstitucionId, @SedeId, @RolId, @Activo, NOW(), NOW());";
+                (email, password_hash, nombre_completo, institucion_id, dependencia_id, rol_id, activo, created_at, updated_at)
+                VALUES (@Email, @PasswordHash, @NombreCompleto, @InstitucionId, @DependenciaId, @RolId, @Activo, NOW(), NOW());";
 
             using var connection = Connection;
             await connection.OpenAsync();
@@ -205,9 +206,16 @@ namespace Almacen.Repositories
             {
                 await connection.ExecuteAsync(sql, new
                 {
-                    usuario.Id, usuario.NombreCompleto, usuario.Email, usuario.PasswordHash,
-                    usuario.Activo, usuario.RolId, usuario.InstitucionId, usuario.EsSuperAdmin,
-                    usuario.SedeId, EsSuperAdminUser = _sesion.EsSuperAdmin
+                    usuario.Id,
+                    usuario.NombreCompleto,
+                    usuario.Email,
+                    usuario.PasswordHash,
+                    usuario.Activo,
+                    usuario.RolId,
+                    usuario.InstitucionId,
+                    usuario.EsSuperAdmin,
+                    usuario.DependenciaId,
+                    EsSuperAdminUser = _sesion.EsSuperAdmin
                 }, transaction);
 
                 if (!usuario.EsSuperAdmin)

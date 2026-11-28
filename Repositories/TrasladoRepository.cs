@@ -19,7 +19,7 @@ public class TrasladoRepository : ITrasladoRepository
         _sesion = sesion;
     }
 
-    private bool DebeFiltrarPorSede() => !_sesion.VeTodasLasSedes;
+    private bool DebeFiltrarPorDependencia() => !_sesion.VeTodasLasDependencias;
 
     private (string Sql, DynamicParameters Parametros) ConstruirFiltros(string alias)
     {
@@ -32,10 +32,10 @@ public class TrasladoRepository : ITrasladoRepository
             parametros.Add("InstitucionId", _sesion.InstitucionId);
         }
 
-        if (DebeFiltrarPorSede())
+        if (DebeFiltrarPorDependencia())
         {
-            condiciones.Add($"{alias}.sede_id = @SedeId");
-            parametros.Add("SedeId", _sesion.SedeId!.Value);
+            condiciones.Add($"{alias}.dependencia_id = @DependenciaId");
+            parametros.Add("DependenciaId", _sesion.DependenciaId!.Value);
         }
 
         var sql = condiciones.Count > 0 ? " AND " + string.Join(" AND ", condiciones) : string.Empty;
@@ -46,32 +46,32 @@ public class TrasladoRepository : ITrasladoRepository
         SELECT
             t.id,
             t.bien_id                   AS BienId,
-            t.aula_origen_id            AS AulaOrigenId,
-            t.aula_destino_id           AS AulaDestinoId,
+            t.ubicacion_origen_id       AS UbicacionOrigenId,
+            t.ubicacion_destino_id      AS UbicacionDestinoId,
             t.funcionario_anterior_id   AS FuncionarioAnteriorId,
             t.funcionario_nuevo_id      AS FuncionarioNuevoId,
             t.fecha_traslado::timestamp AS FechaTraslado,
             t.motivo,
             t.institucion_id            AS InstitucionId,
-            t.sede_id                   AS SedeId,
+            t.dependencia_id            AS DependenciaId,
             t.anulada,
             t.anulada_por               AS AnuladaPor,
             t.anulada_fecha::timestamp  AS AnuladaFecha,
             t.anulada_motivo            AS AnuladaMotivo,
             b.codigo                    AS BienCodigo,
             b.nombre                    AS BienNombre,
-            ao.nombre                   AS AulaOrigenNombre,
-            ad.nombre                   AS AulaDestinoNombre,
+            uo.nombre                   AS UbicacionOrigenNombre,
+            ud.nombre                   AS UbicacionDestinoNombre,
             fa.nombre_completo          AS FuncionarioAnteriorNombre,
             fn.nombre_completo          AS FuncionarioNuevoNombre,
-            sed.nombre                  AS SedeNombre
+            d.nombre                    AS DependenciaNombre
         FROM traslados t
         LEFT JOIN bienes b        ON b.id = t.bien_id
-        LEFT JOIN aulas ao        ON ao.id = t.aula_origen_id
-        LEFT JOIN aulas ad        ON ad.id = t.aula_destino_id
+        LEFT JOIN ubicaciones uo  ON uo.id = t.ubicacion_origen_id
+        LEFT JOIN ubicaciones ud  ON ud.id = t.ubicacion_destino_id
         LEFT JOIN funcionarios fa ON fa.id = t.funcionario_anterior_id
         LEFT JOIN funcionarios fn ON fn.id = t.funcionario_nuevo_id
-        LEFT JOIN sedes sed       ON sed.id = t.sede_id";
+        LEFT JOIN dependencias d  ON d.id = t.dependencia_id";
 
     public async Task<IEnumerable<TrasladoDTO>> ObtenerTodosAsync()
     {
@@ -98,21 +98,21 @@ public class TrasladoRepository : ITrasladoRepository
         if (!_sesion.EsSuperAdmin)
             dto.InstitucionId = _sesion.InstitucionId;
 
-        if (!_sesion.VeTodasLasSedes)
-            dto.SedeId = _sesion.SedeId;
+        if (!_sesion.VeTodasLasDependencias)
+            dto.DependenciaId = _sesion.DependenciaId;
 
-        if (dto.SedeId == null)
-            throw new InvalidOperationException("La sede es obligatoria para registrar el traslado.");
+        if (dto.DependenciaId == null)
+            throw new InvalidOperationException("La dependencia es obligatoria para registrar el traslado.");
 
         const string sql = @"
             INSERT INTO traslados
-                (bien_id, aula_origen_id, aula_destino_id,
+                (bien_id, ubicacion_origen_id, ubicacion_destino_id,
                  funcionario_anterior_id, funcionario_nuevo_id,
-                 fecha_traslado, motivo, institucion_id, sede_id, anulada)
+                 fecha_traslado, motivo, institucion_id, dependencia_id, anulada)
             VALUES
-                (@BienId, @AulaOrigenId, @AulaDestinoId,
+                (@BienId, @UbicacionOrigenId, @UbicacionDestinoId,
                  @FuncionarioAnteriorId, @FuncionarioNuevoId,
-                 @FechaTraslado, @Motivo, @InstitucionId, @SedeId, FALSE)
+                 @FechaTraslado, @Motivo, @InstitucionId, @DependenciaId, FALSE)
             RETURNING id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -168,21 +168,20 @@ public class TrasladoRepository : ITrasladoRepository
         }
     }
 
-    public async Task<(int? AulaId, int? FuncionarioId)> ObtenerUbicacionActualAsync(int bienId)
+    public async Task<(int? UbicacionId, int? FuncionarioId)> ObtenerUbicacionActualAsync(int bienId)
     {
-        const string sql = @"SELECT aula_id AS AulaId, funcionario_id AS FuncionarioId FROM bienes WHERE id = @Id;";
+        const string sql = @"SELECT ubicacion_id AS UbicacionId, funcionario_id AS FuncionarioId FROM bienes WHERE id = @Id;";
         using var cn = new NpgsqlConnection(_cs);
         return await cn.QueryFirstOrDefaultAsync<(int?, int?)>(sql, new { Id = bienId });
     }
 
-    // ✅ CORREGIDO: Ahora actualiza la sede del bien
-    public async Task ActualizarUbicacionBienAsync(int bienId, int? aulaId, int? funcionarioId, int? sedeId)
+    public async Task ActualizarUbicacionBienAsync(int bienId, int? ubicacionId, int? funcionarioId, int? dependenciaId)
     {
         const string sql = @"
             UPDATE bienes
-            SET aula_id = @AulaId,
+            SET ubicacion_id = @UbicacionId,
                 funcionario_id = @FuncionarioId,
-                sede_id = @SedeId,
+                dependencia_id = @DependenciaId,
                 updated_at = NOW()
             WHERE id = @BienId;";
 
@@ -190,9 +189,9 @@ public class TrasladoRepository : ITrasladoRepository
         await cn.ExecuteAsync(sql, new
         {
             BienId = bienId,
-            AulaId = aulaId,
+            UbicacionId = ubicacionId,
             FuncionarioId = funcionarioId,
-            SedeId = sedeId
+            DependenciaId = dependenciaId
         });
     }
 
@@ -206,7 +205,8 @@ public class TrasladoRepository : ITrasladoRepository
         var (filtroInst, parametros) = ConstruirFiltros("t");
         var condiciones = new List<string> { "t.anulada = FALSE" };
 
-        if (!string.IsNullOrWhiteSpace(filtroTexto))
+        bool tieneBusqueda = !string.IsNullOrWhiteSpace(filtroTexto);
+        if (tieneBusqueda)
         {
             condiciones.Add(@"(b.codigo ILIKE @Buscar OR b.nombre ILIKE @Buscar OR t.motivo ILIKE @Buscar)");
             parametros.Add("Buscar", $"%{filtroTexto}%");
@@ -216,7 +216,10 @@ public class TrasladoRepository : ITrasladoRepository
         parametros.Add("Tamano", tamano);
         parametros.Add("Offset", (pagina - 1) * tamano);
 
-        var sqlCount = $@"SELECT COUNT(*) FROM traslados t LEFT JOIN bienes b ON b.id = t.bien_id WHERE 1=1 {filtroInst} {whereExtra};";
+        string sqlCount = tieneBusqueda
+            ? $@"SELECT COUNT(*) FROM traslados t LEFT JOIN bienes b ON b.id = t.bien_id WHERE 1=1 {filtroInst} {whereExtra};"
+            : $@"SELECT COUNT(*) FROM traslados t WHERE 1=1 {filtroInst} {whereExtra};";
+
         var sqlData = $@"{BaseSelect} WHERE 1=1 {filtroInst} {whereExtra} ORDER BY t.fecha_traslado DESC, t.id DESC LIMIT @Tamano OFFSET @Offset;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -242,7 +245,8 @@ public class TrasladoRepository : ITrasladoRepository
         var (filtroInst, parametros) = ConstruirFiltros("t");
         var condiciones = new List<string> { "t.anulada = FALSE" };
 
-        if (!string.IsNullOrWhiteSpace(filtro.Texto))
+        bool tieneBusqueda = !string.IsNullOrWhiteSpace(filtro.Texto);
+        if (tieneBusqueda)
         {
             condiciones.Add(@"(b.codigo ILIKE @Texto OR b.nombre ILIKE @Texto OR t.motivo ILIKE @Texto)");
             parametros.Add("Texto", $"%{filtro.Texto}%");
@@ -264,7 +268,10 @@ public class TrasladoRepository : ITrasladoRepository
         parametros.Add("Tamano", tamano);
         parametros.Add("Offset", (pagina - 1) * tamano);
 
-        var sqlCount = $@"SELECT COUNT(*) FROM traslados t LEFT JOIN bienes b ON b.id = t.bien_id WHERE 1=1 {filtroInst} {whereExtra};";
+        string sqlCount = tieneBusqueda
+            ? $@"SELECT COUNT(*) FROM traslados t LEFT JOIN bienes b ON b.id = t.bien_id WHERE 1=1 {filtroInst} {whereExtra};"
+            : $@"SELECT COUNT(*) FROM traslados t WHERE 1=1 {filtroInst} {whereExtra};";
+
         var sqlData = $@"{BaseSelect} WHERE 1=1 {filtroInst} {whereExtra} ORDER BY t.fecha_traslado DESC, t.id DESC LIMIT @Tamano OFFSET @Offset;";
 
         using var cn = new NpgsqlConnection(_cs);

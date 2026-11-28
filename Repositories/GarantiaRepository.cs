@@ -19,7 +19,7 @@ public class GarantiaRepository : IGarantiaRepository
         _sesion = sesion;
     }
 
-    private bool DebeFiltrarPorSede() => !_sesion.VeTodasLasSedes;
+    private bool DebeFiltrarPorDependencia() => !_sesion.VeTodasLasDependencias;
 
     private (string Sql, DynamicParameters Parametros) ConstruirFiltros(string alias)
     {
@@ -32,10 +32,10 @@ public class GarantiaRepository : IGarantiaRepository
             parametros.Add("InstitucionId", _sesion.InstitucionId);
         }
 
-        if (DebeFiltrarPorSede())
+        if (DebeFiltrarPorDependencia())
         {
-            condiciones.Add($"{alias}.sede_id = @SedeId");
-            parametros.Add("SedeId", _sesion.SedeId!.Value);
+            condiciones.Add($"{alias}.dependencia_id = @DependenciaId");
+            parametros.Add("DependenciaId", _sesion.DependenciaId!.Value);
         }
 
         var sql = condiciones.Count > 0 ? " AND " + string.Join(" AND ", condiciones) : string.Empty;
@@ -47,7 +47,7 @@ public class GarantiaRepository : IGarantiaRepository
             g.id,
             g.bien_id                 AS BienId,
             g.institucion_id          AS InstitucionId,
-            g.sede_id                 AS SedeId,
+            g.dependencia_id          AS DependenciaId,
             g.proveedor_id            AS ProveedorId,
             g.numero_garantia         AS NumeroGarantia,
             g.tipo,
@@ -67,12 +67,12 @@ public class GarantiaRepository : IGarantiaRepository
             c.nombre                  AS BienCategoriaNombre,
             p.nombre                  AS ProveedorNombre,
             p.nit                     AS ProveedorNit,
-            sed.nombre                AS SedeNombre
+            d.nombre                  AS DependenciaNombre
         FROM garantias g
         LEFT JOIN bienes b       ON b.id = g.bien_id
         LEFT JOIN categorias c   ON c.id = b.categoria_id
         LEFT JOIN proveedores p  ON p.id = g.proveedor_id
-        LEFT JOIN sedes sed      ON sed.id = g.sede_id";
+        LEFT JOIN dependencias d ON d.id = g.dependencia_id";
 
     public async Task<ResultadoPaginado<GarantiaDTO>> ObtenerPaginadoAsync(
         int pagina, int tamano,
@@ -176,19 +176,19 @@ public class GarantiaRepository : IGarantiaRepository
         if (!_sesion.EsSuperAdmin)
             dto.InstitucionId = _sesion.InstitucionId;
 
-        if (!_sesion.VeTodasLasSedes)
-            dto.SedeId = _sesion.SedeId;
+        if (!_sesion.VeTodasLasDependencias)
+            dto.DependenciaId = _sesion.DependenciaId;
 
-        if (dto.SedeId == null)
-            throw new InvalidOperationException("La sede es obligatoria para registrar la garantía.");
+        if (dto.DependenciaId == null)
+            throw new InvalidOperationException("La dependencia es obligatoria para registrar la garantía.");
 
         const string sql = @"
             INSERT INTO garantias
-                (bien_id, institucion_id, sede_id, proveedor_id, numero_garantia, tipo,
+                (bien_id, institucion_id, dependencia_id, proveedor_id, numero_garantia, tipo,
                  fecha_inicio, fecha_vencimiento, condiciones, contacto_proveedor,
                  observaciones, anulada, created_at, updated_at)
             VALUES
-                (@BienId, @InstitucionId, @SedeId, @ProveedorId, @NumeroGarantia, @Tipo,
+                (@BienId, @InstitucionId, @DependenciaId, @ProveedorId, @NumeroGarantia, @Tipo,
                  @FechaInicio, @FechaVencimiento, @Condiciones, @ContactoProveedor,
                  @Observaciones, FALSE, NOW(), NOW())
             RETURNING id;";
@@ -198,7 +198,7 @@ public class GarantiaRepository : IGarantiaRepository
         {
             dto.BienId,
             dto.InstitucionId,
-            dto.SedeId,
+            dto.DependenciaId,
             dto.ProveedorId,
             dto.NumeroGarantia,
             dto.Tipo,

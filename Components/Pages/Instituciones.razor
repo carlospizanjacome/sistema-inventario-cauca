@@ -14,17 +14,16 @@
 @inject ConfirmService Confirm
 @inject IJSRuntime JS
 
-<PageTitle>Instituciones · Almacén</PageTitle>
+<PageTitle>Entidad · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud">
 
-    @* ═══════════════ PAGE HEADER (oculto si form abierto) ═══════════════ *@
     @if (!_mostrarFormulario)
     {
         <div class="page-header">
             <div>
-                <h1><i class="bi bi-bank"></i> Instituciones Educativas</h1>
-                <p class="subtitle">Registro de IE administradas por el sistema</p>
+                <h1><i class="bi bi-bank"></i> Entidad</h1>
+                <p class="subtitle">Registro de la entidad territorial y parámetros para reportes</p>
             </div>
 
             <div class="header-actions">
@@ -33,28 +32,30 @@
                     <span class="badge-super">🔑 Super-Admin</span>
                 }
 
-                <button class="btn-nuevo" @onclick="AbrirFormulario">
-                    <i class="bi bi-plus-lg"></i> Nueva Institución
+                <button class="btn-nuevo"
+                        @onclick="AbrirFormulario"
+                        disabled="@(_instituciones?.Any() == true)"
+                        title="@(_instituciones?.Any() == true ? "La entidad ya está registrada" : "Nueva Entidad")">
+                    <i class="bi bi-plus-lg"></i> Nueva Entidad
                 </button>
             </div>
         </div>
     }
 
-    @* ═══════════════ FORM COLAPSABLE ═══════════════ *@
     @if (_mostrarFormulario)
     {
         <div class="card-form">
             <div class="form-header">
                 <div class="form-header-left">
                     <i class="bi bi-@(_editando ? "pencil-square" : "plus-circle")"></i>
-                    <span>@(_editando ? "Editar Institución" : "Nueva Institución")</span>
+                    <span>@(_editando ? "Editar Entidad" : "Nueva Entidad")</span>
                 </div>
 
                 <div class="form-header-center">
                     <i class="bi bi-bank"></i>
                     <div>
-                        <div class="form-header-title">Instituciones</div>
-                        <div class="form-header-subtitle">Registro de IE administradas por el sistema</div>
+                        <div class="form-header-title">Entidades</div>
+                        <div class="form-header-subtitle">Registro de la entidad territorial</div>
                     </div>
                 </div>
 
@@ -71,7 +72,7 @@
                         <label>Nombre *</label>
                         <div class="input-icon">
                             <i class="bi bi-bank"></i>
-                            <InputText class="form-control" @bind-Value="_model.Nombre" placeholder="Ej: IE Ciudad de Popayán" />
+                            <InputText class="form-control" @bind-Value="_model.Nombre" placeholder="Ej: Alcaldía de Popayán" />
                         </div>
                         <ValidationMessage For="() => _model.Nombre" />
                     </div>
@@ -80,23 +81,15 @@
                         <label>NIT</label>
                         <div class="input-icon">
                             <i class="bi bi-hash"></i>
-                            <InputText class="form-control" @bind-Value="_model.Nit" placeholder="Ej: 900123456-7" />
+                            <InputText class="form-control" @bind-Value="_model.Nit" placeholder="Ej: 891500000-1" />
                         </div>
                     </div>
 
                     <div class="form-group">
-                        <label>Código DANE</label>
+                        <label>Código DANE Municipio</label>
                         <div class="input-icon">
                             <i class="bi bi-bookmark"></i>
-                            <InputText class="form-control" @bind-Value="_model.CodigoDane" placeholder="Ej: 219001000123" />
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Rector</label>
-                        <div class="input-icon">
-                            <i class="bi bi-person-badge"></i>
-                            <InputText class="form-control" @bind-Value="_model.Rector" placeholder="Nombre del rector" />
+                            <InputText class="form-control" @bind-Value="_model.CodigoDane" placeholder="Ej: 19001" />
                         </div>
                     </div>
 
@@ -112,7 +105,7 @@
                         <label>Teléfono</label>
                         <div class="input-icon">
                             <i class="bi bi-telephone"></i>
-                            <InputText class="form-control" @bind-Value="_model.Telefono" placeholder="Ej: 8201234" />
+                            <InputText class="form-control" @bind-Value="_model.Telefono" placeholder="Ej: 602 824 0000" />
                         </div>
                     </div>
 
@@ -120,9 +113,52 @@
                         <label>Email</label>
                         <div class="input-icon">
                             <i class="bi bi-envelope"></i>
-                            <InputText class="form-control" type="email" @bind-Value="_model.Email" placeholder="correo@institucion.edu.co" />
+                            <InputText class="form-control" type="email" @bind-Value="_model.Email" placeholder="alcaldia@popayan.gov.co" />
                         </div>
                         <ValidationMessage For="() => _model.Email" />
+                    </div>
+
+                    <div class="form-group">
+                        <label>Nombres Oficina</label>
+                        <div class="input-icon">
+                            <i class="bi bi-building"></i>
+                            <InputText class="form-control" @bind-Value="_model.NombreOficina"
+                                       placeholder="Ej: Secretaría General y de Gobierno" />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>IVA %</label>
+                        <div class="input-icon">
+                            <i class="bi bi-percent"></i>
+                            <InputNumber class="form-control" @bind-Value="_model.IvaPct" min="0" max="100" step="0.01" />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Vigencia</label>
+                        <div class="input-icon">
+                            <i class="bi bi-calendar-check"></i>
+                            <InputDate class="form-control" @bind-Value="_model.FechaVigencia" />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Elaboró</label>
+                        <div class="input-icon">
+                            <i class="bi bi-person"></i>
+                            <InputText class="form-control" @bind-Value="_model.Elaboro"
+                                       placeholder="Nombre de quien elabora" />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Cargo</label>
+                        <div class="input-icon">
+                            <i class="bi bi-person-badge"></i>
+                            <InputText class="form-control" @bind-Value="_model.Cargo"
+                                       placeholder="Ej: Profesional Universitario" />
+                        </div>
                     </div>
 
                     <div class="form-group checkbox-group">
@@ -146,15 +182,12 @@
         </div>
     }
 
-    @* ═══════════════ CARD TABLE ═══════════════ *@
     <div class="card-table">
-
-        @* Barra superior: búsqueda + contador *@
         <div class="filtros-tabla">
             <div class="filtro-busqueda">
                 <i class="bi bi-search"></i>
                 <input type="text"
-                       placeholder="Buscar por nombre, NIT o rector…"
+                       placeholder="Buscar por nombre o NIT…"
                        @bind="_filtroTexto"
                        @bind:event="oninput"
                        @bind:after="AplicarFiltro" />
@@ -168,7 +201,7 @@
             <div class="filtro-info">
                 <span class="badge-total">
                     <i class="bi bi-bank"></i>
-                    <strong>@(Filtradas.Count())</strong> instituciones
+                    <strong>@(Filtradas.Count())</strong> entidades
                 </span>
             </div>
         </div>
@@ -180,7 +213,6 @@
                         <th>Nombre</th>
                         <th>NIT</th>
                         <th>DANE</th>
-                        <th>Rector</th>
                         <th>Contacto</th>
                         <th>Estado</th>
                         <th class="text-center">Acciones</th>
@@ -189,21 +221,28 @@
                 <tbody>
                     @if (_instituciones == null)
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Cargando...</td></tr>
+                        <tr><td colspan="6" class="text-center py-3 text-muted">Cargando...</td></tr>
                     }
                     else if (!Filtradas.Any())
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Sin instituciones para mostrar.</td></tr>
+                        <tr><td colspan="6" class="text-center py-3 text-muted">Sin entidades para mostrar.</td></tr>
                     }
                     else
                     {
                         @foreach (var i in Paginadas)
                         {
-                            <tr class="table-row-hover">
-                                <td><strong>@i.Nombre</strong></td>
+                            <tr class="table-row-hover" @key="i.Id">
+                                <td>
+                                    <div class="table-cell-primary">
+                                        <strong>@i.Nombre</strong>
+                                        @if (!string.IsNullOrWhiteSpace(i.NombreOficina))
+                                        {
+                                            <small>@i.NombreOficina</small>
+                                        }
+                                    </div>
+                                </td>
                                 <td><code>@i.Nit</code></td>
                                 <td>@i.CodigoDane</td>
-                                <td>@i.Rector</td>
                                 <td>
                                     <div class="contact-cell">
                                         @if (!string.IsNullOrEmpty(i.Telefono))
@@ -238,7 +277,6 @@
             </table>
         </div>
 
-        @* ═══ PAGINADOR ═══ *@
         @if (_instituciones != null && Filtradas.Any())
         {
             <div class="paginador-container">
@@ -289,10 +327,12 @@
     private bool _mostrarFormulario = false;
     private int institucionEditandoId;
 
-    // ── Filtro + Paginación ──
     private string _filtroTexto = string.Empty;
     private int _paginaActual = 1;
     private int _tamanoPagina = 25;
+
+    // La entidad es única: si ya hay un registro no se permite crear otro
+    private bool YaExisteEntidad => _instituciones?.Any() == true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -302,7 +342,6 @@
     private async Task Cargar()
         => _instituciones = (await InstRepo.ObtenerTodasAsync()).ToList();
 
-    // ═══════════ FILTRO ═══════════
     private IEnumerable<InstitucionDTO> Filtradas
     {
         get
@@ -313,12 +352,10 @@
             var f = _filtroTexto.Trim().ToLower();
             return _instituciones.Where(i =>
                 (i.Nombre?.ToLower().Contains(f) ?? false) ||
-                (i.Nit?.ToLower().Contains(f) ?? false) ||
-                (i.Rector?.ToLower().Contains(f) ?? false));
+                (i.Nit?.ToLower().Contains(f) ?? false));
         }
     }
 
-    // ═══════════ PAGINACIÓN ═══════════
     private IEnumerable<InstitucionDTO> Paginadas
     {
         get
@@ -350,10 +387,7 @@
         _paginaActual = 1;
     }
 
-    private void AplicarFiltro()
-    {
-        _paginaActual = 1;
-    }
+    private void AplicarFiltro() => _paginaActual = 1;
 
     private void LimpiarFiltro()
     {
@@ -361,10 +395,25 @@
         _paginaActual = 1;
     }
 
-    // ═══════════ FORM ═══════════
+    // Valores por defecto al crear: IVA 19, vigencia hoy y "Elaboró" con el usuario en sesión
+    private InstitucionDTO ModeloNuevo() => new InstitucionDTO
+    {
+        Activo = true,
+        IvaPct = 19,
+        FechaVigencia = DateTime.Today,
+        Elaboro = Sesion.UsuarioActual?.NombreCompleto
+    };
+
     private void AbrirFormulario()
     {
-        _model = new InstitucionDTO { Activo = true };
+        // Bloqueo defensivo: si ya existe la entidad, no se abre el alta
+        if (YaExisteEntidad)
+        {
+            Toast.Warning("La entidad ya está registrada. Solo puede modificarla.");
+            return;
+        }
+
+        _model = ModeloNuevo();
         _editando = false;
         institucionEditandoId = 0;
         _mostrarFormulario = true;
@@ -383,7 +432,7 @@
     {
         if (!Sesion.EsSuperAdmin)
         {
-            Toast.Error("Solo el super-administrador puede gestionar instituciones.");
+            Toast.Error("Solo el super-administrador puede gestionar entidades.");
             return;
         }
 
@@ -401,21 +450,21 @@
             if (_editando)
             {
                 await InstRepo.ActualizarAsync(_model);
-                Toast.Exito($"Institución '{_model.Nombre}' actualizada. Puede seguir editando.");
+                Toast.Exito($"Entidad '{_model.Nombre}' actualizada.");
             }
             else
             {
-                await InstRepo.CrearAsync(_model);
-                Toast.Exito($"Institución '{_model.Nombre}' creada. Puede continuar registrando.");
-
-                _model = new InstitucionDTO { Activo = true };
-
-                try
+                // Solo puede haber una entidad: si ya existe, no se crea otra
+                if (YaExisteEntidad)
                 {
-                    await JS.InvokeVoidAsync("eval",
-                        "setTimeout(() => { const el = document.querySelector('.card-form input'); if (el) el.focus(); }, 100);");
+                    Toast.Warning("La entidad ya está registrada. Solo puede modificarla.");
+                    return;
                 }
-                catch { /* silencioso */ }
+
+                await InstRepo.CrearAsync(_model);
+                Toast.Exito($"Entidad '{_model.Nombre}' creada.");
+                _mostrarFormulario = false;
+                _model = new InstitucionDTO();
             }
 
             await Cargar();
@@ -442,40 +491,42 @@
         _model.Direccion = i.Direccion;
         _model.Telefono = i.Telefono;
         _model.Email = i.Email;
-        _model.Rector = i.Rector;
+        _model.NombreOficina = i.NombreOficina;
+        _model.IvaPct = i.IvaPct;
+        _model.FechaVigencia = i.FechaVigencia;
+        _model.Elaboro = i.Elaboro;
+        _model.Cargo = i.Cargo;
         _model.Activo = i.Activo;
 
         StateHasChanged();
     }
 
-       private async Task Eliminar(InstitucionDTO i)
+    private async Task Eliminar(InstitucionDTO i)
     {
         if (!Sesion.EsSuperAdmin)
         {
-            Toast.Error("Solo el super-administrador puede eliminar instituciones.");
+            Toast.Error("Solo el super-administrador puede eliminar entidades.");
             return;
         }
 
         var ok = await Confirm.Peligroso(
-            $"¿Eliminar la institución '{i.Nombre}'? Esta acción no se puede deshacer.");
+            $"¿Eliminar la entidad '{i.Nombre}'? Esta acción no se puede deshacer.");
         if (!ok) return;
 
-        // Validaciones previas
         if (await InstRepo.TieneSedesAsync(i.Id))
         {
-            Toast.Error("No se puede eliminar: la institución tiene sedes asociadas.");
+            Toast.Error("No se puede eliminar: la entidad tiene dependencias asociadas.");
             return;
         }
 
         try
         {
             await InstRepo.EliminarAsync(i.Id);
-            Toast.Exito("Institución eliminada correctamente");
+            Toast.Exito("Entidad eliminada correctamente");
             await Cargar();
         }
         catch (Npgsql.PostgresException pgEx) when (pgEx.SqlState == "23503")
         {
-            // Error de FK: hay dependencias
             var mensaje = ObtenerMensajeDependencia(pgEx.ConstraintName);
             Toast.Error(mensaje);
         }
@@ -489,11 +540,11 @@
     {
         return constraintName switch
         {
-            "usuarios_institucion_id_fkey"    => "No se puede eliminar: hay usuarios asociados a esta institución.",
-            "sedes_institucion_id_fkey"       => "No se puede eliminar: hay sedes asociadas a esta institución.",
-            "bienes_institucion_id_fkey"      => "No se puede eliminar: hay bienes registrados en esta institución.",
-            "funcionarios_institucion_id_fkey"=> "No se puede eliminar: hay funcionarios asociados a esta institución.",
-            _                                  => "No se puede eliminar: la institución tiene registros dependientes."
+            "usuarios_institucion_id_fkey" => "No se puede eliminar: hay usuarios asociados a esta entidad.",
+            "sedes_institucion_id_fkey" => "No se puede eliminar: hay dependencias asociadas a esta entidad.",
+            "bienes_institucion_id_fkey" => "No se puede eliminar: hay bienes registrados en esta entidad.",
+            "funcionarios_institucion_id_fkey" => "No se puede eliminar: hay funcionarios asociados a esta entidad.",
+            _ => "No se puede eliminar: la entidad tiene registros dependientes."
         };
     }
 }

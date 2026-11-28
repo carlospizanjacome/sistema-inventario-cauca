@@ -12,7 +12,7 @@
 
 @inject ITomaFisicaRepository TomaRepo
 @inject IFuncionarioRepository FuncRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject UsuarioSesionService Sesion
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
@@ -91,20 +91,20 @@
                 <div class="form-fila-2">
                     @* ⬇️ SELECTOR DE SEDE *@
                     <div class="form-group">
-                        <label>Sede @(!Sesion.VeTodasLasSedes ? "" : "*")</label>
+                        <label>Sede @(!Sesion.VeTodasLasDependencias ? "" : "*")</label>
                         <div class="input-icon">
                             <i class="bi bi-geo-alt-fill"></i>
                             <InputSelect class="form-control"
-                                         @bind-Value="_model.SedeId"
-                                         disabled="@(!Sesion.VeTodasLasSedes)">
-                                @if (!Sesion.VeTodasLasSedes)
+                                         @bind-Value="_model.DependenciaId"
+                                         disabled="@(!Sesion.VeTodasLasDependencias)">
+                                @if (!Sesion.VeTodasLasDependencias)
                                 {
-                                    <option value="@Sesion.SedeId">@Sesion.SedeNombre</option>
+                                    <option value="@Sesion.DependenciaId">@Sesion.DependenciaNombre</option>
                                 }
                                 else
                                 {
                                     <option value="">— Seleccione sede —</option>
-                                    @foreach (var s in _sedes)
+                                    @foreach (var s in _dependencias)
                                     {
                                         <option value="@s.Id">@s.Nombre</option>
                                     }
@@ -457,7 +457,7 @@
 @code {
     private ResultadoPaginado<TomaFisicaDTO>? _pagina;
     private IEnumerable<FuncionarioDTO> _funcionarios = [];
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
     private TomaFisicaDTO _model = new();
     private bool _mostrarFormulario = false;
     private bool editando = false;
@@ -493,7 +493,7 @@
         puedeAnular = await Seguridad.TienePermisoAsync("toma_fisica.anular");
 
         _funcionarios = await FuncRepo.ObtenerTodosAsync();
-        _sedes = (await SedeRepo.ObtenerTodasAsync()).ToList();
+        _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
 
         await Cargar();
     }
@@ -574,7 +574,7 @@
         _model = new TomaFisicaDTO
         {
             FechaInicio = DateTime.Today,
-            SedeId = Sesion.VeTodasLasSedes ? null : Sesion.SedeId
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId
         };
         editando = false;
         editandoId = 0;
@@ -584,13 +584,13 @@
     private async Task Guardar()
     {
         // FIX: Forzar sede si el usuario solo ve una
-        if (!Sesion.VeTodasLasSedes)
+        if (!Sesion.VeTodasLasDependencias)
         {
-            _model.SedeId = Sesion.SedeId;
+            _model.DependenciaId = Sesion.DependenciaId;
         }
 
         // Validación
-        if (_model.SedeId == null)
+        if (_model.DependenciaId == null)
         {
             Toast.Error("Debe seleccionar una Sede para la toma física.");
             return;
@@ -620,7 +620,7 @@
                         _model.Codigo,
                         _model.Nombre,
                         _model.FechaInicio,
-                        _model.SedeId,
+                        _model.DependenciaId,
                         _model.ResponsableId,
                         _model.Observaciones
                     },
@@ -644,7 +644,7 @@
                         _model.Codigo,
                         _model.Nombre,
                         _model.FechaInicio,
-                        _model.SedeId,
+                        _model.DependenciaId,
                         _model.ResponsableId,
                         _model.Observaciones
                     }
@@ -761,7 +761,7 @@
             Codigo = t.Codigo,
             Nombre = t.Nombre,
             FechaInicio = t.FechaInicio,
-            SedeId = t.SedeId,
+            DependenciaId = t.DependenciaId,
             ResponsableId = t.ResponsableId,
             Observaciones = t.Observaciones,
             InstitucionId = t.InstitucionId

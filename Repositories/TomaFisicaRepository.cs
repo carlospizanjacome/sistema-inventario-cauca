@@ -19,22 +19,19 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         _sesion = sesion;
     }
 
-    // ═══════════════════════════════════════════════════════
-    // REGLA DE NEGOCIO: MULTI-SEDE
-    // ═══════════════════════════════════════════════════════
-    private bool DebeFiltrarPorSede() => !_sesion.VeTodasLasSedes;
+    private bool DebeFiltrarPorDependencia() => !_sesion.VeTodasLasDependencias;
 
-    private void AsignarSedeObligatoria(TomaFisicaDTO dto)
+    private void AsignarDependenciaObligatoria(TomaFisicaDTO dto)
     {
-        if (!_sesion.VeTodasLasSedes)
+        if (!_sesion.VeTodasLasDependencias)
         {
-            dto.SedeId = _sesion.SedeId;
+            dto.DependenciaId = _sesion.DependenciaId;
         }
 
-        if (dto.SedeId == null)
+        if (dto.DependenciaId == null)
         {
             throw new InvalidOperationException(
-                "La sede es obligatoria. Seleccione una sede para la toma física.");
+                "La dependencia es obligatoria. Seleccione una dependencia para la toma física.");
         }
     }
 
@@ -49,22 +46,18 @@ public class TomaFisicaRepository : ITomaFisicaRepository
             parametros.Add("InstitucionId", _sesion.InstitucionId);
         }
 
-        if (DebeFiltrarPorSede())
+        if (DebeFiltrarPorDependencia())
         {
-            condiciones.Add($"{alias}.sede_id = @SedeId");
-            parametros.Add("SedeId", _sesion.SedeId!.Value);
+            condiciones.Add($"{alias}.dependencia_id = @DependenciaId");
+            parametros.Add("DependenciaId", _sesion.DependenciaId!.Value);
         }
 
         var sql = condiciones.Count > 0 ? " AND " + string.Join(" AND ", condiciones) : string.Empty;
         return (sql, parametros);
     }
 
-    // ═══════════════════════════════════════════════════════
-    // TOMAS FÍSICAS (Cabecera)
-    // ═══════════════════════════════════════════════════════
-
     private const string BaseToma = @"
-        SELECT t.id, t.codigo, t.nombre, t.institucion_id AS InstitucionId, t.sede_id AS SedeId,
+        SELECT t.id, t.codigo, t.nombre, t.institucion_id AS InstitucionId, t.dependencia_id AS DependenciaId,
                t.fecha_inicio::timestamp AS FechaInicio,
                t.fecha_cierre::timestamp AS FechaCierre,
                t.estado, t.responsable_id AS ResponsableId,
@@ -79,11 +72,11 @@ public class TomaFisicaRepository : ITomaFisicaRepository
                t.anulada_fecha AS AnuladaFecha,
                t.anulada_motivo AS AnuladaMotivo,
                i.nombre AS InstitucionNombre,
-               s.nombre AS SedeNombre,
+               d.nombre AS DependenciaNombre,
                f.nombre_completo AS ResponsableNombre
         FROM tomas_fisicas t
         LEFT JOIN instituciones i ON i.id = t.institucion_id
-        LEFT JOIN sedes s ON s.id = t.sede_id
+        LEFT JOIN dependencias d ON d.id = t.dependencia_id
         LEFT JOIN funcionarios f ON f.id = t.responsable_id";
 
     public async Task<IEnumerable<TomaFisicaDTO>> ObtenerTodasAsync()
@@ -155,8 +148,6 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         var (filtro, parametros) = ConstruirFiltros("t");
         parametros.Add("Id", id);
 
-        // ⬇️ AQUÍ ESTABA EL ERROR: Había un SELECT diferente que no traía la Sede.
-        // Lo cambiamos para que use la misma consulta base (BaseToma) que sí la trae.
         var sql = $"{BaseToma} WHERE t.id = @Id {filtro};";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -170,20 +161,20 @@ public class TomaFisicaRepository : ITomaFisicaRepository
             dto.InstitucionId = _sesion.InstitucionId;
         }
 
-        AsignarSedeObligatoria(dto);
+        AsignarDependenciaObligatoria(dto);
 
-        if (dto.SedeId == null)
+        if (dto.DependenciaId == null)
         {
             throw new InvalidOperationException(
-                "No se pudo determinar la sede. Verifique la sesión.");
+                "No se pudo determinar la dependencia. Verifique la sesión.");
         }
 
         const string sql = @"
             INSERT INTO tomas_fisicas
-                (codigo, nombre, institucion_id, sede_id, fecha_inicio, estado,
+                (codigo, nombre, institucion_id, dependencia_id, fecha_inicio, estado,
                  responsable_id, observaciones)
             VALUES
-                (@Codigo, @Nombre, @InstitucionId, @SedeId, @FechaInicio, 'BORRADOR',
+                (@Codigo, @Nombre, @InstitucionId, @DependenciaId, @FechaInicio, 'BORRADOR',
                  @ResponsableId, @Observaciones)
             RETURNING id;";
 
@@ -204,12 +195,12 @@ public class TomaFisicaRepository : ITomaFisicaRepository
 
     public async Task<bool> ActualizarAsync(TomaFisicaDTO dto)
     {
-        AsignarSedeObligatoria(dto);
+        AsignarDependenciaObligatoria(dto);
 
         const string sql = @"
             UPDATE tomas_fisicas
             SET nombre = @Nombre,
-                sede_id = @SedeId,
+                dependencia_id = @DependenciaId,
                 fecha_inicio = @FechaInicio,
                 responsable_id = @ResponsableId,
                 observaciones = @Observaciones
@@ -251,7 +242,7 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         try
         {
             var toma = await cn.QueryFirstOrDefaultAsync<dynamic>(
-                @"SELECT id, estado, anulada, institucion_id, sede_id
+                @"SELECT id, estado, anulada, institucion_id, dependencia_id
                   FROM tomas_fisicas
                   WHERE id = @Id
                   FOR UPDATE;",
@@ -261,15 +252,15 @@ public class TomaFisicaRepository : ITomaFisicaRepository
                 throw new InvalidOperationException("La toma física no existe.");
 
             int instId = (int)toma.institucion_id;
-            int sedeId = (int)toma.sede_id;
+            int dependenciaId = (int)toma.dependencia_id;
             string estado = (string)toma.estado;
             bool anulada = (bool)toma.anulada;
 
             if (!_sesion.EsSuperAdmin && instId != _sesion.InstitucionId)
                 throw new InvalidOperationException("No tiene permiso para anular esta toma física.");
 
-            if (DebeFiltrarPorSede() && sedeId != _sesion.SedeId)
-                throw new InvalidOperationException("No tiene permiso para anular tomas de otra sede.");
+            if (DebeFiltrarPorDependencia() && dependenciaId != _sesion.DependenciaId)
+                throw new InvalidOperationException("No tiene permiso para anular tomas de otra dependencia.");
 
             if (estado != "CERRADA")
                 throw new InvalidOperationException(
@@ -321,10 +312,6 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         return n > 0;
     }
 
-    // ═══════════════════════════════════════════════════════
-    // CICLO DE VIDA — ABRIR / CERRAR
-    // ═══════════════════════════════════════════════════════
-
     public async Task<int> AbrirAsync(int tomaId)
     {
         using var cn = new NpgsqlConnection(_cs);
@@ -334,7 +321,7 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         try
         {
             var toma = await cn.QueryFirstOrDefaultAsync<dynamic>(
-                @"SELECT estado, anulada, institucion_id, sede_id
+                @"SELECT estado, anulada, institucion_id, dependencia_id
                   FROM tomas_fisicas
                   WHERE id = @Id
                   FOR UPDATE;",
@@ -346,7 +333,7 @@ public class TomaFisicaRepository : ITomaFisicaRepository
             string estado = (string)toma.estado;
             bool anulada = (bool)toma.anulada;
             int instId = (int)toma.institucion_id;
-            int sedeId = (int)toma.sede_id;
+            int dependenciaId = (int)toma.dependencia_id;
 
             if (anulada)
                 throw new InvalidOperationException("La toma está anulada.");
@@ -357,9 +344,10 @@ public class TomaFisicaRepository : ITomaFisicaRepository
             if (!_sesion.EsSuperAdmin && instId != _sesion.InstitucionId)
                 throw new InvalidOperationException("No tiene permiso para abrir esta toma.");
 
-            if (DebeFiltrarPorSede() && sedeId != _sesion.SedeId)
-                throw new InvalidOperationException("No tiene permiso para abrir tomas de otra sede.");
+            if (DebeFiltrarPorDependencia() && dependenciaId != _sesion.DependenciaId)
+                throw new InvalidOperationException("No tiene permiso para abrir tomas de otra dependencia.");
 
+            // ✅ CORREGIDO: JOIN con ubicaciones (no aulas)
             const string sqlSnapshot = @"
                 INSERT INTO toma_fisica_detalle
                     (toma_fisica_id, bien_id, codigo_snapshot, nombre_snapshot,
@@ -369,20 +357,20 @@ public class TomaFisicaRepository : ITomaFisicaRepository
                     b.id,
                     b.codigo,
                     b.nombre,
-                    COALESCE(a.nombre, b.ubicacion, '—'),
+                    COALESCE(u.nombre, b.ubicacion, '—'),
                     COALESCE(f.nombre_completo, b.responsable, '—'),
                     'PENDIENTE',
                     FALSE
                 FROM bienes b
-                LEFT JOIN aulas a ON a.id = b.aula_id
+                LEFT JOIN ubicaciones u ON u.id = b.ubicacion_id
                 LEFT JOIN funcionarios f ON f.id = b.funcionario_id
                 WHERE b.institucion_id = @InstId
-                  AND b.sede_id = @SedeId
+                  AND b.dependencia_id = @DependenciaId
                   AND b.activo = TRUE
                   AND b.tipo_bien = 'devolutivo';";
 
             var count = await cn.ExecuteAsync(sqlSnapshot,
-                new { TomaId = tomaId, InstId = instId, SedeId = sedeId }, tx);
+                new { TomaId = tomaId, InstId = instId, DependenciaId = dependenciaId }, tx);
 
             const string sqlUpdate = @"
                 UPDATE tomas_fisicas
@@ -467,10 +455,6 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         }
     }
 
-    // ═══════════════════════════════════════════════════════
-    // DETALLE
-    // ═══════════════════════════════════════════════════════
-
     private const string BaseDetalle = @"
         SELECT d.id, d.toma_fisica_id AS TomaFisicaId,
                d.bien_id AS BienId,
@@ -514,10 +498,6 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         return await cn.QueryFirstOrDefaultAsync<TomaFisicaDetalleDTO>(sql,
             new { TomaId = tomaId, Codigo = codigo });
     }
-
-    // ═══════════════════════════════════════════════════════
-    // ESCANEO (¡AQUÍ ESTÁ LA MAGIA MULTI-SEDE!)
-    // ═══════════════════════════════════════════════════════
 
     public async Task<(bool Ok, string Mensaje, string Tipo)> EscanearAsync(
         int tomaId, EscaneoDTO dto, int usuarioId)
@@ -582,13 +562,8 @@ public class TomaFisicaRepository : ITomaFisicaRepository
             return (true, $"✓ '{codigo}' conciliado correctamente.", "CONCILIADO");
         }
 
-        // ═══════════════════════════════════════════════════════════════════
-        // VALIDACIÓN MULTI-SEDE: Si el bien no está en el snapshot, 
-        // verificamos que pertenezca a la MISMA SEDE de la toma.
-        // ═══════════════════════════════════════════════════════════════════
-
-        var sedeToma = await cn.ExecuteScalarAsync<int>(
-            "SELECT sede_id FROM tomas_fisicas WHERE id = @Id;",
+        var dependenciaToma = await cn.ExecuteScalarAsync<int>(
+            "SELECT dependencia_id FROM tomas_fisicas WHERE id = @Id;",
             new { Id = tomaId });
 
         var bienExistente = await cn.QueryFirstOrDefaultAsync<(int Id, string Codigo, string Nombre)>(
@@ -596,13 +571,13 @@ public class TomaFisicaRepository : ITomaFisicaRepository
               FROM bienes
               WHERE codigo = @Codigo 
                 AND institucion_id = @InstId 
-                AND sede_id = @SedeId
+                AND dependencia_id = @DependenciaId
                 AND activo = TRUE;",
             new
             {
                 Codigo = codigo,
                 InstId = _sesion.InstitucionId,
-                SedeId = sedeToma // <--- AQUÍ OBLIGAMOS A QUE SEA DE LA SEDE DE LA TOMA
+                DependenciaId = dependenciaToma
             });
 
         if (bienExistente.Id > 0)
@@ -694,10 +669,6 @@ public class TomaFisicaRepository : ITomaFisicaRepository
         return enSnapshot == 0;
     }
 
-    // ═══════════════════════════════════════════════════════
-    // REPORTE
-    // ═══════════════════════════════════════════════════════
-
     public async Task<ReporteTomaFisicaDTO?> ObtenerReporteAsync(int tomaId)
     {
         var toma = await ObtenerPorIdAsync(tomaId);
@@ -721,7 +692,7 @@ public class TomaFisicaRepository : ITomaFisicaRepository
             Codigo = toma.Codigo,
             Nombre = toma.Nombre,
             InstitucionNombre = toma.InstitucionNombre ?? "",
-            SedeNombre = toma.SedeNombre ?? "",
+            DependenciaNombre = toma.DependenciaNombre ?? "",
             FechaInicio = toma.FechaInicio,
             FechaCierre = toma.FechaCierre,
             Estado = toma.Estado,

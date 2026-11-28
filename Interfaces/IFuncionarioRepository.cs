@@ -17,7 +17,7 @@ public interface IFuncionarioRepository
         int pagina = 1,
         int tamano = 25,
         string? filtroTexto = null,
-        int? sedeId = null,
+        int? DependenciaId = null,
         bool? activo = null);
 
     Task<ResultadoPaginado<FuncionarioCuentandanteDTO>> ObtenerCuentandantesPaginadoAsync(

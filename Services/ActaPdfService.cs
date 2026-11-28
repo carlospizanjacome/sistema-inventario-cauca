@@ -107,7 +107,7 @@ public class ActaPdfService
                             row.RelativeItem().Text(t =>
                             {
                                 t.Span("Sede: ").SemiBold();
-                                t.Span(funcionario.SedeNombre ?? "—");
+                                t.Span(funcionario.DependenciaNombre ?? "—");
                             });
                         });
                     });

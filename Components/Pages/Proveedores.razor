@@ -10,16 +10,99 @@
 @using Microsoft.JSInterop
 
 @inject IProveedorRepository ProveedorRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
 @inject ToastService Toast
 @inject ConfirmService Confirm
 @inject AuditoriaService Auditoria
+@inject UsuarioSesionService Sesion
 
 <PageTitle>Proveedores · Almacén</PageTitle>
 
-<div class="page-container page-crud">
+<style>
+    .pv-sub {
+        font-size: .65rem;
+        font-weight: 700;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: #6B7684;
+        margin: 0 0 8px;
+    }
+
+    .pv-checks {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 16px;
+    }
+
+    .pv-check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        padding: 8px 10px;
+        border: 1px solid #E3E7EC;
+        border-radius: 6px;
+        background: #fff;
+        font-size: .845rem;
+        font-weight: 500;
+        color: #33404F;
+        cursor: pointer;
+        transition: border-color .15s ease, background .15s ease;
+    }
+
+        .pv-check:hover {
+            border-color: #9FB3C8;
+            background: #F7F9FB;
+        }
+
+        .pv-check:has(input:checked) {
+            border-color: #1B3A5C;
+            background: #EEF3F8;
+        }
+
+        .pv-check input {
+            margin-top: 0;
+            flex: 0 0 auto;
+        }
+
+    .pv-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px 16px;
+    }
+
+        .pv-grid .form-group {
+            margin-bottom: 0;
+        }
+
+    .pv-span2 {
+        grid-column: span 2;
+    }
+
+    @@media (max-width: 1200px) {
+        .pv-checks,
+        .pv-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .pv-span2 {
+            grid-column: span 1;
+        }
+    }
+
+    @@media (max-width: 700px) {
+        .pv-checks,
+        .pv-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
 
     @if (!_mostrarFormulario)
     {
@@ -53,7 +136,7 @@
                     <i class="bi bi-shop"></i>
                     <div>
                         <div class="form-header-title">Proveedores</div>
-                        <div class="form-header-subtitle">Registro de proveedores del sistema</div>
+                        <div class="form-header-subtitle">Datos generales y complementarios</div>
                     </div>
                 </div>
 
@@ -65,77 +148,337 @@
             <EditForm @key="proveedorEditandoId" Model="proveedorDTO" OnValidSubmit="Guardar">
                 <DataAnnotationsValidator />
 
-                <div class="form-grid">
-                    <div class="form-group">
-                        <label>NIT</label>
-                        <div class="input-icon">
-                            <i class="bi bi-hash"></i>
-                            <InputText class="form-control" @bind-Value="proveedorDTO.Nit"
-                                       placeholder="Ej: 900123456-7" />
-                        </div>
+                @* ══════════════════ DATOS GENERALES ══════════════════ *@
+                <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px 4px;margin-bottom:14px;background:#fff;">
+
+                    <div style="font-size:.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1e3a8a;margin-bottom:10px;">
+                        Datos Generales
                     </div>
 
-                    <div class="form-group">
-                        <label>Nombre *</label>
-                        <div class="input-icon">
-                            <i class="bi bi-shop"></i>
-                            <InputText class="form-control" @bind-Value="proveedorDTO.Nombre"
-                                       placeholder="Nombre del proveedor" />
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Código</label>
+                            <div class="input-icon">
+                                <i class="bi bi-upc"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Codigo" placeholder="Interno" />
+                            </div>
                         </div>
-                        <ValidationMessage For="() => proveedorDTO.Nombre" />
-                    </div>
 
-                    <div class="form-group">
-                        <label>Contacto</label>
-                        <div class="input-icon">
-                            <i class="bi bi-person"></i>
-                            <InputText class="form-control" @bind-Value="proveedorDTO.Contacto"
-                                       placeholder="Persona de contacto" />
+                        <div class="form-group">
+                            <label>Tipo identificación</label>
+                            <select class="form-control" value="@proveedorDTO.TipoIdentificacion"
+                                    @onchange="e => proveedorDTO.TipoIdentificacion = e.Value?.ToString()">
+                                <option value="NIT">NIT</option>
+                                <option value="CC">Cédula de ciudadanía</option>
+                                <option value="CE">Cédula de extranjería</option>
+                                <option value="PA">Pasaporte</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Número *</label>
+                            <div class="input-icon">
+                                <i class="bi bi-hash"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Nit" placeholder="Ej: 890534566" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>DV</label>
+                            <div class="input-icon">
+                                <i class="bi bi-123"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Dv" placeholder="0" maxlength="2" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Tipo persona</label>
+                            <select class="form-control" value="@proveedorDTO.TipoPersona"
+                                    @onchange="e => proveedorDTO.TipoPersona = e.Value?.ToString()">
+                                <option value="Juridica">Jurídica</option>
+                                <option value="Natural">Natural</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" style="grid-column: span 3;">
+                            <label>Nombre / Razón social *</label>
+                            <div class="input-icon">
+                                <i class="bi bi-shop"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Nombre"
+                                           placeholder="FERRETERÍA CORREA HERMANOS" />
+                            </div>
+                            <ValidationMessage For="() => proveedorDTO.Nombre" />
+                        </div>
+
+                        @if (proveedorDTO.TipoPersona == "Natural")
+                        {
+                            <div class="form-group">
+                                <label>Apellido 1</label>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Apellido1" />
+                            </div>
+                            <div class="form-group">
+                                <label>Apellido 2</label>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Apellido2" />
+                            </div>
+                            <div class="form-group">
+                                <label>Nombre 1</label>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Nombre1" />
+                            </div>
+                            <div class="form-group">
+                                <label>Nombre 2</label>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Nombre2" />
+                            </div>
+                            <div class="form-group" style="grid-column: span 2;">
+                                <label>Nombres completos</label>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Nombres" />
+                            </div>
+                        }
+
+                        <div class="form-group">
+                            <label>Contacto</label>
+                            <div class="input-icon">
+                                <i class="bi bi-person"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Contacto" placeholder="Persona de contacto" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Cargo</label>
+                            <div class="input-icon">
+                                <i class="bi bi-person-badge"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Cargo"
+                                           placeholder="Ej: Gerente, Representante legal" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Teléfono</label>
+                            <div class="input-icon">
+                                <i class="bi bi-telephone"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Telefono" placeholder="602 820 1234" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Fax</label>
+                            <div class="input-icon">
+                                <i class="bi bi-printer"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Fax" placeholder="No aplica" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Celular</label>
+                            <div class="input-icon">
+                                <i class="bi bi-phone"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Celular" placeholder="310 497 2304" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Email</label>
+                            <div class="input-icon">
+                                <i class="bi bi-envelope"></i>
+                                <InputText class="form-control" type="email" @bind-Value="proveedorDTO.Email" placeholder="ventas@proveedor.com" />
+                            </div>
+                            <ValidationMessage For="() => proveedorDTO.Email" />
+                        </div>
+
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label>Web</label>
+                            <div class="input-icon">
+                                <i class="bi bi-globe"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Web" placeholder="www.proveedor.com" />
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="grid-column: span 2;">
+                            <label>Dirección</label>
+                            <div class="input-icon">
+                                <i class="bi bi-geo-alt"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Direccion" placeholder="Carrera 6 # 9-15" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Aeropuerto</label>
+                            <div class="input-icon">
+                                <i class="bi bi-airplane"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.Aeropuerto" placeholder="No aplica" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>País</label>
+                            <select class="form-control" value="@proveedorDTO.PaisId" @onchange="OnPaisChange">
+                                <option value="">— Seleccione —</option>
+                                @foreach (var p in paises)
+                                {
+                                    <option value="@p.Id">@p.Nombre</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Departamento</label>
+                            <select class="form-control" value="@proveedorDTO.DepartamentoId" @onchange="OnDepartamentoChange"
+                                    disabled="@(!proveedorDTO.PaisId.HasValue)">
+                                <option value="">— Seleccione —</option>
+                                @foreach (var d in departamentos)
+                                {
+                                    <option value="@d.Id">@d.Nombre</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Ciudad</label>
+                            <select class="form-control" value="@proveedorDTO.CiudadId"
+                                    @onchange="e => proveedorDTO.CiudadId = ParseInt(e.Value)"
+                                    disabled="@(!proveedorDTO.DepartamentoId.HasValue)">
+                                <option value="">— Seleccione —</option>
+                                @foreach (var c in ciudades)
+                                {
+                                    <option value="@c.Id">@c.Nombre</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Actividad económica</label>
+                            <div class="input-icon">
+                                <i class="bi bi-briefcase"></i>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.ActividadEconomica" placeholder="CIIU / descripción" />
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Dependencia</label>
+                            <select class="form-control" value="@proveedorDTO.DependenciaId"
+                                    @onchange="e => proveedorDTO.DependenciaId = ParseInt(e.Value)">
+                                <option value="">— Sin asignar —</option>
+                                @foreach (var d in _dependencias)
+                                {
+                                    <option value="@d.Id">@d.Nombre</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Tipo tercero</label>
+                            <select class="form-control" value="@proveedorDTO.TipoTercero"
+                                    @onchange="e => proveedorDTO.TipoTercero = e.Value?.ToString()">
+                                <option value="Proveedor">Proveedor</option>
+                                <option value="Planta">Planta</option>
+                                <option value="Contratista">Contratista</option>
+                                <option value="Otro">Otro</option>
+                            </select>
                         </div>
                     </div>
+                </div>
 
-                    <div class="form-group">
-                        <label>Dirección</label>
-                        <div class="input-icon">
-                            <i class="bi bi-geo-alt"></i>
-                            <InputText class="form-control" @bind-Value="proveedorDTO.Direccion"
-                                       placeholder="Dirección física" />
-                        </div>
-                    </div>
+                @* ══════════════════ DATOS COMPLEMENTARIOS ══════════════════ *@
+                <div style="border:1px solid #CBD3DC;border-radius:8px;margin-bottom:14px;background:#fff;overflow:hidden;">
 
-                    <div class="form-group">
-                        <label>Teléfono</label>
-                        <div class="input-icon">
-                            <i class="bi bi-telephone"></i>
-                            <InputText class="form-control" @bind-Value="proveedorDTO.Telefono"
-                                       placeholder="Ej: 8201234" />
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Email</label>
-                        <div class="input-icon">
-                            <i class="bi bi-envelope"></i>
-                            <InputText class="form-control" type="email" @bind-Value="proveedorDTO.Email"
-                                       placeholder="correo@proveedor.com" />
-                        </div>
-                        <ValidationMessage For="() => proveedorDTO.Email" />
-                    </div>
-
-                    <div class="form-group" style="grid-column: 1 / -1;">
-                        <label>Observaciones</label>
-                        <div class="input-icon">
-                            <i class="bi bi-chat-left-text"></i>
-                            <InputText class="form-control" @bind-Value="proveedorDTO.Observaciones"
-                                       placeholder="Notas adicionales" />
-                        </div>
-                    </div>
-
-                    <div class="form-group checkbox-group">
-                        <label>
-                            <InputCheckbox @bind-Value="proveedorDTO.Activo" />
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 14px;background:#F7F9FB;border-bottom:1px solid #E3E7EC;">
+                        <span style="font-size:.62rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#1B3A5C;">
+                            Datos Complementarios
+                        </span>
+                        <label style="display:flex;align-items:center;gap:7px;margin:0;font-size:.78rem;font-weight:600;color:#4A5563;cursor:pointer;">
+                            <InputCheckbox class="form-check-input mt-0" @bind-Value="proveedorDTO.Activo" />
                             Activo
                         </label>
+                    </div>
+
+                    <div style="padding:14px 14px 2px;">
+
+                        <div class="pv-sub">Régimen tributario</div>
+                        <div class="pv-checks">
+                            <label class="pv-check">
+                                <InputCheckbox class="form-check-input mt-0" @bind-Value="proveedorDTO.ResponsableIva" />
+                                <span>Responsable de IVA</span>
+                            </label>
+                            <label class="pv-check">
+                                <InputCheckbox class="form-check-input mt-0" @bind-Value="proveedorDTO.AutorretenedorIca" />
+                                <span>Autorretenedor de ICA</span>
+                            </label>
+                            <label class="pv-check">
+                                <InputCheckbox class="form-check-input mt-0" @bind-Value="proveedorDTO.AutorretenedorIva" />
+                                <span>Autorretenedor de IVA</span>
+                            </label>
+                            <label class="pv-check">
+                                <InputCheckbox class="form-check-input mt-0" @bind-Value="proveedorDTO.AutorretenedorRenta" />
+                                <span>Autorretenedor de renta</span>
+                            </label>
+                            <label class="pv-check">
+                                <InputCheckbox class="form-check-input mt-0" @bind-Value="proveedorDTO.GranContribuyente" />
+                                <span>Gran contribuyente</span>
+                            </label>
+                            <label class="pv-check">
+                                <InputCheckbox class="form-check-input mt-0" @bind-Value="proveedorDTO.RetieneIca" />
+                                <span>Retiene ICA</span>
+                            </label>
+                        </div>
+
+                        <div class="pv-sub">Información tributaria</div>
+                        <div class="pv-grid">
+                            <div class="form-group">
+                                <label>N° autorretenedor</label>
+                                <div class="input-icon">
+                                    <i class="bi bi-123"></i>
+                                    <InputText class="form-control" @bind-Value="proveedorDTO.NumeroAutorretenedor" placeholder="Ej: 8040" />
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Tipo régimen</label>
+                                <select class="form-control" value="@proveedorDTO.TipoRegimen"
+                                        @onchange="e => proveedorDTO.TipoRegimen = e.Value?.ToString()">
+                                    <option value="">— Seleccione —</option>
+                                    <option value="Comun">Común</option>
+                                    <option value="Simplificado">Simplificado</option>
+                                    <option value="Especial">Especial</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Tipo vínculo</label>
+                                <select class="form-control" value="@proveedorDTO.TipoVinculo"
+                                        @onchange="e => proveedorDTO.TipoVinculo = e.Value?.ToString()">
+                                    <option value="">— Seleccione —</option>
+                                    <option value="Contrato">Contrato</option>
+                                    <option value="Planta">Planta</option>
+                                    <option value="Otro">Otro</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Código contraloría</label>
+                                <div class="input-icon">
+                                    <i class="bi bi-bank"></i>
+                                    <InputText class="form-control" @bind-Value="proveedorDTO.CodigoContraloria" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pv-sub" style="margin-top:16px;">Clasificación y control</div>
+                        <div class="pv-grid">
+                            <div class="form-group pv-span2">
+                                <label>Clasificación proveedor</label>
+                                <InputText class="form-control" @bind-Value="proveedorDTO.ClasificacionProveedor" />
+                            </div>
+                            <div class="form-group pv-span2">
+                                <label>Registrado por</label>
+                                <div class="input-icon input-readonly">
+                                    <i class="bi bi-person-badge"></i>
+                                    <input class="form-control" disabled
+                                           value="@(Sesion.UsuarioActual?.NombreCompleto ?? "—")" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="margin-top:14px;margin-bottom:12px;">
+                            <label>Observaciones</label>
+                            <InputTextArea class="form-control" rows="2" @bind-Value="proveedorDTO.Observaciones"
+                                           placeholder="Notas del proveedor" />
+                        </div>
                     </div>
                 </div>
 
@@ -143,7 +486,7 @@
                     <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
                         <i class="bi bi-x-lg"></i> Cerrar
                     </button>
-                    <button type="submit" class="btn btn-save">
+                    <button type="submit" class="btn btn-save" disabled="@_guardando">
                         <i class="bi @(editando ? "bi-check-circle-fill" : "bi-save-fill")"></i>
                         @(editando ? "Actualizar" : "Guardar")
                     </button>
@@ -153,83 +496,99 @@
     }
 
     <div class="card-table">
-
-        @if (!_mostrarFormulario)
-        {
-            <div class="filtros-tabla">
-                <div class="filtro-busqueda">
-                    <i class="bi bi-search"></i>
-                    <input type="text"
-                           placeholder="Buscar por NIT, nombre o email…"
-                           @bind="_filtroTexto"
-                           @bind:event="oninput"
-                           @bind:after="BuscarConDebounce" />
-                    @if (!string.IsNullOrEmpty(_filtroTexto))
-                    {
-                        <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar">
-                            <i class="bi bi-x-lg"></i>
-                        </button>
-                    }
-                </div>
-                <div class="filtro-info">
-                    <span class="badge-total">
-                        <i class="bi bi-shop"></i>
-                        <strong>@(_pagina?.TotalRegistros ?? 0)</strong> proveedores
-                    </span>
-                </div>
+        <div class="filtros-tabla">
+            <div class="filtro-busqueda">
+                <i class="bi bi-search"></i>
+                <input type="text" placeholder="Buscar por NIT, nombre o email…"
+                       @bind="_filtroTexto" @bind:event="oninput" @bind:after="BuscarConDebounce" />
+                @if (!string.IsNullOrEmpty(_filtroTexto))
+                {
+                    <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                }
             </div>
-        }
+            <div class="filtro-info">
+                <span class="badge-total">
+                    <i class="bi bi-shop"></i>
+                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> proveedores
+                </span>
+            </div>
+        </div>
 
         <div class="table-responsive">
             <table class="table modern-table">
                 <thead>
                     <tr>
-                        <th>NIT</th>
+                        <th style="width:160px;">NIT</th>
                         <th>Nombre</th>
+                        <th>Ciudad</th>
                         <th>Contacto</th>
-                        <th>Teléfono</th>
-                        <th>Email</th>
-                        <th>Estado</th>
-                        <th class="text-center">Acciones</th>
+                        <th style="width:110px;">Estado</th>
+                        <th class="text-center" style="width:110px;">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (_pagina is null)
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Cargando...</td></tr>
+                        <tr><td colspan="6" class="text-center py-3 text-muted">Cargando...</td></tr>
                     }
                     else if (!_pagina.Items.Any())
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Sin proveedores registrados.</td></tr>
+                        <tr><td colspan="6" class="text-center py-3 text-muted">Sin proveedores para mostrar.</td></tr>
                     }
                     else
                     {
                         @foreach (var p in _pagina.Items)
                         {
-                            <tr class="table-row-hover">
-                                <td><code>@p.Nit</code></td>
-                                <td><strong>@p.Nombre</strong></td>
-                                <td>@p.Contacto</td>
-                                <td>@p.Telefono</td>
-                                <td>@p.Email</td>
+                            <tr class="table-row-hover" @key="p.Id">
+                                <td><code>@p.Nit@(string.IsNullOrWhiteSpace(p.Dv) ? "" : "-" + p.Dv)</code></td>
+                                <td>
+                                    <div class="table-cell-primary">
+                                        <strong>@p.Nombre</strong>
+                                        @if (!string.IsNullOrWhiteSpace(p.TipoTercero))
+                                        {
+                                            <small>@p.TipoTercero</small>
+                                        }
+                                    </div>
+                                </td>
+                                <td>@(string.IsNullOrWhiteSpace(p.CiudadNombre) ? "—" : p.CiudadNombre)</td>
+                                <td>
+                                    <div class="contact-cell">
+                                        @if (!string.IsNullOrWhiteSpace(p.Contacto))
+                                        {
+                                            <span><i class="bi bi-person"></i> @p.Contacto</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(p.Telefono))
+                                        {
+                                            <span><i class="bi bi-telephone"></i> @p.Telefono</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(p.Email))
+                                        {
+                                            <span><i class="bi bi-envelope"></i> @p.Email</span>
+                                        }
+                                    </div>
+                                </td>
                                 <td>
                                     <span class="badge @(p.Activo ? "badge-ok" : "badge-off")">
                                         @(p.Activo ? "Activo" : "Inactivo")
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    @if (puedeEditar)
-                                    {
-                                        <button class="btn-icon me-1" @onclick="() => Editar(p)" title="Editar">
-                                            <i class="bi bi-pencil-fill"></i>
-                                        </button>
-                                    }
-                                    @if (puedeEliminar)
-                                    {
-                                        <button class="btn-icon danger" @onclick="() => Eliminar(p)" title="Eliminar">
-                                            <i class="bi bi-trash-fill"></i>
-                                        </button>
-                                    }
+                                    <div class="action-buttons">
+                                        @if (puedeEditar)
+                                        {
+                                            <button class="btn-action btn-action-edit" @onclick="() => Editar(p)" title="Editar">
+                                                <i class="bi bi-pencil-fill"></i>
+                                            </button>
+                                        }
+                                        @if (puedeEliminar)
+                                        {
+                                            <button class="btn-action btn-action-delete" @onclick="() => Eliminar(p)" title="Eliminar">
+                                                <i class="bi bi-trash-fill"></i>
+                                            </button>
+                                        }
+                                    </div>
                                 </td>
                             </tr>
                         }
@@ -238,12 +597,9 @@
             </table>
         </div>
 
-        @if (_pagina is not null && _pagina.TotalRegistros > 0)
+        @if (_pagina is not null && _pagina.TotalRegistros > 0 && !_mostrarFormulario)
         {
-            <Paginador T="ProveedorDTO"
-                       Resultado="_pagina"
-                       OnCambioPagina="CambioPagina"
-                       OnCambioTamano="CambioTamano" />
+            <Paginador T="ProveedorDTO" Resultado="_pagina" OnCambioPagina="CambioPagina" OnCambioTamano="CambioTamano" />
         }
     </div>
 </div>
@@ -251,8 +607,9 @@
 @code {
     private ResultadoPaginado<ProveedorDTO>? _pagina;
     private ProveedorDTO proveedorDTO = new();
-    private bool editando = false;
-    private bool _mostrarFormulario = false;
+    private bool _mostrarFormulario;
+    private bool editando;
+    private bool _guardando;
     private int proveedorEditandoId;
 
     private int _paginaActual = 1;
@@ -263,6 +620,11 @@
     private bool puedeCrear;
     private bool puedeEditar;
     private bool puedeEliminar;
+
+    private List<ItemCatalogoDTO> paises = new();
+    private List<ItemCatalogoDTO> departamentos = new();
+    private List<ItemCatalogoDTO> ciudades = new();
+    private List<DependenciaDTO> _dependencias = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -276,23 +638,69 @@
         puedeEditar = await Seguridad.TienePermisoAsync("proveedores.editar");
         puedeEliminar = await Seguridad.TienePermisoAsync("proveedores.eliminar");
 
+        paises = (await ProveedorRepo.ObtenerPaisesAsync()).ToList();
+        _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
         await Cargar();
     }
 
     private async Task Cargar()
-    {
-        _pagina = await ProveedorRepo.ObtenerPaginadoAsync(
-            _paginaActual,
-            _tamanoPagina,
+        => _pagina = await ProveedorRepo.ObtenerPaginadoAsync(
+            _paginaActual, _tamanoPagina,
             string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto);
+
+    private static int? ParseInt(object? v)
+        => int.TryParse(v?.ToString(), out var i) && i > 0 ? i : null;
+
+    private async Task OnPaisChange(ChangeEventArgs e)
+    {
+        proveedorDTO.PaisId = ParseInt(e.Value);
+        proveedorDTO.DepartamentoId = null;
+        proveedorDTO.CiudadId = null;
+        ciudades.Clear();
+
+        departamentos = proveedorDTO.PaisId.HasValue
+            ? (await ProveedorRepo.ObtenerDepartamentosAsync(proveedorDTO.PaisId.Value)).ToList()
+            : new List<ItemCatalogoDTO>();
+
+        StateHasChanged();
     }
 
-    private void AbrirFormulario()
+    private async Task OnDepartamentoChange(ChangeEventArgs e)
     {
-        proveedorDTO = new ProveedorDTO { Activo = true };
+        proveedorDTO.DepartamentoId = ParseInt(e.Value);
+        proveedorDTO.CiudadId = null;
+
+        ciudades = proveedorDTO.DepartamentoId.HasValue
+            ? (await ProveedorRepo.ObtenerCiudadesAsync(proveedorDTO.DepartamentoId.Value)).ToList()
+            : new List<ItemCatalogoDTO>();
+
+        StateHasChanged();
+    }
+
+    private async Task AbrirFormulario()
+    {
+        proveedorDTO = new ProveedorDTO
+        {
+            Activo = true,
+            TipoIdentificacion = "NIT",
+            TipoPersona = "Juridica",
+            TipoTercero = "Proveedor"
+        };
+
         editando = false;
         proveedorEditandoId = 0;
         _mostrarFormulario = true;
+        departamentos.Clear();
+        ciudades.Clear();
+
+        var colombia = paises.FirstOrDefault(p => p.Nombre.Equals("Colombia", StringComparison.OrdinalIgnoreCase));
+        if (colombia is not null)
+        {
+            proveedorDTO.PaisId = colombia.Id;
+            departamentos = (await ProveedorRepo.ObtenerDepartamentosAsync(colombia.Id)).ToList();
+        }
+
+        StateHasChanged();
     }
 
     private void CerrarFormulario()
@@ -301,218 +709,166 @@
         proveedorDTO = new ProveedorDTO();
         editando = false;
         proveedorEditandoId = 0;
+        departamentos.Clear();
+        ciudades.Clear();
         StateHasChanged();
     }
 
-    private async Task CambioPagina(int nuevaPagina)
+    private async Task Editar(ProveedorDTO p)
     {
-        _paginaActual = nuevaPagina;
-        await Cargar();
+        if (!puedeEditar) return;
+
+        var full = await ProveedorRepo.ObtenerPorIdAsync(p.Id) ?? p;
+
+        proveedorDTO = new ProveedorDTO
+        {
+            Id = full.Id,
+            Codigo = full.Codigo,
+            TipoIdentificacion = full.TipoIdentificacion,
+            Nit = full.Nit,
+            Dv = full.Dv,
+            TipoPersona = full.TipoPersona,
+            Apellido1 = full.Apellido1,
+            Apellido2 = full.Apellido2,
+            Nombre1 = full.Nombre1,
+            Nombre2 = full.Nombre2,
+            Nombres = full.Nombres,
+            Nombre = full.Nombre,
+            PaisId = full.PaisId,
+            DepartamentoId = full.DepartamentoId,
+            CiudadId = full.CiudadId,
+            Direccion = full.Direccion,
+            Aeropuerto = full.Aeropuerto,
+            Contacto = full.Contacto,
+            Cargo = full.Cargo,
+            Telefono = full.Telefono,
+            Fax = full.Fax,
+            Celular = full.Celular,
+            Email = full.Email,
+            Web = full.Web,
+            ActividadEconomica = full.ActividadEconomica,
+            DependenciaId = full.DependenciaId,
+            TipoTercero = full.TipoTercero,
+            ResponsableIva = full.ResponsableIva,
+            AutorretenedorRenta = full.AutorretenedorRenta,
+            AutorretenedorIca = full.AutorretenedorIca,
+            AutorretenedorIva = full.AutorretenedorIva,
+            GranContribuyente = full.GranContribuyente,
+            RetieneIca = full.RetieneIca,
+            NumeroAutorretenedor = full.NumeroAutorretenedor,
+            TipoVinculo = full.TipoVinculo,
+            TipoRegimen = full.TipoRegimen,
+            CodigoContraloria = full.CodigoContraloria,
+            ClasificacionProveedor = full.ClasificacionProveedor,
+            Observaciones = full.Observaciones,
+            Activo = full.Activo
+        };
+
+        editando = true;
+        proveedorEditandoId = full.Id;
+        _mostrarFormulario = true;
+
+        departamentos = proveedorDTO.PaisId.HasValue
+            ? (await ProveedorRepo.ObtenerDepartamentosAsync(proveedorDTO.PaisId.Value)).ToList()
+            : new List<ItemCatalogoDTO>();
+
+        ciudades = proveedorDTO.DepartamentoId.HasValue
+            ? (await ProveedorRepo.ObtenerCiudadesAsync(proveedorDTO.DepartamentoId.Value)).ToList()
+            : new List<ItemCatalogoDTO>();
+
         StateHasChanged();
     }
 
-    private async Task CambioTamano(int nuevoTamano)
+    private async Task Guardar()
     {
-        _tamanoPagina = nuevoTamano;
-        _paginaActual = 1;
-        await Cargar();
+        if (_guardando) return;
+        if (!editando && !puedeCrear) { Toast.Error("No tiene permiso."); return; }
+        if (editando && !puedeEditar) { Toast.Error("No tiene permiso."); return; }
+
+        if (!string.IsNullOrWhiteSpace(proveedorDTO.Nit) &&
+            await ProveedorRepo.ExisteNitAsync(proveedorDTO.Nit, editando ? proveedorEditandoId : null))
+        {
+            Toast.Error($"El NIT '{proveedorDTO.Nit}' ya está registrado.");
+            return;
+        }
+
+        _guardando = true;
         StateHasChanged();
+
+        try
+        {
+            if (editando)
+            {
+                await ProveedorRepo.ActualizarAsync(proveedorDTO);
+                Toast.Exito("Proveedor actualizado.");
+            }
+            else
+            {
+                await ProveedorRepo.CrearAsync(proveedorDTO);
+                Toast.Exito("Proveedor creado.");
+            }
+
+            CerrarFormulario();
+            _paginaActual = 1;
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _guardando = false;
+            StateHasChanged();
+        }
     }
+
+    private async Task Eliminar(ProveedorDTO p)
+    {
+        if (!puedeEliminar) return;
+
+        if (await ProveedorRepo.TieneEntradasAsync(p.Id))
+        {
+            Toast.Warning("No se puede eliminar: el proveedor tiene entradas registradas.");
+            return;
+        }
+
+        if (!await Confirm.Peligroso($"¿Eliminar el proveedor '{p.Nombre}'?"))
+            return;
+
+        try
+        {
+            await ProveedorRepo.EliminarAsync(p.Id);
+            Toast.Exito("Proveedor eliminado.");
+            await Cargar();
+        }
+        catch (Npgsql.PostgresException pgEx) when (pgEx.SqlState == "23503")
+        {
+            Toast.Error("No se puede eliminar: el proveedor tiene registros asociados.");
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error al eliminar: {ex.Message}");
+        }
+    }
+
+    private async Task CambioPagina(int p) { _paginaActual = p; await Cargar(); StateHasChanged(); }
+    private async Task CambioTamano(int t) { _tamanoPagina = t; _paginaActual = 1; await Cargar(); StateHasChanged(); }
+    private async Task LimpiarFiltro() { _filtroTexto = string.Empty; _paginaActual = 1; await Cargar(); StateHasChanged(); }
 
     private async Task BuscarConDebounce()
     {
         _debounceCts?.Cancel();
         _debounceCts = new CancellationTokenSource();
         var token = _debounceCts.Token;
-
         try
         {
             await Task.Delay(350, token);
             if (token.IsCancellationRequested) return;
-
             _paginaActual = 1;
             await Cargar();
             StateHasChanged();
         }
         catch (TaskCanceledException) { }
-    }
-
-    private async Task LimpiarFiltro()
-    {
-        _filtroTexto = string.Empty;
-        _paginaActual = 1;
-        await Cargar();
-        StateHasChanged();
-    }
-
-    private async Task Guardar()
-    {
-        if (!editando && !puedeCrear)
-        {
-            Toast.Error("No tiene permiso para crear proveedores.");
-            return;
-        }
-
-        if (editando && !puedeEditar)
-        {
-            Toast.Error("No tiene permiso para editar proveedores.");
-            return;
-        }
-
-        if (!string.IsNullOrWhiteSpace(proveedorDTO.Nit))
-        {
-            if (await ProveedorRepo.ExisteNitAsync(proveedorDTO.Nit, editando ? proveedorEditandoId : null))
-            {
-                Toast.Error($"El NIT '{proveedorDTO.Nit}' ya está registrado.");
-                return;
-            }
-        }
-
-        try
-        {
-            if (editando)
-            {
-                var anterior = await ProveedorRepo.ObtenerPorIdAsync(proveedorEditandoId);
-
-                await ProveedorRepo.ActualizarAsync(proveedorDTO);
-                Toast.Exito($"Proveedor '{proveedorDTO.Nombre}' actualizado. Puede seguir editando.");
-
-                // ═══ AUDITORÍA: edición ═══
-                await Auditoria.RegistrarEdicionAsync(
-                    modulo: "proveedores",
-                    objetoTipo: "Proveedor",
-                    objetoId: proveedorEditandoId,
-                    objetoCodigo: proveedorDTO.Nit,
-                    objetoDescripcion: $"Edición de proveedor: {proveedorDTO.Nombre}",
-                    antes: anterior is null ? null : new
-                    {
-                        Nit = anterior.Nit,
-                        Nombre = anterior.Nombre,
-                        Contacto = anterior.Contacto,
-                        Direccion = anterior.Direccion,
-                        Telefono = anterior.Telefono,
-                        Email = anterior.Email,
-                        Activo = anterior.Activo
-                    },
-                    despues: new
-                    {
-                        Nit = proveedorDTO.Nit,
-                        Nombre = proveedorDTO.Nombre,
-                        Contacto = proveedorDTO.Contacto,
-                        Direccion = proveedorDTO.Direccion,
-                        Telefono = proveedorDTO.Telefono,
-                        Email = proveedorDTO.Email,
-                        Activo = proveedorDTO.Activo
-                    });
-            }
-            else
-            {
-                var nuevoProveedorId = await ProveedorRepo.CrearAsync(proveedorDTO);
-                Toast.Exito($"Proveedor '{proveedorDTO.Nombre}' creado. Puede continuar registrando.");
-
-                // ═══ AUDITORÍA: creación (con ID real) ═══
-                await Auditoria.RegistrarCreacionAsync(
-                    modulo: "proveedores",
-                    objetoTipo: "Proveedor",
-                    objetoId: nuevoProveedorId,
-                    objetoCodigo: proveedorDTO.Nit,
-                    objetoDescripcion: $"Creación de proveedor: {proveedorDTO.Nombre}",
-                    despues: new
-                    {
-                        Nit = proveedorDTO.Nit,
-                        Nombre = proveedorDTO.Nombre,
-                        Contacto = proveedorDTO.Contacto,
-                        Direccion = proveedorDTO.Direccion,
-                        Telefono = proveedorDTO.Telefono,
-                        Email = proveedorDTO.Email,
-                        Activo = proveedorDTO.Activo
-                    });
-
-                proveedorDTO = new ProveedorDTO { Activo = true };
-
-                try
-                {
-                    await JS.InvokeVoidAsync("eval",
-                        "setTimeout(() => { const el = document.querySelector('.card-form input'); if (el) el.focus(); }, 100);");
-                }
-                catch { }
-            }
-
-            await Cargar();
-            StateHasChanged();
-        }
-        catch (Exception ex)
-        {
-            Toast.Error($"Error: {ex.Message}");
-        }
-    }
-
-    private void Editar(ProveedorDTO p)
-    {
-        if (!puedeEditar) return;
-
-        editando = true;
-        proveedorEditandoId = p.Id;
-        _mostrarFormulario = true;
-
-        proveedorDTO.Id = p.Id;
-        proveedorDTO.Nit = p.Nit;
-        proveedorDTO.Nombre = p.Nombre;
-        proveedorDTO.Direccion = p.Direccion;
-        proveedorDTO.Telefono = p.Telefono;
-        proveedorDTO.Email = p.Email;
-        proveedorDTO.Contacto = p.Contacto;
-        proveedorDTO.Observaciones = p.Observaciones;
-        proveedorDTO.Activo = p.Activo;
-
-        StateHasChanged();
-    }
-
-    private async Task Eliminar(ProveedorDTO p)
-    {
-        if (!puedeEliminar)
-        {
-            Toast.Error("No tiene permiso para eliminar proveedores.");
-            return;
-        }
-
-        var ok = await Confirm.Peligroso($"¿Eliminar el proveedor '{p.Nombre}'?");
-        if (!ok) return;
-
-        if (await ProveedorRepo.TieneEntradasAsync(p.Id))
-        {
-            Toast.Error("No se puede eliminar: tiene entradas asociadas.");
-            return;
-        }
-
-        try
-        {
-            await ProveedorRepo.EliminarAsync(p.Id);
-            Toast.Exito("Proveedor eliminado correctamente");
-
-            // ═══ AUDITORÍA: eliminación ═══
-            await Auditoria.RegistrarEliminacionAsync(
-                modulo: "proveedores",
-                objetoTipo: "Proveedor",
-                objetoId: p.Id,
-                objetoCodigo: p.Nit,
-                objetoDescripcion: $"Eliminación de proveedor: {p.Nombre}",
-                antes: new
-                {
-                    Nit = p.Nit,
-                    Nombre = p.Nombre,
-                    Contacto = p.Contacto,
-                    Direccion = p.Direccion,
-                    Telefono = p.Telefono,
-                    Email = p.Email,
-                    Activo = p.Activo
-                });
-
-            await Cargar();
-        }
-        catch (Exception ex)
-        {
-            Toast.Error($"Error: {ex.Message}");
-        }
     }
 }

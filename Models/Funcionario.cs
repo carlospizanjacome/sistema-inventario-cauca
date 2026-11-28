@@ -9,12 +9,12 @@ public class Funcionario
     public string? TipoVinculacion { get; set; }
     public string? Email { get; set; }
     public string? Telefono { get; set; }
-    public int? SedeId { get; set; }
+    public int? DependenciaId { get; set; }
     public int? UsuarioId { get; set; }
     public bool Activo { get; set; } = true;
     public DateTime CreatedAt { get; set; }
 
-    public string? SedeNombre { get; set; }
+    public string? DependenciaNombre { get; set; }
     public string? InstitucionNombre { get; set; }
     public string? UsuarioEmail { get; set; }
 }

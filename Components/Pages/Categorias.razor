@@ -1,5 +1,6 @@
 ﻿@page "/categorias"
 @rendermode InteractiveServer
+@implements IDisposable
 
 @using Almacen.Components.Shared
 @using Almacen.DTOs
@@ -8,7 +9,6 @@
 @using Almacen.Models
 @using Almacen.Services
 @using Microsoft.AspNetCore.Components.Forms
-@using Microsoft.JSInterop
 
 @inject ICategoriaRepository CategoriaRepository
 @inject IVidaUtilRepository VidaUtilRepo
@@ -16,376 +16,452 @@
 @inject NavigationManager Navigation
 @inject ToastService Toast
 @inject ConfirmService Confirm
-@inject IJSRuntime JS
 
-<PageTitle>Categorías · Almacén</PageTitle>
+<PageTitle>Categorías · Alcaldía de Popayán</PageTitle>
 
-<div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
+<ErrorBoundary>
+    <ChildContent>
 
-    @if (!_mostrarFormulario)
-    {
-        <div class="page-header">
-            <div>
-                <h1><i class="bi bi-tags"></i> Categorías</h1>
-                <p class="subtitle">Administración de categorías de inventario</p>
-            </div>
+        <div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
 
-            <div class="header-actions">
-                @if (puedeCrear)
-                {
-                    <button class="btn-nuevo" @onclick="AbrirFormulario">
-                        <i class="bi bi-plus-lg"></i> Nueva Categoría
-                    </button>
-                }
-            </div>
-        </div>
-    }
-
-    @if (_mostrarFormulario)
-    {
-        <div class="card-form">
-            <div class="form-header">
-                <div class="form-header-left">
-                    <i class="bi bi-@(_editando ? "pencil-square" : "plus-circle")"></i>
-                    <span>@(_editando ? "Editar Categoría" : "Nueva Categoría")</span>
-                </div>
-
-                <div class="form-header-center">
-                    <i class="bi bi-tags"></i>
+            @if (!_mostrarFormulario)
+            {
+                <div class="page-header">
                     <div>
-                        <div class="form-header-title">Categorías</div>
-                        <div class="form-header-subtitle">Administración de categorías de inventario</div>
-                    </div>
-                </div>
-
-                <button class="btn-cerrar-form" @onclick="CerrarFormulario" title="Cerrar">
-                    <i class="bi bi-x-lg"></i>
-                </button>
-            </div>
-
-            <EditForm @key="categoriaEditandoId" Model="categoriaDTO" OnValidSubmit="GuardarCategoria">
-                <DataAnnotationsValidator />
-
-                <div class="form-grid-3">
-
-                    <div class="form-group">
-                        <label>Código CGN</label>
-                        <div class="input-icon">
-                            <i class="bi bi-upc-scan"></i>
-                            <InputSelect class="form-control"
-                                         @bind-Value="categoriaDTO.CodigoCgn"
-                                         @bind-Value:after="OnCodigoCgnChanged">
-                                <option value="">— Sin código CGN —</option>
-                                @foreach (var grupo in CodigosCgnAgrupados)
-                                {
-                                    <optgroup label="@grupo.Key">
-                                        @foreach (var item in grupo.Value)
-                                        {
-                                            <option value="@item.CodigoCgn">
-                                                @item.CodigoCgn — @item.Descripcion
-                                            </option>
-                                        }
-                                    </optgroup>
-                                }
-                            </InputSelect>
-                        </div>
-                        <small class="form-hint">Al seleccionar, se sugiere el tipo de bien automáticamente.</small>
+                        <h1><i class="bi bi-diagram-3"></i> Estructura de clasificación</h1>
+                        <p class="subtitle">Tipo → Grupo → Subgrupo → Clase</p>
                     </div>
 
-                    <div class="form-group">
-                        <label>Tipo de bien *</label>
-                        <div class="input-icon">
-                            <i class="bi bi-diagram-3"></i>
-                            <InputSelect class="form-control" @bind-Value="categoriaDTO.TipoBien">
-                                <option value="devolutivo">Devolutivo (PPE)</option>
-                                <option value="consumo">Consumo (Inventario)</option>
-                                <option value="ambos">Ambos</option>
-                            </InputSelect>
-                        </div>
-                        <small class="form-hint">Determina en qué módulos aparecerá la categoría.</small>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Nombre *</label>
-                        <div class="input-icon">
-                            <i class="bi bi-tag"></i>
-                            <InputText class="form-control" @bind-Value="categoriaDTO.Nombre"
-                                       placeholder="Ej: Equipos de Cómputo" />
-                        </div>
-                        <ValidationMessage For="() => categoriaDTO.Nombre" />
-                    </div>
-
-                    <div class="form-group">
-                        <label>Estado</label>
-                        <div class="input-icon">
-                            <i class="bi bi-toggle-on"></i>
-                            <InputSelect class="form-control" @bind-Value="estadoString">
-                                <option value="true">Activa</option>
-                                <option value="false">Inactiva</option>
-                            </InputSelect>
-                        </div>
-                    </div>
-
-                    <div class="form-group form-group-full" style="grid-column: span 2;">
-                        <label>Descripción</label>
-                        <div class="input-icon">
-                            <i class="bi bi-chat-left-text"></i>
-                            <InputText class="form-control"
-                                       placeholder="Descripción de la categoría"
-                                       @bind-Value="categoriaDTO.Descripcion" />
-                        </div>
-                    </div>
-                </div>
-
-                <div class="form-actions">
-                    <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
-                        <i class="bi bi-x-lg"></i> Cerrar
-                    </button>
-                    <button type="submit" class="btn btn-save">
-                        <i class="bi @(_editando ? "bi-check-circle-fill" : "bi-save-fill")"></i>
-                        @(_editando ? "Actualizar" : "Guardar")
-                    </button>
-                </div>
-            </EditForm>
-        </div>
-    }
-
-    <div class="card-table">
-
-        <div class="filtros-tabla">
-            <div class="filtro-busqueda">
-                <i class="bi bi-search"></i>
-                <input type="text"
-                       placeholder="Buscar por nombre, código CGN o descripción…"
-                       @bind="_filtroTexto"
-                       @bind:event="oninput"
-                       @bind:after="BuscarConDebounce" />
-                @if (!string.IsNullOrEmpty(_filtroTexto))
-                {
-                    <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar búsqueda">
-                        <i class="bi bi-x-lg"></i>
-                    </button>
-                }
-            </div>
-
-            <div class="filtros-tabla-derecha">
-
-                @* ═══ Dropdown Tipo ═══ *@
-                <details class="dropdown-filtro" id="dropdown-tipo-cat">
-                    <summary class="dropdown-filtro-trigger">
-                        <i class="bi bi-diagram-3"></i>
-                        <span>@(_filtroTipo switch { "devolutivo" => "Devolutivos", "consumo" => "Consumo", "ambos" => "Ambos", _ => "Todos los tipos" })</span>
-                        <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
-                    </summary>
-
-                    <div class="dropdown-filtro-panel">
-                        <div class="dropdown-filtro-item @(string.IsNullOrEmpty(_filtroTipo) ? "active" : "")"
-                             @onclick="SeleccionarTipoTodos">
-                            <i class="bi bi-grid-3x3"></i>
-                            <span>Todos los tipos</span>
-                            @if (string.IsNullOrEmpty(_filtroTipo))
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-
-                        <div class="dropdown-filtro-divider"></div>
-
-                        <div class="dropdown-filtro-item @(_filtroTipo == "devolutivo" ? "active" : "")"
-                             @onclick="SeleccionarTipoDevolutivo">
-                            <i class="bi bi-box-seam"></i>
-                            <span>Devolutivos</span>
-                            @if (_filtroTipo == "devolutivo")
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-
-                        <div class="dropdown-filtro-item @(_filtroTipo == "consumo" ? "active" : "")"
-                             @onclick="SeleccionarTipoConsumo">
-                            <i class="bi bi-boxes"></i>
-                            <span>Consumo</span>
-                            @if (_filtroTipo == "consumo")
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-
-                        <div class="dropdown-filtro-item @(_filtroTipo == "ambos" ? "active" : "")"
-                             @onclick="SeleccionarTipoAmbos">
-                            <i class="bi bi-arrow-left-right"></i>
-                            <span>Ambos</span>
-                            @if (_filtroTipo == "ambos")
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-                    </div>
-                </details>
-
-                @* ═══ Dropdown Estado ═══ *@
-                <details class="dropdown-filtro" id="dropdown-estado-cat">
-                    <summary class="dropdown-filtro-trigger">
-                        <i class="bi bi-toggle-on"></i>
-                        <span>@(_filtroEstado switch { true => "Solo activas", false => "Solo inactivas", null => "Activas e inactivas" })</span>
-                        <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
-                    </summary>
-
-                    <div class="dropdown-filtro-panel">
-                        <div class="dropdown-filtro-item @(_filtroEstado is null ? "active" : "")"
-                             @onclick="SeleccionarEstadoTodos">
-                            <i class="bi bi-list-ul"></i>
-                            <span>Activas e inactivas</span>
-                            @if (_filtroEstado is null)
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-
-                        <div class="dropdown-filtro-divider"></div>
-
-                        <div class="dropdown-filtro-item @(_filtroEstado == true ? "active" : "")"
-                             @onclick="SeleccionarEstadoActivas">
-                            <i class="bi bi-check-circle"></i>
-                            <span>Solo activas</span>
-                            @if (_filtroEstado == true)
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-
-                        <div class="dropdown-filtro-item @(_filtroEstado == false ? "active" : "")"
-                             @onclick="SeleccionarEstadoInactivas">
-                            <i class="bi bi-x-circle"></i>
-                            <span>Solo inactivas</span>
-                            @if (_filtroEstado == false)
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-                    </div>
-                </details>
-
-                <span class="badge-total">
-                    <i class="bi bi-tags"></i>
-                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> categorías
-                    @if (HayFiltros())
-                    {
-                        <span class="filtro-activo-tag">· Filtrado</span>
-                    }
-                </span>
-            </div>
-        </div>
-
-        <div class="table-responsive">
-            <table class="table modern-table">
-                <thead>
-                    <tr>
-                        <th>CGN</th>
-                        <th>Nombre</th>
-                        <th>Tipo</th>
-                        <th>Descripción</th>
-                        <th class="text-end">Bienes</th>
-                        <th>Estado</th>
-                        <th class="text-center">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (_pagina is null)
-                    {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Cargando categorías…</td></tr>
-                    }
-                    else if (!_pagina.Items.Any())
-                    {
-                        <tr>
-                            <td colspan="7" class="text-center py-3 text-muted">
-                                @(SinFiltros()
-                                    ? "Sin categorías registradas."
-                                    : "Sin resultados para los filtros aplicados.")
-                            </td>
-                        </tr>
-                    }
-                    else
-                    {
-                        @foreach (var categoria in _pagina.Items)
+                    <div class="header-actions">
+                        @if (puedeCrear)
                         {
-                            <tr class="table-row-hover" @key="categoria.Id">
-                                <td>
-                                    @if (!string.IsNullOrWhiteSpace(categoria.CodigoCgn))
-                                    {
-                                        <code>@categoria.CodigoCgn</code>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-                                <td><strong>@categoria.Nombre</strong></td>
-                                <td>
-                                    <span class="badge @GetClaseBadgeTipo(categoria.TipoBien)">
-                                        <i class="bi @GetIconoTipo(categoria.TipoBien)"></i>
-                                        @GetTexto(categoria.TipoBien)
-                                    </span>
-                                </td>
-                                <td>@categoria.Descripcion</td>
-                                <td class="text-end num">
-                                    @if (categoria.TotalBienes > 0)
-                                    {
-                                        <strong>@categoria.TotalBienes</strong>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">0</span>
-                                    }
-                                </td>
-                                <td>
-                                    <span class="badge @(categoria.Estado ? "badge-ok" : "badge-off")">
-                                        @(categoria.Estado ? "Activa" : "Inactiva")
-                                    </span>
-                                </td>
-                                <td class="text-center">
-                                    @if (puedeEditar)
-                                    {
-                                        <button class="btn-icon me-1" @onclick="() => Editar(categoria)" title="Editar">
-                                            <i class="bi bi-pencil-fill"></i>
-                                        </button>
-                                    }
-                                    @if (puedeEliminar)
-                                    {
-                                        <button class="btn-icon danger" @onclick="() => Eliminar(categoria.Id)" title="Eliminar">
-                                            <i class="bi bi-trash-fill"></i>
-                                        </button>
-                                    }
-                                </td>
-                            </tr>
+                            <button class="btn-nuevo" @onclick="() => AbrirFormulario(null)">
+                                <i class="bi bi-plus-lg"></i> Nueva Categoría
+                            </button>
                         }
+                    </div>
+                </div>
+            }
+
+            @if (_mostrarFormulario)
+            {
+                <div class="card-form cat-form">
+                    <div class="form-header cat-form-header">
+                        <div class="form-header-left">
+                            <i class="bi bi-@(_editando ? "pencil-square" : "plus-circle")"></i>
+                            <span>@(_editando ? "Editar Categoría" : "Nueva Categoría")</span>
+                        </div>
+
+                        <div class="form-header-center">
+                            <i class="bi bi-diagram-3"></i>
+                            <div>
+                                <div class="form-header-title">Categorías</div>
+                                <div class="form-header-subtitle">Estructura de clasificación</div>
+                            </div>
+                        </div>
+
+                        <button class="btn-cerrar-form" @onclick="CerrarFormulario" title="Cerrar">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    </div>
+
+                    <EditForm Model="categoriaDTO" OnValidSubmit="GuardarCategoria">
+                        <DataAnnotationsValidator />
+
+                        <div class="cat-form-body">
+
+                            <div class="cat-form-main">
+
+                                <section class="cat-section">
+                                    <header class="cat-section-head">
+                                        <span class="cat-section-num">1</span>
+                                        <div>
+                                            <h4>Clasificación</h4>
+                                            <p>El tipo de inventario lo impone el catálogo CGN.</p>
+                                        </div>
+                                    </header>
+
+                                    <div class="row g-3">
+                                        <div class="col-12 form-group mb-0">
+                                            <label>Tipo de inventario</label>
+                                            <div class="cat-tipo-row">
+                                                <div class="cat-segment">
+                                                    <button type="button"
+                                                            class="cat-seg @(_tipoFiltro == "devolutivo" ? "on" : "")"
+                                                            @onclick='() => CambiarTipoFiltro("devolutivo")'>
+                                                        <i class="bi bi-box-seam"></i> Devolutivo
+                                                    </button>
+                                                    <button type="button"
+                                                            class="cat-seg @(_tipoFiltro == "consumo" ? "on" : "")"
+                                                            @onclick='() => CambiarTipoFiltro("consumo")'>
+                                                        <i class="bi bi-bag"></i> Consumo
+                                                    </button>
+                                                </div>
+
+                                                <div class="cat-derived">
+                                                    <i class="bi bi-lock-fill"></i>
+                                                    <span>Se guardará</span>
+                                                    @if (TipoDerivado is null)
+                                                    {
+                                                        <span class="pending">pendiente de CGN</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="cat-pill @(TipoDerivado == "consumo" ? "pill-consumo" : "pill-devolutivo")">
+                                                            @TipoDerivado.ToUpper()
+                                                        </span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-8 form-group mb-0">
+                                            <label>Código CGN *</label>
+                                            <div class="input-icon">
+                                                <i class="bi bi-search"></i>
+                                                <InputSelect class="form-control" @bind-Value="categoriaDTO.CodigoCgn">
+                                                    <option value="">— Seleccione Código CGN —</option>
+                                                    @foreach (var item in CgnFiltrados())
+                                                    {
+                                                        <option value="@item.CodigoCgn">@item.CodigoCgn — @item.Descripcion</option>
+                                                    }
+                                                </InputSelect>
+                                            </div>
+                                            @if (!_catalogoCgn.Any())
+                                            {
+                                                <small class="text-danger d-block">No se pudo cargar el catálogo CGN.</small>
+                                            }
+                                            <ValidationMessage For="() => categoriaDTO.CodigoCgn" />
+                                        </div>
+
+                                        <div class="col-md-4 form-group mb-0">
+                                            <label>Código de grupo</label>
+                                            <div class="input-icon">
+                                                <i class="bi bi-hash"></i>
+                                                <InputText class="form-control" @bind-Value="categoriaDTO.CodigoGrupo"
+                                                           placeholder="Ej: 20601" />
+                                            </div>
+                                            <small class="form-hint">Solo números.</small>
+                                            <ValidationMessage For="() => categoriaDTO.CodigoGrupo" />
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section class="cat-section">
+                                    <header class="cat-section-head">
+                                        <span class="cat-section-num">2</span>
+                                        <div>
+                                            <h4>Jerarquía</h4>
+                                            <p>Máximo 3 niveles. El nivel lo define el padre.</p>
+                                        </div>
+
+                                        <div class="cat-stepper ms-auto">
+                                            <span class="cat-step @(NivelSeleccionado == 1 ? "on" : "")"><b>1</b> Grupo</span>
+                                            <i class="bi bi-chevron-right"></i>
+                                            <span class="cat-step @(NivelSeleccionado == 2 ? "on" : "")"><b>2</b> Subgrupo</span>
+                                            <i class="bi bi-chevron-right"></i>
+                                            <span class="cat-step @(NivelSeleccionado == 3 ? "on" : "")"><b>3</b> Clase</span>
+                                        </div>
+                                    </header>
+
+                                    <div class="row g-3">
+                                        <div class="col-sm-6 form-group mb-0">
+                                            <label>Padre</label>
+                                            <div class="input-icon">
+                                                <i class="bi bi-diagram-2"></i>
+                                                <InputSelect class="form-control" @bind-Value="categoriaDTO.PadreId">
+                                                    <option value="">— Ninguno (Grupo, nivel 1) —</option>
+                                                    @foreach (var p in PadresDisponibles())
+                                                    {
+                                                        <option value="@p.Id">@(p.CodigoGrupo ?? "—") · @p.Nombre</option>
+                                                    }
+                                                </InputSelect>
+                                            </div>
+                                            <small class="form-hint">Solo grupos y subgrupos del mismo tipo.</small>
+                                        </div>
+
+                                        <div class="col-sm-6 form-group mb-0">
+                                            <label>Ubicación resultante</label>
+                                            <div class="cat-route">
+                                                <span class="cat-crumb">@RutaSeleccionadaTexto()</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section class="cat-section">
+                                    <header class="cat-section-head">
+                                        <span class="cat-section-num">3</span>
+                                        <div>
+                                            <h4>Identificación</h4>
+                                            <p>Nombre visible en inventario y movimientos.</p>
+                                        </div>
+                                    </header>
+
+                                    <div class="row g-3">
+                                        <div class="col-md-8 form-group mb-0">
+                                            <label>Nombre *</label>
+                                            <div class="input-icon">
+                                                <i class="bi bi-tag"></i>
+                                                <InputText class="form-control" @bind-Value="categoriaDTO.Nombre"
+                                                           placeholder="Ej: Mobiliario / Neveras" />
+                                            </div>
+                                            <ValidationMessage For="() => categoriaDTO.Nombre" />
+                                        </div>
+
+                                        <div class="col-md-4 form-group mb-0">
+                                            <label>Estado</label>
+                                            <div class="input-icon">
+                                                <i class="bi bi-toggle-on"></i>
+                                                <InputSelect class="form-control" @bind-Value="estadoString">
+                                                    <option value="true">Activa</option>
+                                                    <option value="false">Inactiva</option>
+                                                </InputSelect>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-12 form-group mb-0">
+                                            <label>Descripción</label>
+                                            <div class="input-icon">
+                                                <i class="bi bi-chat-left-text"></i>
+                                                <InputText class="form-control"
+                                                           placeholder="Descripción de la categoría"
+                                                           @bind-Value="categoriaDTO.Descripcion" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </section>
+                            </div>
+
+                            <aside class="cat-form-side">
+                                <div class="cat-preview">
+                                    <div class="cat-preview-head">Vista previa</div>
+                                    <span class="cat-preview-level">@NombreNivelCorto(NivelSeleccionado)</span>
+                                    <div class="cat-preview-name">
+                                        @(string.IsNullOrWhiteSpace(categoriaDTO.Nombre) ? "Sin nombre" : categoriaDTO.Nombre)
+                                    </div>
+                                    <div class="cat-preview-path">@RutaSeleccionadaTexto()</div>
+                                    <div class="cat-preview-meta">
+                                        @if (TipoDerivado is null)
+                                        {
+                                            <span class="cat-pill pill-inactiva">SIN TIPO</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="cat-pill @(TipoDerivado == "consumo" ? "pill-consumo" : "pill-devolutivo")">
+                                                @TipoDerivado.ToUpper()
+                                            </span>
+                                        }
+                                        <span class="cat-pill @(categoriaDTO.Estado ? "pill-activa" : "pill-inactiva")">
+                                            @(categoriaDTO.Estado ? "ACTIVA" : "INACTIVA")
+                                        </span>
+                                    </div>
+                                    <div class="cat-preview-bienes">
+                                        <i class="bi bi-box-seam"></i> @BienesDeEditando bienes
+                                    </div>
+                                </div>
+
+                                <ul class="cat-rules">
+                                    <li><i class="bi bi-check2-circle"></i> Máximo 3 niveles</li>
+                                    <li><i class="bi bi-check2-circle"></i> El tipo se deriva del CGN</li>
+                                    <li><i class="bi bi-check2-circle"></i> El padre debe ser del mismo tipo</li>
+                                </ul>
+
+                                @if (!string.IsNullOrWhiteSpace(_errorNivel))
+                                {
+                                    <div class="alert alert-danger py-2 px-3 mb-0 small">@_errorNivel</div>
+                                }
+
+                                <div class="cat-form-actions">
+                                    <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
+                                        <i class="bi bi-x-lg"></i> Cerrar
+                                    </button>
+                                    <button type="submit" class="btn btn-save" disabled="@(_errorNivel is not null)">
+                                        <i class="bi @(_editando ? "bi-check-circle-fill" : "bi-save-fill")"></i>
+                                        @(_editando ? "Actualizar" : "Guardar")
+                                    </button>
+                                </div>
+                            </aside>
+                        </div>
+                    </EditForm>
+                </div>
+            }
+
+            @if (!_mostrarFormulario)
+            {
+                <section class="cat-table-card">
+
+                    <div class="cat-table-toolbar">
+
+                        <div class="cat-toolbar-left">
+
+                            <div class="cat-chips">
+                                <button type="button"
+                                        class="cat-chip @(_filtroTipo == "todos" ? "activo" : "")"
+                                        @onclick='() => CambiarTipoTabla("todos")'>
+                                    Todos
+                                </button>
+                                <button type="button"
+                                        class="cat-chip @(_filtroTipo == "devolutivo" ? "activo" : "")"
+                                        @onclick='() => CambiarTipoTabla("devolutivo")'>
+                                    Devolutivo
+                                </button>
+                                <button type="button"
+                                        class="cat-chip @(_filtroTipo == "consumo" ? "activo" : "")"
+                                        @onclick='() => CambiarTipoTabla("consumo")'>
+                                    Consumo
+                                </button>
+                            </div>
+
+                            <div class="filtro-busqueda">
+                                <i class="bi bi-search"></i>
+                                <input type="text"
+                                       placeholder="Buscar por nombre, CGN, grupo o descripción…"
+                                       @bind="_filtroTexto"
+                                       @bind:event="oninput"
+                                       @bind:after="BuscarConDebounce" />
+                                @if (!string.IsNullOrEmpty(_filtroTexto))
+                                {
+                                    <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar búsqueda">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        <span class="badge-total">
+                            <i class="bi bi-tags"></i>
+                            <strong>@(_pagina?.TotalRegistros ?? 0)</strong> categorías
+                        </span>
+                    </div>
+
+                    <div class="cat-table-wrap">
+                        <table class="table modern-table cat-table">
+                            <thead>
+                                <tr>
+                                    <th>Categoría</th>
+                                    <th>CGN</th>
+                                    <th>Tipo</th>
+                                    <th class="text-end">Bienes</th>
+                                    <th>Estado</th>
+                                    <th class="text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (_pagina is null)
+                                {
+                                    <tr><td colspan="6" class="text-center py-3 text-muted">Cargando categorías…</td></tr>
+                                }
+                                else if (!_pagina.Items.Any())
+                                {
+                                    <tr>
+                                        <td colspan="6" class="text-center py-3 text-muted">
+                                            @(SinFiltros() ? "Sin categorías registradas." : "Sin resultados para los filtros aplicados.")
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var categoria in _pagina.Items)
+                                    {
+                                        <tr class="cat-row @(categoria.Id == _seleccionada?.Id ? "sel" : "")"
+                                            @key="categoria.Id"
+                                            @onclick="() => Seleccionar(categoria)">
+
+                                            <td>
+                                                <div class="cat-row-name">
+                                                    <span class="cat-level-badge nivel-@NivelDe(categoria.Id)">@NombreNivelCorto(NivelDe(categoria.Id))</span>
+                                                    <span class="cat-row-name-text">@categoria.Nombre</span>
+                                                </div>
+                                                @if (NivelDe(categoria.Id) > 1)
+                                                {
+                                                    <div class="cat-row-path">@RutaTexto(categoria)</div>
+                                                }
+                                            </td>
+
+                                            <td><code class="cat-row-code">@categoria.CodigoCgn</code></td>
+
+                                            <td>
+                                                <span class="cat-pill @(categoria.TipoBien == "consumo" ? "pill-consumo" : "pill-devolutivo")">
+                                                    @(categoria.TipoBien?.ToUpper() ?? "—")
+                                                </span>
+                                            </td>
+
+                                            <td class="text-end num">
+                                                @if (categoria.TotalBienes > 0)
+                                                {
+                                                    <strong>@categoria.TotalBienes</strong>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted">0</span>
+                                                }
+                                            </td>
+
+                                            <td>
+                                                <span class="cat-state @(categoria.Estado ? "on" : "off")">
+                                                    <span class="dot"></span>
+                                                    @(categoria.Estado ? "Activa" : "Inactiva")
+                                                </span>
+                                            </td>
+
+                                            <td class="cat-actions">
+                                                @if (puedeEditar)
+                                                {
+                                                    <button class="btn-icon" title="Editar"
+                                                            @onclick="() => Editar(categoria)"
+                                                            @onclick:stopPropagation="true">
+                                                        <i class="bi bi-pencil-fill"></i>
+                                                    </button>
+                                                }
+                                                @if (puedeEliminar)
+                                                {
+                                                    <button class="btn-icon danger" title="Desactivar"
+                                                            @onclick="() => Eliminar(categoria)"
+                                                            @onclick:stopPropagation="true">
+                                                        <i class="bi bi-trash-fill"></i>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if (_pagina is not null && _pagina.TotalRegistros > 0 && !_mostrarFormulario)
+                    {
+                        <Paginador T="Categoria"
+                                   Resultado="_pagina"
+                                   OnCambioPagina="CambioPagina"
+                                   OnCambioTamano="CambioTamano" />
                     }
-                </tbody>
-            </table>
+                </section>
+            }
         </div>
 
-        @if (_pagina is not null && _pagina.TotalRegistros > 0)
-        {
-            <Paginador T="Categoria"
-                       Resultado="_pagina"
-                       OnCambioPagina="CambioPagina"
-                       OnCambioTamano="CambioTamano" />
-        }
-    </div>
-</div>
+    </ChildContent>
+
+    <ErrorContent Context="ex">
+        <div class="alert alert-danger m-3">
+            <strong>Error en Categorías:</strong> @ex.Message
+        </div>
+    </ErrorContent>
+</ErrorBoundary>
 
 @code {
+    private const int NivelMaximo = 3;
+
     private ResultadoPaginado<Categoria>? _pagina;
-    private CategoriaDTO categoriaDTO = new();
+    private CategoriaDTO categoriaDTO = new() { Estado = true };
     private bool _editando;
-    private int categoriaEditandoId;
-    private bool _mostrarFormulario = false;
+    private bool _mostrarFormulario;
 
     private int _paginaActual = 1;
     private int _tamanoPagina = 25;
     private string _filtroTexto = string.Empty;
-    private bool? _filtroEstado;
-    private string? _filtroTipo;
+    private string _filtroTipo = "todos";
     private CancellationTokenSource? _debounceCts;
 
     private bool puedeCrear;
@@ -393,18 +469,78 @@
     private bool puedeEliminar;
 
     private List<VidaUtilDTO> _catalogoCgn = new();
+    private List<Categoria> _todas = new();
+    private Dictionary<int, Categoria> _porId = new();
+    private Dictionary<int, int> _niveles = new();
+    private Dictionary<int, List<Categoria>> _hijos = new();
+    private Categoria? _seleccionada;
 
-    private Dictionary<string, List<VidaUtilDTO>> CodigosCgnAgrupados =>
-        _catalogoCgn
-            .GroupBy(c => (c.Tipo ?? "devolutivo") == "consumo" ? "BIENES DE CONSUMO" : "PROPIEDAD, PLANTA Y EQUIPO")
-            .ToDictionary(
-                g => g.Key,
-                g => g.OrderBy(x => x.CodigoCgn).ToList());
+    private string _tipoFiltro = "devolutivo";
+    private string? _errorNivel;
+    private HashSet<int> _excluidosPadre = new();
+
+    private string? TipoDerivado => TipoDesdeCgn(categoriaDTO.CodigoCgn);
+
+    private int NivelSeleccionado
+        => categoriaDTO.PadreId is int pid && _niveles.ContainsKey(pid) ? _niveles[pid] + 1 : 1;
+
+    private int BienesDeEditando
+        => categoriaDTO.Id > 0 && _porId.ContainsKey(categoriaDTO.Id) ? _porId[categoriaDTO.Id].TotalBienes : 0;
 
     private string estadoString
     {
-        get => categoriaDTO.Estado.ToString().ToLower();
-        set => categoriaDTO.Estado = bool.Parse(value);
+        get => categoriaDTO.Estado ? "true" : "false";
+        set => categoriaDTO.Estado = value == "true";
+    }
+
+    private static string? TipoDesdeCgn(string? codigoCgn)
+    {
+        if (string.IsNullOrWhiteSpace(codigoCgn)) return null;
+        return codigoCgn.Trim().StartsWith("1.5") ? "consumo" : "devolutivo";
+    }
+
+    private IEnumerable<VidaUtilDTO> CgnFiltrados()
+    {
+        var lista = new List<VidaUtilDTO>();
+
+        foreach (var v in _catalogoCgn)
+        {
+            if (string.Equals(TipoDesdeCgn(v.CodigoCgn), _tipoFiltro, StringComparison.OrdinalIgnoreCase))
+                lista.Add(v);
+        }
+
+        return lista.OrderBy(v => v.CodigoCgn);
+    }
+
+    private IEnumerable<Categoria> PadresDisponibles()
+    {
+        var tipo = TipoDerivado ?? _tipoFiltro;
+        var lista = new List<Categoria>();
+
+        foreach (var c in _todas)
+        {
+            if (NivelDe(c.Id) < 1 || NivelDe(c.Id) > NivelMaximo - 1) continue;
+            if (!c.Estado) continue;
+            if (_excluidosPadre.Contains(c.Id)) continue;
+            if (!string.Equals(c.TipoBien, tipo, StringComparison.OrdinalIgnoreCase)) continue;
+
+            lista.Add(c);
+        }
+
+        return lista.OrderBy(c => NivelDe(c.Id)).ThenBy(c => c.CodigoGrupo).ThenBy(c => c.Nombre);
+    }
+
+    private List<Categoria> HijosDe(int id)
+        => _hijos.ContainsKey(id) ? _hijos[id] : new List<Categoria>();
+
+    private int NivelDe(int id) => _niveles.ContainsKey(id) ? _niveles[id] : 1;
+
+    private string NombreNivelCorto(int nivel)
+    {
+        if (nivel == 1) return "Grupo";
+        if (nivel == 2) return "Subgrupo";
+        if (nivel == 3) return "Clase";
+        return "—";
     }
 
     protected override async Task OnInitializedAsync()
@@ -425,18 +561,18 @@
             {
                 _catalogoCgn = (await VidaUtilRepo.ObtenerTodosAsync()).ToList();
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine($"[Categorias] Error al cargar catálogo CGN: {ex.Message}");
                 _catalogoCgn = new List<VidaUtilDTO>();
             }
 
             await Cargar();
+            await CargarJerarquia();
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Categorias] Error crítico: {ex.Message}");
-            Toast.Error($"Error al cargar la página: {ex.Message}");
+            Console.WriteLine($"[Categorias] {ex}");
+            Toast.Error($"Error al cargar: {ex.Message}");
         }
     }
 
@@ -445,17 +581,158 @@
         _pagina = await CategoriaRepository.ObtenerPaginadoAsync(
             _paginaActual,
             _tamanoPagina,
-            string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-            _filtroEstado,
-            _filtroTipo);
+            string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto.Trim(),
+            null,
+            _filtroTipo == "todos" ? null : _filtroTipo);
+    }
+
+    private async Task CargarJerarquia()
+    {
+        _todas = (await CategoriaRepository.ObtenerTodosAsync()).ToList();
+
+        _porId = new Dictionary<int, Categoria>();
+        foreach (var c in _todas) _porId[c.Id] = c;
+
+        _hijos = new Dictionary<int, List<Categoria>>();
+        foreach (var c in _todas)
+        {
+            if (!c.PadreId.HasValue) continue;
+
+            var padre = c.PadreId.Value;
+            if (!_hijos.ContainsKey(padre)) _hijos[padre] = new List<Categoria>();
+            _hijos[padre].Add(c);
+        }
+
+        _niveles = new Dictionary<int, int>();
+
+        void MarcarNivel(Categoria nodo, int nivel)
+        {
+            if (nivel > NivelMaximo) return;
+            if (_niveles.ContainsKey(nodo.Id)) return;
+
+            nodo.Nivel = nivel;
+            _niveles[nodo.Id] = nivel;
+
+            foreach (var h in HijosDe(nodo.Id))
+                MarcarNivel(h, nivel + 1);
+        }
+
+        foreach (var raiz in _todas)
+        {
+            if (raiz.PadreId is null)
+                MarcarNivel(raiz, 1);
+        }
+
+        foreach (var huerfano in _todas)
+        {
+            if (huerfano.PadreId is int pid && !_porId.ContainsKey(pid) && !_niveles.ContainsKey(huerfano.Id))
+            {
+                huerfano.Nivel = 1;
+                _niveles[huerfano.Id] = 1;
+            }
+        }
+
+        RefrescarSeleccion();
+    }
+
+    private (string Grupo, string Subgrupo, string Clase) RutaDe(Categoria categoria)
+    {
+        var cadena = new List<Categoria>();
+        var actual = categoria;
+        var guard = new HashSet<int>();
+
+        while (actual is not null && !guard.Contains(actual.Id))
+        {
+            guard.Add(actual.Id);
+            cadena.Insert(0, actual);
+
+            if (actual.PadreId is int pid && _porId.ContainsKey(pid))
+                actual = _porId[pid];
+            else
+                actual = null;
+        }
+
+        var grupo = cadena.Count > 0 ? cadena[0].Nombre : "—";
+        var subgrupo = cadena.Count > 1 ? cadena[1].Nombre : "—";
+        var clase = cadena.Count > 2 ? cadena[2].Nombre : "—";
+
+        return (grupo, subgrupo, clase);
+    }
+
+    private List<string> RutaLista(Categoria categoria)
+    {
+        var r = RutaDe(categoria);
+        var lista = new List<string>();
+
+        if (r.Grupo != "—") lista.Add(r.Grupo);
+        if (r.Subgrupo != "—") lista.Add(r.Subgrupo);
+        if (r.Clase != "—") lista.Add(r.Clase);
+
+        return lista;
+    }
+
+    private string RutaTexto(Categoria categoria)
+    {
+        var lista = RutaLista(categoria);
+
+        // En un grupo la ruta es el propio nombre: no se repite.
+        if (lista.Count <= 1) return string.Empty;
+
+        return string.Join(" › ", lista);
+    }
+
+    private string RutaSeleccionadaTexto()
+    {
+        var lista = new List<string>();
+
+        if (categoriaDTO.PadreId is int pid && _porId.ContainsKey(pid))
+            lista.AddRange(RutaLista(_porId[pid]));
+
+        if (string.IsNullOrWhiteSpace(categoriaDTO.Nombre))
+            lista.Add($"Nuevo {NombreNivelCorto(NivelSeleccionado).ToLower()}");
+        else
+            lista.Add(categoriaDTO.Nombre.Trim());
+
+        return string.Join(" › ", lista);
+    }
+
+    private void RefrescarSeleccion()
+    {
+        if (_seleccionada is null) return;
+
+        var id = _seleccionada.Id;
+        _seleccionada = _porId.ContainsKey(id) ? _porId[id] : null;
     }
 
     private bool SinFiltros()
-        => string.IsNullOrEmpty(_filtroTexto)
-           && _filtroEstado is null
-           && string.IsNullOrEmpty(_filtroTipo);
+        => string.IsNullOrEmpty(_filtroTexto) && _filtroTipo == "todos";
 
-    private bool HayFiltros() => !SinFiltros();
+    private void Seleccionar(Categoria nodo)
+    {
+        if (nodo.Nivel <= 0) return;
+        _seleccionada = nodo;
+    }
+
+    private void CambiarTipoFiltro(string tipo)
+    {
+        _tipoFiltro = tipo;
+
+        if (!string.Equals(TipoDesdeCgn(categoriaDTO.CodigoCgn), tipo, StringComparison.OrdinalIgnoreCase))
+        {
+            categoriaDTO.CodigoCgn = null;
+            categoriaDTO.PadreId = null;
+        }
+
+        _errorNivel = null;
+    }
+
+    private async Task CambiarTipoTabla(string tipo)
+    {
+        _filtroTipo = tipo;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
 
     private async Task BuscarConDebounce()
     {
@@ -483,49 +760,6 @@
         StateHasChanged();
     }
 
-    // ═══ Dropdown Estado — métodos dedicados ═══
-    private Task SeleccionarEstadoTodos() => SeleccionarEstado(null);
-    private Task SeleccionarEstadoActivas() => SeleccionarEstado(true);
-    private Task SeleccionarEstadoInactivas() => SeleccionarEstado(false);
-
-    private async Task SeleccionarEstado(bool? estado)
-    {
-        _filtroEstado = estado;
-        _paginaActual = 1;
-
-        try
-        {
-            await JS.InvokeVoidAsync("eval",
-                "document.getElementById('dropdown-estado-cat')?.removeAttribute('open')");
-        }
-        catch { }
-
-        await Cargar();
-        StateHasChanged();
-    }
-
-    // ═══ Dropdown Tipo — métodos dedicados ═══
-    private Task SeleccionarTipoTodos() => SeleccionarTipo(null);
-    private Task SeleccionarTipoDevolutivo() => SeleccionarTipo("devolutivo");
-    private Task SeleccionarTipoConsumo() => SeleccionarTipo("consumo");
-    private Task SeleccionarTipoAmbos() => SeleccionarTipo("ambos");
-
-    private async Task SeleccionarTipo(string? tipo)
-    {
-        _filtroTipo = tipo;
-        _paginaActual = 1;
-
-        try
-        {
-            await JS.InvokeVoidAsync("eval",
-                "document.getElementById('dropdown-tipo-cat')?.removeAttribute('open')");
-        }
-        catch { }
-
-        await Cargar();
-        StateHasChanged();
-    }
-
     private async Task CambioPagina(int nuevaPagina)
     {
         _paginaActual = nuevaPagina;
@@ -541,10 +775,20 @@
         StateHasChanged();
     }
 
-    private void AbrirFormulario()
+    private void AbrirFormulario(Categoria? padre)
     {
         Limpiar();
         _mostrarFormulario = true;
+
+        if (padre is not null && padre.Id > 0)
+        {
+            categoriaDTO.PadreId = padre.Id;
+            categoriaDTO.CodigoCgn = padre.CodigoCgn;
+            _tipoFiltro = padre.TipoBien ?? "devolutivo";
+        }
+
+        RecalcularExcluidos();
+        ValidarNivel();
     }
 
     private void CerrarFormulario()
@@ -553,79 +797,68 @@
         Limpiar();
     }
 
-    // ✅ Se dispara DESPUÉS de que cambia categoriaDTO.CodigoCgn
-    private void OnCodigoCgnChanged()
-    {
-        var nuevoCodigo = categoriaDTO.CodigoCgn;
-
-        if (!string.IsNullOrWhiteSpace(nuevoCodigo))
-        {
-            if (nuevoCodigo == "1905")
-                categoriaDTO.TipoBien = "consumo";
-            else if (nuevoCodigo.StartsWith("1635"))
-                categoriaDTO.TipoBien = "devolutivo";
-        }
-    }
-
     private async Task GuardarCategoria()
     {
-        if (!_editando && !puedeCrear)
+        if (!_editando && !puedeCrear) { Toast.Error("Sin permiso para crear."); return; }
+        if (_editando && !puedeEditar) { Toast.Error("Sin permiso para editar."); return; }
+
+        var nombre = (categoriaDTO.Nombre ?? "").Trim();
+        if (nombre.Length == 0) { Toast.Error("El nombre es obligatorio."); return; }
+        if (string.IsNullOrWhiteSpace(categoriaDTO.CodigoCgn)) { Toast.Error("Seleccione un Código CGN."); return; }
+
+        var tipo = TipoDerivado;
+        if (tipo is null) { Toast.Error("Código CGN no válido."); return; }
+
+        string? codigoGrupo = null;
+        if (!string.IsNullOrWhiteSpace(categoriaDTO.CodigoGrupo))
+            codigoGrupo = categoriaDTO.CodigoGrupo.Trim();
+
+        if (codigoGrupo is not null)
         {
-            Toast.Error("No tiene permiso para crear categorías.");
-            return;
+            foreach (var ch in codigoGrupo)
+            {
+                if (!char.IsDigit(ch)) { Toast.Error("El código de grupo debe ser numérico."); return; }
+            }
         }
 
-        if (_editando && !puedeEditar)
-        {
-            Toast.Error("No tiene permiso para editar categorías.");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(categoriaDTO.TipoBien))
-        {
-            Toast.Error("Debe seleccionar el tipo de bien.");
-            return;
-        }
+        ValidarNivel();
+        if (_errorNivel is not null) { Toast.Error(_errorNivel); return; }
 
         try
         {
+            if (codigoGrupo is not null &&
+                await CategoriaRepository.ExisteCodigoGrupoAsync(codigoGrupo, categoriaDTO.Id))
+            {
+                Toast.Error($"El código '{codigoGrupo}' ya está en uso.");
+                return;
+            }
+
+            var modelo = new Categoria
+            {
+                Id = categoriaDTO.Id,
+                Nombre = nombre,
+                Descripcion = categoriaDTO.Descripcion,
+                CodigoCgn = categoriaDTO.CodigoCgn.Trim(),
+                CodigoGrupo = codigoGrupo,
+                PadreId = categoriaDTO.PadreId,
+                TipoBien = tipo,
+                Estado = categoriaDTO.Estado
+            };
+
             if (_editando)
             {
-                await CategoriaRepository.ActualizarAsync(new Categoria
-                {
-                    Id = categoriaEditandoId,
-                    Nombre = categoriaDTO.Nombre,
-                    Descripcion = categoriaDTO.Descripcion,
-                    CodigoCgn = string.IsNullOrWhiteSpace(categoriaDTO.CodigoCgn) ? null : categoriaDTO.CodigoCgn.Trim(),
-                    TipoBien = categoriaDTO.TipoBien,
-                    Estado = categoriaDTO.Estado
-                });
-                Toast.Exito($"Categoría '{categoriaDTO.Nombre}' actualizada.");
+                await CategoriaRepository.ActualizarAsync(modelo);
+                Toast.Exito($"Categoría '{modelo.Nombre}' actualizada.");
             }
             else
             {
-                await CategoriaRepository.CrearAsync(new Categoria
-                {
-                    Nombre = categoriaDTO.Nombre,
-                    Descripcion = categoriaDTO.Descripcion,
-                    CodigoCgn = string.IsNullOrWhiteSpace(categoriaDTO.CodigoCgn) ? null : categoriaDTO.CodigoCgn.Trim(),
-                    TipoBien = categoriaDTO.TipoBien,
-                    Estado = categoriaDTO.Estado
-                });
-                Toast.Exito($"Categoría '{categoriaDTO.Nombre}' creada.");
-
-                categoriaDTO = new CategoriaDTO { Estado = true, TipoBien = "devolutivo" };
-
-                try
-                {
-                    await JS.InvokeVoidAsync("eval",
-                        "setTimeout(() => { const el = document.querySelector('.card-form input'); if (el) el.focus(); }, 100);");
-                }
-                catch { }
+                await CategoriaRepository.CrearAsync(modelo);
+                Toast.Exito($"Categoría '{modelo.Nombre}' creada.");
             }
 
             await Cargar();
-            StateHasChanged();
+            await CargarJerarquia();
+            CerrarFormulario();
         }
         catch (Exception ex)
         {
@@ -633,52 +866,53 @@
         }
     }
 
-    private void Editar(Categoria categoria)
+    private void Editar(Categoria? categoria)
     {
-        if (!puedeEditar) return;
+        if (categoria is null || !puedeEditar) return;
+
+        Limpiar();
 
         _editando = true;
-        categoriaEditandoId = categoria.Id;
         _mostrarFormulario = true;
 
         categoriaDTO.Id = categoria.Id;
         categoriaDTO.Nombre = categoria.Nombre;
         categoriaDTO.Descripcion = categoria.Descripcion;
         categoriaDTO.CodigoCgn = categoria.CodigoCgn;
-        categoriaDTO.TipoBien = categoria.TipoBien ?? "devolutivo";
+        categoriaDTO.CodigoGrupo = categoria.CodigoGrupo;
+        categoriaDTO.PadreId = categoria.PadreId;
         categoriaDTO.Estado = categoria.Estado;
+        _tipoFiltro = categoria.TipoBien ?? "devolutivo";
 
-        StateHasChanged();
+        RecalcularExcluidos();
+        ValidarNivel();
     }
 
-    private async Task Eliminar(int id)
+    private async Task Eliminar(Categoria categoria)
     {
-        if (!puedeEliminar)
-        {
-            Toast.Error("No tiene permiso para eliminar categorías.");
-            return;
-        }
+        if (!puedeEliminar) { Toast.Error("Sin permiso para desactivar."); return; }
 
-        var ok = await Confirm.Peligroso("¿Eliminar la categoría? Esta acción no se puede deshacer.");
+        var ok = await Confirm.Peligroso($"¿Desactivar '{categoria.Nombre}'?");
         if (!ok) return;
 
         try
         {
-            await CategoriaRepository.EliminarAsync(id);
-            Toast.Exito("Categoría eliminada correctamente");
+            var hecho = await CategoriaRepository.EliminarAsync(categoria.Id);
+
+            if (!hecho)
+                Toast.Warning("No se puede desactivar: tiene bienes o subcategorías activas.");
+            else
+                Toast.Exito("Categoría desactivada.");
+
+            if (_seleccionada?.Id == categoria.Id)
+                _seleccionada = null;
+
             await Cargar();
+            await CargarJerarquia();
         }
         catch (Exception ex)
         {
-            var msg = ex.Message;
-            if (msg.Contains("23503") || msg.Contains("foreign key"))
-            {
-                Toast.Warning("No se puede eliminar: tiene bienes asociados.");
-            }
-            else
-            {
-                Toast.Error($"Error: {msg}");
-            }
+            Toast.Error($"Error: {ex.Message}");
         }
     }
 
@@ -688,32 +922,89 @@
         categoriaDTO.Nombre = string.Empty;
         categoriaDTO.Descripcion = string.Empty;
         categoriaDTO.CodigoCgn = null;
-        categoriaDTO.TipoBien = "devolutivo";
+        categoriaDTO.CodigoGrupo = null;
+        categoriaDTO.PadreId = null;
         categoriaDTO.Estado = true;
 
         _editando = false;
-        categoriaEditandoId = 0;
+        _tipoFiltro = "devolutivo";
+        _excluidosPadre = new HashSet<int>();
+        _errorNivel = null;
     }
 
-    // ═══ Helpers de badge/ícono por tipo ═══
-    private static string GetClaseBadgeTipo(string? tipo) => tipo switch
+    private void ValidarNivel()
     {
-        "consumo" => "badge-info",
-        "ambos" => "badge-neutral",
-        _ => "badge-ok"
-    };
+        _errorNivel = null;
 
-    private static string GetIconoTipo(string? tipo) => tipo switch
-    {
-        "consumo" => "bi-boxes",
-        "ambos" => "bi-arrow-left-right",
-        _ => "bi-box-seam"
-    };
+        var nivel = NivelSeleccionado;
 
-    private static string GetTexto(string? tipo) => tipo switch
+        if (nivel > NivelMaximo)
+        {
+            _errorNivel = "Solo se permiten 3 niveles.";
+            return;
+        }
+
+        if (categoriaDTO.Id <= 0) return;
+
+        var altura = AlturaSubarbol(categoriaDTO.Id, 0);
+
+        if (nivel + altura > NivelMaximo)
+            _errorNivel = "Sus subcategorías pasarían del nivel 3.";
+    }
+
+    private int AlturaSubarbol(int id, int profundidad)
     {
-        "consumo" => "Consumo",
-        "ambos" => "Ambos",
-        _ => "Devolutivo"
-    };
+        if (profundidad > NivelMaximo) return 0;
+
+        var hijos = HijosDe(id);
+        if (hijos.Count == 0) return 0;
+
+        var max = 0;
+        foreach (var h in hijos)
+        {
+            var a = AlturaSubarbol(h.Id, profundidad + 1);
+            if (a > max) max = a;
+        }
+
+        return 1 + max;
+    }
+
+    private void RecalcularExcluidos()
+    {
+        _excluidosPadre = new HashSet<int>();
+
+        if (categoriaDTO.Id <= 0) return;
+
+        _excluidosPadre.Add(categoriaDTO.Id);
+
+        foreach (var id in DescendientesDe(categoriaDTO.Id))
+            _excluidosPadre.Add(id);
+    }
+
+    private IEnumerable<int> DescendientesDe(int id)
+    {
+        var encontrados = new HashSet<int>();
+        var pila = new Stack<int>();
+        pila.Push(id);
+
+        while (pila.Count > 0)
+        {
+            var actual = pila.Pop();
+
+            foreach (var hijo in HijosDe(actual))
+            {
+                if (encontrados.Add(hijo.Id))
+                    pila.Push(hijo.Id);
+            }
+        }
+
+        return encontrados;
+    }
+
+    public void Dispose()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts?.Dispose();
+        _debounceCts = null;
+    }
 }

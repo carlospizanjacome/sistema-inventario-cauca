@@ -1,0 +1,706 @@
+﻿@page "/estructura"
+@rendermode InteractiveServer
+
+@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+
+@inject IEstructuraArticuloRepository EstructuraRepo
+@inject ToastService Toast
+@inject ConfirmService Confirm
+
+<PageTitle>Estructura de Artículos · Alcaldía de Popayán</PageTitle>
+
+<style>
+    .ea-layout {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .ea-panel {
+        background: #fff;
+        border: 1px solid #E3E7EC;
+        border-radius: 8px;
+    }
+
+    .ea-tree {
+        flex: 1 1 400px;
+        min-width: 320px;
+        overflow: hidden;
+    }
+
+    .ea-detail {
+        flex: 1 1 440px;
+        min-width: 320px;
+        padding: 16px 18px;
+    }
+
+    .ea-toolbar {
+        display: flex;
+        gap: 8px;
+        padding: 10px 12px;
+        background: #F7F9FB;
+        border-bottom: 1px solid #E3E7EC;
+        border-radius: 8px 8px 0 0;
+    }
+
+    .ea-search {
+        flex: 1;
+        position: relative;
+    }
+
+        .ea-search input {
+            width: 100%;
+            border: 1px solid #CBD3DC;
+            border-radius: 6px;
+            padding: 7px 10px 7px 32px;
+            font-size: .85rem;
+        }
+
+        .ea-search i {
+            position: absolute;
+            left: 10px;
+            top: 9px;
+            color: #9AA5B1;
+            font-size: .85rem;
+        }
+
+    .ea-rows {
+        max-height: 640px;
+        overflow: auto;
+        padding: 6px;
+    }
+
+    .ea-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: .86rem;
+        color: #33404F;
+    }
+
+        .ea-row:hover {
+            background: #F4F7FA;
+        }
+
+        .ea-row.sel {
+            background: #E8EFF6;
+            box-shadow: inset 3px 0 0 #1B3A5C;
+        }
+
+    .ea-caret {
+        width: 16px;
+        text-align: center;
+        color: #6B7684;
+        font-size: .7rem;
+        flex: 0 0 16px;
+    }
+
+    .ea-code {
+        font-family: ui-monospace,Consolas,monospace;
+        font-size: .75rem;
+        color: #6B7684;
+        flex: 0 0 108px;
+    }
+
+    .ea-name {
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ea-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex: 0 0 7px;
+    }
+
+    .ea-count {
+        font-size: .68rem;
+        color: #6B7684;
+        background: #EEF3F8;
+        border-radius: 10px;
+        padding: 1px 7px;
+    }
+
+    .ea-off {
+        opacity: .45;
+    }
+
+    .ea-label {
+        display: block;
+        font-size: .7rem;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: #6B7684;
+        font-weight: 700;
+        margin: 0 0 3px;
+    }
+
+    .ea-val {
+        font-size: .9rem;
+        color: #1F2A37;
+        margin: 0 0 14px;
+    }
+
+    .ea-mono {
+        font-family: ui-monospace,Consolas,monospace;
+        color: #1B3A5C;
+        font-weight: 600;
+    }
+
+    .ea-empty {
+        padding: 44px 20px;
+        text-align: center;
+        color: #9AA5B1;
+        font-size: .88rem;
+    }
+
+    .ea-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 6px;
+    }
+
+    .ea-btn {
+        border: 1px solid #CBD3DC;
+        background: #fff;
+        color: #33404F;
+        border-radius: 6px;
+        padding: 6px 12px;
+        font-size: .82rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+        .ea-btn:hover {
+            background: #F4F7FA;
+        }
+
+    .ea-btn-primary {
+        background: #1B3A5C;
+        border-color: #1B3A5C;
+        color: #fff;
+    }
+
+        .ea-btn-primary:hover {
+            background: #16304D;
+        }
+
+    .ea-btn-danger {
+        color: #B42318;
+        border-color: #F3C0BB;
+    }
+
+        .ea-btn-danger:hover {
+            background: #FDF3F2;
+        }
+
+    .ea-stats {
+        display: flex;
+        gap: 26px;
+        flex-wrap: wrap;
+    }
+</style>
+
+<div class="page-container page-crud">
+
+    <div class="page-header">
+        <div>
+            <h1><i class="bi bi-diagram-3"></i> Estructura de Artículos</h1>
+            <p class="subtitle">Clasificación contable del inventario — catálogo CGN</p>
+        </div>
+        <div class="header-actions">
+            <button class="ea-btn ea-btn-primary" @onclick="Nueva">
+                <i class="bi bi-plus-lg"></i> Nueva categoría
+            </button>
+        </div>
+    </div>
+
+    <div class="ea-layout">
+
+        <div class="ea-panel ea-tree">
+            <div class="ea-toolbar">
+                <div class="ea-search">
+                    <i class="bi bi-search"></i>
+                    <input type="text" placeholder="Buscar por código o nombre…"
+                           @bind="_busqueda" @bind:event="oninput" @bind:after="Recalcular" />
+                </div>
+            </div>
+
+            <div class="ea-rows">
+                @if (_categorias.Count == 0)
+                {
+                    <div class="ea-empty">No hay categorías registradas.</div>
+                }
+                else
+                {
+                    @foreach (var item in _visibles)
+                    {
+                        var nodo = item.N;
+                        <div class="ea-row @(_selCodigo == nodo.Codigo ? "sel" : "") @(nodo.Estado ? "" : "ea-off")"
+                             style="padding-left:@(8 + item.Prof * 18)px"
+                             @onclick="() => Seleccionar(nodo)">
+                            @if (nodo.Hijos.Count > 0)
+                            {
+                                <span class="ea-caret"
+                                      @onclick:stopPropagation="true"
+                                      @onclick="() => Alternar(nodo.Codigo)">
+                                    <i class="bi @(_expandidos.Contains(nodo.Codigo) ? "bi-caret-down-fill" : "bi-caret-right-fill")"></i>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="ea-caret"></span>
+                            }
+                            <span class="ea-code">@nodo.Codigo</span>
+                            <span class="ea-name">@nodo.Nombre</span>
+                            @if (nodo.EsReal && nodo.Bienes > 0)
+                            {
+                                <span class="ea-count">@nodo.Bienes</span>
+                            }
+                            <span class="ea-dot" style="background:@(nodo.TipoBien == "consumo" ? "#C77D3A" : "#1B6B4A")"></span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="ea-panel ea-detail">
+            @if (!_formAbierto)
+            {
+                @if (Seleccionado is null)
+                {
+                    <div class="ea-empty">
+                        <i class="bi bi-diagram-3" style="font-size:2rem;display:block;margin-bottom:8px;"></i>
+                        Seleccione un nodo del árbol para ver su detalle.
+                    </div>
+                }
+                else
+                {
+                    <div class="ea-label">Código de grupo</div>
+                    <div class="ea-val ea-mono">@Seleccionado.Codigo</div>
+
+                    <div class="ea-label">Nombre</div>
+                    <div class="ea-val">@Seleccionado.Nombre</div>
+
+                    @if (!string.IsNullOrWhiteSpace(Seleccionado.Descripcion))
+                    {
+                        <div class="ea-label">Descripción</div>
+                        <div class="ea-val">@Seleccionado.Descripcion</div>
+                    }
+
+                    <div class="ea-stats">
+                        <div>
+                            <div class="ea-label">Código CGN</div>
+                            <div class="ea-val ea-mono">@(Seleccionado.CodigoCgn ?? "—")</div>
+                        </div>
+                        <div>
+                            <div class="ea-label">Nivel CGN</div>
+                            <div class="ea-val">@Seleccionado.Nivel</div>
+                        </div>
+                        <div>
+                            <div class="ea-label">Tipo de bien</div>
+                            <div class="ea-val">@(Seleccionado.TipoBien == "consumo" ? "Consumo" : "Devolutivo")</div>
+                        </div>
+                        <div>
+                            <div class="ea-label">Bienes</div>
+                            <div class="ea-val">@_bienesSel</div>
+                        </div>
+                    </div>
+
+                    @if (Seleccionado.EsReal)
+                    {
+                        <div class="ea-actions">
+                            <button class="ea-btn" @onclick="Editar"><i class="bi bi-pencil"></i> Editar</button>
+                            <button class="ea-btn ea-btn-danger" @onclick="Eliminar"><i class="bi bi-trash"></i> Eliminar</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div style="font-size:.8rem;color:#6B7684;border-top:1px solid #EEF1F5;padding-top:10px;">
+                            Nodo de agrupación generado por el código. No se almacena: agrupa las categorías que empiezan por <strong>@Seleccionado.Codigo</strong>.
+                        </div>
+                    }
+                }
+            }
+            else
+            {
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+                    <span style="font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:#1B3A5C;font-weight:700;">
+                        @(_editando ? "Editar categoría" : "Nueva categoría")
+                    </span>
+                    <button class="ea-btn" @onclick="Cancelar"><i class="bi bi-x-lg"></i></button>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                    <label class="ea-label">Código CGN *</label>
+                    <select class="form-select form-select-sm" @onchange="OnCgnChange"
+                            disabled="@(_editando && _form.Bienes > 0)">
+                        <option value="">— Seleccione del catálogo —</option>
+                        @foreach (var c in _catalogo)
+                        {
+                            <option value="@c.CodigoCgn" selected="@(c.CodigoCgn == _form.CodigoCgn)">
+                                @c.CodigoCgn · @c.Descripcion
+                            </option>
+                        }
+                    </select>
+                    @if (_editando && _form.Bienes > 0)
+                    {
+                        <div style="font-size:.72rem;color:#6B7684;margin-top:4px;">
+                            Bloqueado: la categoría tiene @_form.Bienes bienes asociados.
+                        </div>
+                    }
+                </div>
+
+                <div style="margin-bottom:12px;">
+                    <label class="ea-label">Código de grupo</label>
+                    <input class="form-control form-control-sm ea-mono" value="@_codigoPreview" readonly />
+                </div>
+
+                <div style="margin-bottom:12px;">
+                    <label class="ea-label">Nombre *</label>
+                    <input class="form-control form-control-sm" @bind="_form.Nombre" placeholder="Ej: MOBILIARIO" />
+                </div>
+
+                <div style="margin-bottom:12px;">
+                    <label class="ea-label">Descripción</label>
+                    <textarea class="form-control form-control-sm" rows="2" @bind="_form.Descripcion"></textarea>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                    <label class="ea-label">Tipo de bien</label>
+                    <select class="form-select form-select-sm" @bind="_form.TipoBien">
+                        <option value="devolutivo">Devolutivo</option>
+                        <option value="consumo">Consumo</option>
+                    </select>
+                </div>
+
+                <div style="margin-bottom:18px;">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;color:#33404F;cursor:pointer;">
+                        <input type="checkbox" class="form-check-input mt-0" @bind="_form.Estado" />
+                        Activa
+                    </label>
+                </div>
+
+                <div class="ea-actions">
+                    <button class="ea-btn ea-btn-primary" @onclick="Guardar">
+                        <i class="bi bi-check-lg"></i> @(_editando ? "Actualizar" : "Crear")
+                    </button>
+                    <button class="ea-btn" @onclick="Cancelar">Cancelar</button>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private class Nodo
+    {
+        public string Codigo = string.Empty;
+        public string Nombre = string.Empty;
+        public string? CodigoCgn;
+        public string? Descripcion;
+        public int Nivel;
+        public bool Estado = true;
+        public string? TipoBien;
+        public int Bienes;
+        public bool EsReal;
+        public int? Id;
+        public List<Nodo> Hijos = new();
+    }
+
+    private List<EstructuraNodoDTO> _categorias = new();
+    private List<CatalogoCgnDTO> _catalogo = new();
+
+    private Nodo _raiz = new();
+    private List<(Nodo N, int Prof)> _visibles = new();
+    private readonly HashSet<string> _expandidos = new(StringComparer.OrdinalIgnoreCase);
+
+    private string? _selCodigo;
+    private int _bienesSel;
+    private string _busqueda = string.Empty;
+
+    private EstructuraNodoDTO _form = new();
+    private bool _formAbierto;
+    private bool _editando;
+    private string _codigoPreview = string.Empty;
+
+    private Nodo? Seleccionado
+        => _selCodigo is null ? null : Buscar(_raiz, _selCodigo);
+
+    protected override async Task OnInitializedAsync() => await Cargar();
+
+    private async Task Cargar()
+    {
+        _categorias = (await EstructuraRepo.ObtenerCategoriasAsync()).ToList();
+        _catalogo = (await EstructuraRepo.ObtenerCatalogoAsync()).ToList();
+
+        ConstruirArbol();
+
+        if (_expandidos.Count == 0)
+        {
+            foreach (var n in _raiz.Hijos) _expandidos.Add(n.Codigo);
+        }
+
+        Recalcular();
+    }
+
+    private void ConstruirArbol()
+    {
+        var mapa = new Dictionary<string, Nodo>(StringComparer.OrdinalIgnoreCase);
+
+        var descCat = _catalogo
+            .GroupBy(c => c.CodigoCgn, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Descripcion ?? g.Key, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var c in _categorias)
+        {
+            var partes = c.CodigoGrupo.Split('.', StringSplitOptions.RemoveEmptyEntries);
+
+            for (var i = 1; i <= partes.Length; i++)
+            {
+                var pref = string.Join('.', partes.Take(i));
+
+                if (!mapa.ContainsKey(pref))
+                {
+                    mapa[pref] = new Nodo
+                    {
+                        Codigo = pref,
+                        Nombre = descCat.TryGetValue(pref, out var d) && !string.IsNullOrWhiteSpace(d) ? d! : pref,
+                        Nivel = i,
+                        EsReal = false
+                    };
+                }
+            }
+
+            var nodo = mapa[c.CodigoGrupo];
+            nodo.EsReal = true;
+            nodo.Id = c.Id;
+            nodo.Nombre = c.Nombre;
+            nodo.CodigoCgn = c.CodigoCgn;
+            nodo.Descripcion = c.Descripcion;
+            nodo.Nivel = c.Nivel;
+            nodo.Estado = c.Estado;
+            nodo.TipoBien = c.TipoBien;
+            nodo.Bienes = c.Bienes;
+        }
+
+        _raiz = new Nodo();
+
+        foreach (var n in mapa.Values.OrderBy(x => x.Codigo, StringComparer.OrdinalIgnoreCase))
+        {
+            var idx = n.Codigo.LastIndexOf('.');
+
+            if (idx <= 0)
+            {
+                _raiz.Hijos.Add(n);
+                continue;
+            }
+
+            var codPadre = n.Codigo[..idx];
+
+            if (mapa.TryGetValue(codPadre, out var padre)) padre.Hijos.Add(n);
+            else _raiz.Hijos.Add(n);
+        }
+    }
+
+    private Nodo? Buscar(Nodo nodo, string codigo)
+    {
+        foreach (var h in nodo.Hijos)
+        {
+            if (string.Equals(h.Codigo, codigo, StringComparison.OrdinalIgnoreCase)) return h;
+
+            var r = Buscar(h, codigo);
+            if (r is not null) return r;
+        }
+
+        return null;
+    }
+
+    private void Recalcular()
+    {
+        _visibles.Clear();
+
+        if (!string.IsNullOrWhiteSpace(_busqueda))
+        {
+            var q = _busqueda.Trim().ToLowerInvariant();
+
+            foreach (var c in _categorias
+                .Where(c => c.CodigoGrupo.ToLower().Contains(q) || c.Nombre.ToLower().Contains(q))
+                .OrderBy(c => c.CodigoGrupo, StringComparer.OrdinalIgnoreCase))
+            {
+                var nodo = Buscar(_raiz, c.CodigoGrupo);
+                if (nodo is not null) _visibles.Add((nodo, 0));
+            }
+
+            return;
+        }
+
+        void Walk(Nodo n, int prof)
+        {
+            foreach (var h in n.Hijos)
+            {
+                _visibles.Add((h, prof));
+
+                if (h.Hijos.Count > 0 && _expandidos.Contains(h.Codigo))
+                    Walk(h, prof + 1);
+            }
+        }
+
+        Walk(_raiz, 0);
+    }
+
+    private async Task Seleccionar(Nodo nodo)
+    {
+        _selCodigo = nodo.Codigo;
+        _formAbierto = false;
+
+        _bienesSel = nodo.Id is int id
+            ? await EstructuraRepo.ContarBienesAsync(id)
+            : 0;
+    }
+
+    private void Alternar(string codigo)
+    {
+        if (!_expandidos.Add(codigo)) _expandidos.Remove(codigo);
+        Recalcular();
+    }
+
+    private void Nueva()
+    {
+        _form = new EstructuraNodoDTO { Estado = true, TipoBien = "devolutivo" };
+        _codigoPreview = string.Empty;
+        _editando = false;
+        _formAbierto = true;
+    }
+
+    private void Editar()
+    {
+        var n = Seleccionado;
+        if (n?.Id is not int id) return;
+
+        var c = _categorias.FirstOrDefault(x => x.Id == id);
+        if (c is null) return;
+
+        _form = new EstructuraNodoDTO
+        {
+            Id = c.Id,
+            CodigoCgn = c.CodigoCgn,
+            CodigoGrupo = c.CodigoGrupo,
+            Nombre = c.Nombre,
+            Descripcion = c.Descripcion,
+            Nivel = c.Nivel,
+            Estado = c.Estado,
+            TipoBien = c.TipoBien,
+            Bienes = c.Bienes
+        };
+
+        _codigoPreview = c.CodigoGrupo;
+        _editando = true;
+        _formAbierto = true;
+    }
+
+    private async Task OnCgnChange(ChangeEventArgs e)
+    {
+        _form.CodigoCgn = e.Value?.ToString() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(_form.CodigoCgn))
+        {
+            _codigoPreview = string.Empty;
+            return;
+        }
+
+        _codigoPreview = await EstructuraRepo.SiguienteCodigoGrupoAsync(_form.CodigoCgn);
+
+        var cat = _catalogo.FirstOrDefault(c =>
+            string.Equals(c.CodigoCgn, _form.CodigoCgn, StringComparison.OrdinalIgnoreCase));
+
+        if (cat is not null)
+        {
+            if (string.IsNullOrWhiteSpace(_form.Nombre))
+                _form.Nombre = cat.Descripcion ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(_form.TipoBien) && !string.IsNullOrWhiteSpace(cat.Tipo))
+                _form.TipoBien = cat.Tipo;
+        }
+    }
+
+    private void Cancelar()
+    {
+        _formAbierto = false;
+        _editando = false;
+    }
+
+    private async Task Guardar()
+    {
+        if (string.IsNullOrWhiteSpace(_form.CodigoCgn))
+        {
+            Toast.Error("Seleccione un código CGN del catálogo.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_form.Nombre))
+        {
+            Toast.Error("El nombre es obligatorio.");
+            return;
+        }
+
+        try
+        {
+            if (_editando)
+            {
+                await EstructuraRepo.ActualizarAsync(_form);
+                Toast.Exito("Categoría actualizada.");
+            }
+            else
+            {
+                await EstructuraRepo.CrearAsync(_form);
+                Toast.Exito("Categoría creada.");
+            }
+
+            _formAbierto = false;
+            _editando = false;
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+    }
+
+    private async Task Eliminar()
+    {
+        var n = Seleccionado;
+        if (n?.Id is not int id) return;
+
+        if (!await Confirm.Peligroso($"¿Eliminar la categoría '{n.Nombre}'?")) return;
+
+        try
+        {
+            var ok = await EstructuraRepo.EliminarAsync(id);
+
+            if (!ok)
+            {
+                Toast.Warning("No se puede eliminar: tiene bienes o subcategorías asociadas.");
+                return;
+            }
+
+            Toast.Exito("Categoría eliminada.");
+            _selCodigo = null;
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+    }
+}

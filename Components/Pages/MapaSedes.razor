@@ -7,18 +7,18 @@
 @using Almacen.Services
 @using Microsoft.JSInterop
 
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject IReporteRepository ReporteRepo
 @inject IJSRuntime JS
 @inject ToastService Toast
 
-<PageTitle>Mapa de Sedes · Almacén</PageTitle>
+<PageTitle>Mapa de Dependencias · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud">
     <div class="page-header">
         <div>
-            <h1><i class="bi bi-map-fill"></i> Georreferenciación de Sedes</h1>
-            <p class="subtitle">Ubicación geográfica y resumen de inventario por sede</p>
+            <h1><i class="bi bi-map-fill"></i> Georreferenciación de Dependencias</h1>
+            <p class="subtitle">Ubicación geográfica y resumen de inventario por dependencia</p>
         </div>
     </div>
 
@@ -28,20 +28,20 @@
 </div>
 
 @code {
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
     private List<ConsolidadoInstitucionDTO> _stats = new();
     private DotNetObjectReference<MapaSedes>? _objRef;
 
     protected override async Task OnInitializedAsync()
     {
         _objRef = DotNetObjectReference.Create(this);
-        
-        var t1 = SedeRepo.ObtenerTodasAsync();
-        var t2 = ReporteRepo.ObtenerConsolidadoInstitucionesAsync(); 
+
+        var t1 = DependenciaRepo.ObtenerTodasAsync();
+        var t2 = ReporteRepo.ObtenerConsolidadoInstitucionesAsync();
 
         await Task.WhenAll(t1, t2);
 
-        _sedes = (await t1).ToList();
+        _dependencias = (await t1).ToList();
         _stats = (await t2).ToList();
     }
 
@@ -49,7 +49,6 @@
     {
         if (firstRender)
         {
-            // 1. Cargar el archivo JS que contiene la lógica del mapa
             await JS.InvokeVoidAsync("eval", @"
                 (function() {
                     if (!document.querySelector('script[src=""/js/mapa-sedes.js""]')) {
@@ -60,29 +59,14 @@
                 })();
             ");
 
-            // 2. Esperar a que el JS esté listo
             await Task.Delay(500);
 
-            var sedesConMapa = _sedes
-                .Where(s => s.Latitud.HasValue && s.Longitud.HasValue)
-                .Select(s => {
-                    var stat = _stats.FirstOrDefault(x => x.SedeId == s.Id);
-                    return new {
-                        id = s.Id,
-                        nombre = s.Nombre,
-                        tipo = s.Tipo,
-                        direccion = s.Direccion,
-                        lat = (double)s.Latitud!.Value,
-                        lng = (double)s.Longitud!.Value,
-                        bienes = stat?.TotalBienes ?? 0,
-                        ppe = stat?.ValorAdquisicion ?? 0,
-                        consumo = stat?.ValorStockConsumo ?? 0
-                    };
-                }).ToList();
+            // ✅ NOTA: Las dependencias ya no tienen coordenadas. El mapa se dibujará vacío.
+            var dependenciasConMapa = new List<object>();
 
             try
             {
-                await JS.InvokeVoidAsync("inicializarMapaSedes", _objRef, sedesConMapa);
+                await JS.InvokeVoidAsync("inicializarMapaSedes", _objRef, dependenciasConMapa);
             }
             catch (Exception ex) { Toast.Error("Error al cargar el mapa: " + ex.Message); }
         }

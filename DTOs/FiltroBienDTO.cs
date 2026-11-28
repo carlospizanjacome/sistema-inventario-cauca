@@ -8,8 +8,11 @@ public class FiltroBienDTO
 {
     public string? Texto { get; set; }
     public int? CategoriaId { get; set; }
-    public int? SedeId { get; set; }
-    public int? AulaId { get; set; }
+    public int? DependenciaId { get; set; }
+
+    // ✅ CAMBIADO: De AulaId a UbicacionId
+    public int? UbicacionId { get; set; }
+
     public int? FuncionarioId { get; set; }
     public string? EstadoFisico { get; set; }
     public string? TipoBien { get; set; }
@@ -20,8 +23,8 @@ public class FiltroBienDTO
     public bool HayFiltros =>
         !string.IsNullOrWhiteSpace(Texto) ||
         CategoriaId.HasValue ||
-        SedeId.HasValue ||
-        AulaId.HasValue ||
+        DependenciaId.HasValue ||
+        UbicacionId.HasValue ||
         FuncionarioId.HasValue ||
         !string.IsNullOrWhiteSpace(EstadoFisico) ||
         !string.IsNullOrWhiteSpace(TipoBien) ||
@@ -36,8 +39,8 @@ public class FiltroBienDTO
             var n = 0;
             if (!string.IsNullOrWhiteSpace(Texto)) n++;
             if (CategoriaId.HasValue) n++;
-            if (SedeId.HasValue) n++;
-            if (AulaId.HasValue) n++;
+            if (DependenciaId.HasValue) n++;
+            if (UbicacionId.HasValue) n++;
             if (FuncionarioId.HasValue) n++;
             if (!string.IsNullOrWhiteSpace(EstadoFisico)) n++;
             if (!string.IsNullOrWhiteSpace(TipoBien)) n++;

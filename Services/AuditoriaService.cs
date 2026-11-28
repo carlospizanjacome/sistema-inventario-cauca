@@ -112,7 +112,7 @@ public class AuditoriaService
             var reg = new Auditoria
             {
                 InstitucionId = _sesion.InstitucionId,
-                SedeId = _sesion.SedeId, // <--- ¡AQUÍ ESTÁ LA MAGIA!
+                DependenciaId = _sesion.DependenciaId, // <--- ¡AQUÍ ESTÁ LA MAGIA!
                 UsuarioId = u?.Id,
                 UsuarioEmail = u?.Email,
                 UsuarioNombre = u?.NombreCompleto,

@@ -14,7 +14,7 @@
 @inject IBienRepository BienRepo
 @inject IFuncionarioRepository FuncRepo
 @inject IInstitucionRepository InstRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
@@ -209,20 +209,20 @@
 
                 <div class="form-fila-2">
                     <div class="ff-sede">
-                        <label>Sede @(!Sesion.VeTodasLasSedes ? "" : "*")</label>
+                        <label>Sede @(!Sesion.VeTodasLasDependencias ? "" : "*")</label>
                         <div class="input-icon">
                             <i class="bi bi-geo-alt-fill"></i>
                             <InputSelect class="form-control"
-                                         @bind-Value="dto.SedeId"
-                                         disabled="@(!Sesion.VeTodasLasSedes)">
-                                @if (!Sesion.VeTodasLasSedes)
+                                         @bind-Value="dto.DependenciaId"
+                                         disabled="@(!Sesion.VeTodasLasDependencias)">
+                                @if (!Sesion.VeTodasLasDependencias)
                                 {
-                                    <option value="@Sesion.SedeId">@Sesion.SedeNombre</option>
+                                    <option value="@Sesion.DependenciaId">@Sesion.DependenciaNombre</option>
                                 }
                                 else
                                 {
                                     <option value="">— Seleccione sede —</option>
-                                    @foreach (var s in _sedes)
+                                    @foreach (var s in _dependencias)
                                     {
                                         <option value="@s.Id">@s.Nombre</option>
                                     }
@@ -306,7 +306,10 @@
                 <button class="btn-filtros @(_mostrarFiltros ? "active" : "")" @onclick="ToggleFiltros">
                     <i class="bi bi-sliders"></i>
                     <span>Filtros</span>
-                    @if (_hayFiltrosAvanzados) { <span class="filtros-badge"></span> }
+                    @if (_hayFiltrosAvanzados)
+                    {
+                        <span class="filtros-badge"></span>
+                    }
                     <i class="bi @(_mostrarFiltros ? "bi-chevron-up" : "bi-chevron-down")"></i>
                 </button>
 
@@ -611,7 +614,7 @@
                         {
                             <p>Código DANE: @_institucionDane</p>
                         }
-                        <p><strong>Sede: @p.SedeNombre</strong></p>
+                        <p><strong>Sede: @p.DependenciaNombre</strong></p>
                     </div>
                     <div class="acta-header-right">
                         <div class="acta-title">ACTA DE PRÉSTAMO</div>
@@ -630,7 +633,7 @@
                         <dt>Categoría</dt>
                         <dd>@(p.BienCategoriaNombre ?? "—")</dd>
                         <dt>Sede</dt>
-                        <dd>@p.SedeNombre</dd>
+                        <dd>@p.DependenciaNombre</dd>
                     </dl>
                 </div>
 
@@ -799,9 +802,8 @@
     private static readonly CultureInfo CulturaCOP = CultureInfo.GetCultureInfo("es-CO");
 
     private ResultadoPaginado<PrestamoDTO>? _pagina;
-    private List<Bien> bienes = new();
     private List<FuncionarioDTO> funcionarios = new();
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
     private PrestamoDTO dto = new();
     private (int Activos, int Vencidos, int Devueltos, int Total) _metricas;
 
@@ -819,13 +821,15 @@
     private bool _detalleAbierto = false;
     private PrestamoDTO? _prestamoDetalle;
 
-    private Bien? _bienSeleccionado;
+    // 🚀 OJO AQUÍ: Usamos BienBusquedaDTO, no Bien. Esto arregla los errores de VS.
+    private BienBusquedaDTO? _bienSeleccionado;
     private string _textoBusquedaBien = string.Empty;
     private bool _mostrarDropdownBien = false;
-    private List<Bien> _bienesFiltrados = new();
+    private List<BienBusquedaDTO> _bienesFiltrados = new();
+    private bool _buscandoBien = false;
+    private CancellationTokenSource? _debounceBienCts;
 
     private bool _exportando = false;
-
     private bool _modalAnularRegistroAbierto = false;
     private PrestamoDTO? _prestamoAAnular;
     private string _motivoAnulacionRegistro = string.Empty;
@@ -850,6 +854,7 @@
         !string.IsNullOrEmpty(_filtroEstado) ||
         _filtroFechaDesde.HasValue || _filtroFechaHasta.HasValue;
 
+    // 🚀 CARGA INICIAL OPTIMIZADA (SIN CARGAR 5000 BIENES)
     protected override async Task OnInitializedAsync()
     {
         if (!await Seguridad.TienePermisoAsync("prestamos.ver"))
@@ -858,39 +863,40 @@
             return;
         }
 
-        puedeCrear    = await Seguridad.TienePermisoAsync("prestamos.crear");
-        puedeAprobar  = await Seguridad.TienePermisoAsync("prestamos.aprobar");
-        puedeEntregar = await Seguridad.TienePermisoAsync("prestamos.entregar");
-        puedeDevolver = await Seguridad.TienePermisoAsync("prestamos.devolver");
-        puedeEliminar = await Seguridad.TienePermisoAsync("prestamos.eliminar");
+        var tCrear = Seguridad.TienePermisoAsync("prestamos.crear");
+        var tAprobar = Seguridad.TienePermisoAsync("prestamos.aprobar");
+        var tEntregar = Seguridad.TienePermisoAsync("prestamos.entregar");
+        var tDevolver = Seguridad.TienePermisoAsync("prestamos.devolver");
+        var tEliminar = Seguridad.TienePermisoAsync("prestamos.eliminar");
+        var tInst = InstRepo.ObtenerPorIdAsync(Sesion.InstitucionId);
+        var tFunc = FuncRepo.ObtenerTodosAsync();
+        var tSedes = DependenciaRepo.ObtenerTodasAsync();
+        var tVencidos = PrestamoRepo.ActualizarVencidosAsync();
+        var tPagina = PrestamoRepo.ObtenerPaginadoAsync(_paginaActual, _tamanoPagina, null, null, null, null);
+        var tMetricas = PrestamoRepo.ObtenerMetricasAsync();
 
-        try
+        await Task.WhenAll(tCrear, tAprobar, tEntregar, tDevolver, tEliminar, tInst, tFunc, tSedes, tVencidos, tPagina, tMetricas);
+
+        puedeCrear = await tCrear;
+        puedeAprobar = await tAprobar;
+        puedeEntregar = await tEntregar;
+        puedeDevolver = await tDevolver;
+        puedeEliminar = await tEliminar;
+
+        var inst = await tInst;
+        if (inst is not null)
         {
-            var inst = await InstRepo.ObtenerPorIdAsync(Sesion.InstitucionId);
-            if (inst is not null)
-            {
-                _institucionNit = string.IsNullOrWhiteSpace(inst.Nit) ? "—" : inst.Nit;
-                _institucionDane = inst.CodigoDane ?? string.Empty;
-            }
+            _institucionNit = string.IsNullOrWhiteSpace(inst.Nit) ? "—" : inst.Nit;
+            _institucionDane = inst.CodigoDane ?? string.Empty;
         }
-        catch { }
 
-        await PrestamoRepo.ActualizarVencidosAsync();
-
-        var t1 = BienRepo.ObtenerTodosAsync();
-        var t2 = FuncRepo.ObtenerTodosAsync();
-        var t3 = SedeRepo.ObtenerTodasAsync();
-        await Task.WhenAll(t1, t2, t3);
-
-        // ✅ CORRECCIÓN QA: Filtramos solo los activos
-        bienes = (await t1).Where(b => b.Activo).ToList();
-        funcionarios = (await t2).ToList();
-        _sedes = (await t3).ToList();
-        _bienesFiltrados = bienes.Take(20).ToList();
-
-        await Cargar();
+        funcionarios = (await tFunc).ToList();
+        _dependencias = (await tSedes).ToList();
+        _pagina = await tPagina;
+        _metricas = await tMetricas;
     }
 
+    // 🚀 CARGA CON FILTROS EN SQL (ARREGLA EL HISTÓRICO)
     private async Task Cargar()
     {
         var estadoFinal = !string.IsNullOrEmpty(_filtroEstado) ? _filtroEstado : null;
@@ -899,7 +905,7 @@
         {
             estadoFinal = _pillActivo switch
             {
-                "vencidos"  => "VENCIDO",
+                "vencidos" => "VENCIDO",
                 "devueltos" => "DEVUELTO",
                 _ => estadoFinal
             };
@@ -907,63 +913,31 @@
 
         if (_pillActivo == "activos")
         {
-            _pagina = await PrestamoRepo.ObtenerPaginadoAsync(
-                _paginaActual, _tamanoPagina,
-                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-                null,
-                _filtroFechaDesde,
-                _filtroFechaHasta);
-
-            var activos = _pagina.Items
-                .Where(x => x.Estado == "SOLICITADO" || x.Estado == "APROBADO"
-                         || x.Estado == "PRESTADO" || x.Estado == "VENCIDO")
-                .ToList();
-
-            _pagina = new ResultadoPaginado<PrestamoDTO>
-            {
-                Items = activos,
-                TotalRegistros = activos.Count,
-                PaginaActual = _paginaActual,
-                TamanoPagina = _tamanoPagina
-            };
+            _pagina = await PrestamoRepo.ObtenerPaginadoAsync(_paginaActual, _tamanoPagina, 
+                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto, 
+                "ACTIVOS", _filtroFechaDesde, _filtroFechaHasta);
         }
         else if (_pillActivo == "historico")
         {
-            _pagina = await PrestamoRepo.ObtenerPaginadoAsync(
-                _paginaActual, _tamanoPagina,
-                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-                null,
-                _filtroFechaDesde,
-                _filtroFechaHasta);
-
-            var historicos = _pagina.Items
-                .Where(x => x.Estado == "DEVUELTO" || x.Estado == "RECHAZADO" || x.Estado == "ANULADO")
-                .ToList();
-
-            _pagina = new ResultadoPaginado<PrestamoDTO>
-            {
-                Items = historicos,
-                TotalRegistros = historicos.Count,
-                PaginaActual = _paginaActual,
-                TamanoPagina = _tamanoPagina
-            };
+            _pagina = await PrestamoRepo.ObtenerPaginadoAsync(_paginaActual, _tamanoPagina, 
+                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto, 
+                "HISTORICO", _filtroFechaDesde, _filtroFechaHasta);
         }
         else
         {
-            _pagina = await PrestamoRepo.ObtenerPaginadoAsync(
-                _paginaActual, _tamanoPagina,
-                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-                estadoFinal,
-                _filtroFechaDesde,
-                _filtroFechaHasta);
+            _pagina = await PrestamoRepo.ObtenerPaginadoAsync(_paginaActual, _tamanoPagina, 
+                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto, 
+                estadoFinal, _filtroFechaDesde, _filtroFechaHasta);
         }
 
-        _metricas = await PrestamoRepo.ObtenerMetricasAsync();
+        var tMetricas = PrestamoRepo.ObtenerMetricasAsync();
+        await Task.WhenAll(tMetricas);
+        _metricas = await tMetricas;
     }
 
-    private Task FiltrarTodos()     => FiltrarPorPill(null);
-    private Task FiltrarActivos()   => FiltrarPorPill("activos");
-    private Task FiltrarVencidos()  => FiltrarPorPill("vencidos");
+    private Task FiltrarTodos() => FiltrarPorPill(null);
+    private Task FiltrarActivos() => FiltrarPorPill("activos");
+    private Task FiltrarVencidos() => FiltrarPorPill("vencidos");
     private Task FiltrarDevueltos() => FiltrarPorPill("devueltos");
     private Task FiltrarHistorico() => FiltrarPorPill("historico");
 
@@ -976,84 +950,76 @@
         StateHasChanged();
     }
 
-    private void OnBusquedaBienFocus()
+    // 🚀 BÚSQUEDA EN SERVIDOR (Mismo patrón de Salidas)
+    private async Task OnBusquedaBienFocus()
     {
         _mostrarDropdownBien = true;
-
-        if (string.IsNullOrWhiteSpace(_textoBusquedaBien))
-        {
-            _bienesFiltrados = bienes.Take(20).ToList();
-        }
-        else
-        {
-            FiltrarBienes();
-        }
+        await BuscarBienesAsync();
     }
 
-    private void OnBusquedaBienInput(ChangeEventArgs e)
+    private async Task OnBusquedaBienInput(ChangeEventArgs e)
     {
         _textoBusquedaBien = e.Value?.ToString() ?? string.Empty;
         _mostrarDropdownBien = true;
-
-        if (string.IsNullOrWhiteSpace(_textoBusquedaBien))
-        {
-            _bienesFiltrados = bienes.Take(20).ToList();
-        }
-        else
-        {
-            FiltrarBienes();
-        }
+        await BuscarBienesAsync();
     }
 
-    private void FiltrarBienes()
+    private async Task BuscarBienesAsync()
     {
-        var filtro = _textoBusquedaBien.Trim().ToLowerInvariant();
-        _bienesFiltrados = bienes
-            .Where(b =>
-                (b.Codigo?.ToLowerInvariant().Contains(filtro) ?? false) ||
-                (b.Nombre?.ToLowerInvariant().Contains(filtro) ?? false))
-            .OrderBy(b => b.Codigo)
-            .ToList();
+        _debounceBienCts?.Cancel();
+        _debounceBienCts = new CancellationTokenSource();
+        var token = _debounceBienCts.Token;
+
+        try
+        {
+            _buscandoBien = true;
+            StateHasChanged();
+
+            await Task.Delay(300, token);
+            if (token.IsCancellationRequested) return;
+
+            var resultados = await BienRepo.BuscarParaEntradaAsync(
+                string.IsNullOrWhiteSpace(_textoBusquedaBien) ? null : _textoBusquedaBien,
+                20);
+
+            _bienesFiltrados = resultados.ToList();
+            _buscandoBien = false;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { _buscandoBien = false; }
+        catch { _buscandoBien = false; }
     }
 
     private void OnBusquedaBienKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape")
-        {
-            _mostrarDropdownBien = false;
-            return;
-        }
-
-        if (e.Key == "Enter" && _mostrarDropdownBien && _bienesFiltrados.Count > 0)
-        {
-            SeleccionarBienPrestamo(_bienesFiltrados[0]);
-        }
+        if (e.Key == "Escape") { _mostrarDropdownBien = false; return; }
+        if (e.Key == "Enter" && _mostrarDropdownBien && _bienesFiltrados.Count > 0) SeleccionarBienPrestamo(_bienesFiltrados[0]);
     }
 
     private void LimpiarBusquedaBien()
     {
         _textoBusquedaBien = string.Empty;
-        _bienesFiltrados = bienes.Take(20).ToList();
+        _ = BuscarBienesAsync();
         _mostrarDropdownBien = true;
     }
 
-    private void SeleccionarBienPrestamo(Bien bien)
+    private void SeleccionarBienPrestamo(BienBusquedaDTO bien)
     {
         _bienSeleccionado = bien;
         dto.BienId = bien.Id;
         _textoBusquedaBien = string.Empty;
-        _bienesFiltrados = new List<Bien>();
+        _bienesFiltrados.Clear();
         _mostrarDropdownBien = false;
         StateHasChanged();
     }
 
-    private void CambiarBien()
+    private async Task CambiarBien()
     {
         _bienSeleccionado = null;
         dto.BienId = 0;
         _textoBusquedaBien = string.Empty;
-        _bienesFiltrados = bienes.Take(20).ToList();
         _mostrarDropdownBien = true;
+        await BuscarBienesAsync();
         StateHasChanged();
     }
 
@@ -1072,14 +1038,8 @@
 
     private async Task ImprimirDetalle()
     {
-        try
-        {
-            await JS.InvokeVoidAsync("window.print");
-        }
-        catch (Exception ex)
-        {
-            ErrorHelper.Mostrar(Toast, ex, "el acta", "imprimir");
-        }
+        try { await JS.InvokeVoidAsync("window.print"); }
+        catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "el acta", "imprimir"); }
     }
 
     private async Task BuscarConDebounce()
@@ -1127,43 +1087,29 @@
         StateHasChanged();
     }
 
-    private async Task CambioPagina(int nuevaPagina)
-    {
-        _paginaActual = nuevaPagina;
-        await Cargar();
-        StateHasChanged();
-    }
-
-    private async Task CambioTamano(int nuevoTamano)
-    {
-        _tamanoPagina = nuevoTamano;
-        _paginaActual = 1;
-        await Cargar();
-        StateHasChanged();
-    }
+    private async Task CambioPagina(int nuevaPagina) { _paginaActual = nuevaPagina; await Cargar(); StateHasChanged(); }
+    private async Task CambioTamano(int nuevoTamano) { _tamanoPagina = nuevoTamano; _paginaActual = 1; await Cargar(); StateHasChanged(); }
 
     private void ToggleFiltros()
     {
-        if (_mostrarFormulario)
-        {
-            _mostrarFormulario = false;
-        }
+        if (_mostrarFormulario) _mostrarFormulario = false;
         _mostrarFiltros = !_mostrarFiltros;
     }
 
-    private void AbrirFormulario()
+    private async Task AbrirFormulario()
     {
         dto = new PrestamoDTO
         {
             FechaDevolucionPrevista = DateTime.Today.AddDays(7),
-            SedeId = Sesion.VeTodasLasSedes ? null : Sesion.SedeId
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId
         };
         _bienSeleccionado = null;
         _textoBusquedaBien = string.Empty;
         _mostrarDropdownBien = false;
-        _bienesFiltrados = bienes.Take(20).ToList();
+        _bienesFiltrados.Clear();
         _mostrarFormulario = true;
         _mostrarFiltros = false;
+        await BuscarBienesAsync();
     }
 
     private void Cancelar()
@@ -1173,6 +1119,7 @@
         _bienSeleccionado = null;
         _textoBusquedaBien = string.Empty;
         _mostrarDropdownBien = false;
+        _bienesFiltrados.Clear();
         StateHasChanged();
     }
 
@@ -1183,209 +1130,84 @@
         if (dto.FuncionarioSolicitaId <= 0) { Toast.Error("Debe seleccionar el solicitante."); return; }
         if (dto.FechaDevolucionPrevista.Date < DateTime.Today) { Toast.Error("La fecha prevista no puede ser anterior a hoy."); return; }
 
-        if (!Sesion.VeTodasLasSedes)
-            dto.SedeId = Sesion.SedeId;
+        if (!Sesion.VeTodasLasDependencias) dto.DependenciaId = Sesion.DependenciaId;
 
-        if (dto.SedeId == null)
-        {
-            Toast.Error("Debe seleccionar una Sede.");
-            return;
-        }
+        if (dto.DependenciaId == null) { Toast.Error("Debe seleccionar una Sede."); return; }
 
         try
         {
             await PrestamoRepo.CrearAsync(dto);
-
-            await Auditoria.RegistrarCreacionAsync(
-                modulo: "prestamos",
-                objetoTipo: "Préstamo",
-                objetoId: dto.Id,
-                objetoCodigo: null,
-                objetoDescripcion: $"Préstamo de bien ID {dto.BienId}",
-                despues: new
-                {
-                    dto.BienId,
-                    dto.FuncionarioSolicitaId,
-                    dto.FechaDevolucionPrevista,
-                    dto.Motivo,
-                    dto.SedeId
-                }
-            );
-
+            await Auditoria.RegistrarCreacionAsync(modulo: "prestamos", objetoTipo: "Préstamo", objetoId: dto.Id, objetoCodigo: null, objetoDescripcion: $"Préstamo de bien ID {dto.BienId}", despues: new { dto.BienId, dto.FuncionarioSolicitaId, dto.FechaDevolucionPrevista, dto.Motivo, dto.DependenciaId });
             Toast.Exito("Solicitud creada. Pendiente de aprobación.");
             Cancelar();
             await Cargar();
         }
-        catch (Exception ex)
-        {
-            ErrorHelper.Mostrar(Toast, ex, "el préstamo", "guardar");
-        }
+        catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "el préstamo", "guardar"); }
     }
 
     private async Task Aprobar(PrestamoDTO p)
     {
-        var ok = await Confirm.Preguntar(new ConfirmOpciones
-        {
-            Titulo = "Aprobar préstamo",
-            Mensaje = $"¿Aprobar el préstamo del bien '{p.BienNombre}' a {p.FuncionarioSolicitaNombre}?",
-            Icono = "bi-check-circle-fill",
-            ColorBoton = "#16a34a",
-            TextoConfirmar = "Sí, aprobar"
-        });
+        var ok = await Confirm.Preguntar(new ConfirmOpciones { Titulo = "Aprobar préstamo", Mensaje = $"¿Aprobar el préstamo del bien '{p.BienNombre}' a {p.FuncionarioSolicitaNombre}?", Icono = "bi-check-circle-fill", ColorBoton = "#16a34a", TextoConfirmar = "Sí, aprobar" });
         if (!ok) return;
-
         try
         {
             var funcionarioAprueba = funcionarios.FirstOrDefault();
-            if (funcionarioAprueba is null)
-            {
-                Toast.Error("No hay funcionarios registrados.");
-                return;
-            }
-
+            if (funcionarioAprueba is null) { Toast.Error("No hay funcionarios registrados."); return; }
             await PrestamoRepo.AprobarAsync(p.Id, funcionarioAprueba.Id);
-
-            await Auditoria.RegistrarAprobacionAsync(
-                modulo: "prestamos",
-                objetoTipo: "Préstamo",
-                objetoId: p.Id,
-                objetoCodigo: null,
-                objetoDescripcion: $"Préstamo de {p.BienNombre}",
-                motivo: "Préstamo aprobado"
-            );
-
+            await Auditoria.RegistrarAprobacionAsync(modulo: "prestamos", objetoTipo: "Préstamo", objetoId: p.Id, objetoCodigo: null, objetoDescripcion: $"Préstamo de {p.BienNombre}", motivo: "Préstamo aprobado");
             Toast.Exito("Préstamo aprobado.");
             await Cargar();
         }
-        catch (Exception ex)
-        {
-            ErrorHelper.Mostrar(Toast, ex, "el préstamo", "aprobar");
-        }
+        catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "el préstamo", "aprobar"); }
     }
 
     private async Task Rechazar(PrestamoDTO p)
     {
-        var ok = await Confirm.Preguntar(new ConfirmOpciones
-        {
-            Titulo = "Rechazar solicitud",
-            Mensaje = $"¿Rechazar la solicitud de '{p.FuncionarioSolicitaNombre}' para el bien '{p.BienNombre}'?",
-            Icono = "bi-x-circle-fill",
-            ColorBoton = "#dc2626",
-            EsPeligroso = true,
-            TextoConfirmar = "Sí, rechazar"
-        });
+        var ok = await Confirm.Preguntar(new ConfirmOpciones { Titulo = "Rechazar solicitud", Mensaje = $"¿Rechazar la solicitud de '{p.FuncionarioSolicitaNombre}' para el bien '{p.BienNombre}'?", Icono = "bi-x-circle-fill", ColorBoton = "#dc2626", EsPeligroso = true, TextoConfirmar = "Sí, rechazar" });
         if (!ok) return;
-
         try
         {
             await PrestamoRepo.RechazarAsync(p.Id, "Rechazado por el administrador");
-
-            await Auditoria.RegistrarAnulacionAsync(
-                modulo: "prestamos",
-                objetoTipo: "Préstamo",
-                objetoId: p.Id,
-                objetoCodigo: null,
-                objetoDescripcion: $"Préstamo de {p.BienNombre}",
-                motivo: "Solicitud rechazada"
-            );
-
+            await Auditoria.RegistrarAnulacionAsync(modulo: "prestamos", objetoTipo: "Préstamo", objetoId: p.Id, objetoCodigo: null, objetoDescripcion: $"Préstamo de {p.BienNombre}", motivo: "Solicitud rechazada");
             Toast.Warning("Solicitud rechazada.");
             await Cargar();
         }
-        catch (Exception ex)
-        {
-            ErrorHelper.Mostrar(Toast, ex, "el préstamo", "rechazar");
-        }
+        catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "el préstamo", "rechazar"); }
     }
 
     private async Task Entregar(PrestamoDTO p)
     {
-        var ok = await Confirm.Preguntar(new ConfirmOpciones
-        {
-            Titulo = "Registrar entrega",
-            Mensaje = $"Confirma la entrega física del bien '{p.BienNombre}' a {p.FuncionarioSolicitaNombre}.",
-            Icono = "bi-box-arrow-up-right",
-            ColorBoton = "#4f46e5",
-            TextoConfirmar = "Sí, entregar"
-        });
+        var ok = await Confirm.Preguntar(new ConfirmOpciones { Titulo = "Registrar entrega", Mensaje = $"Confirma la entrega física del bien '{p.BienNombre}' a {p.FuncionarioSolicitaNombre}.", Icono = "bi-box-arrow-up-right", ColorBoton = "#4f46e5", TextoConfirmar = "Sí, entregar" });
         if (!ok) return;
-
         try
         {
             await PrestamoRepo.EntregarAsync(p.Id, "bueno", "Entregado en buen estado");
-
-            await Auditoria.RegistrarEntregaAsync(
-                modulo: "prestamos",
-                objetoTipo: "Préstamo",
-                objetoId: p.Id,
-                objetoCodigo: null,
-                objetoDescripcion: $"Préstamo de {p.BienNombre}",
-                motivo: "Préstamo entregado"
-            );
-
+            await Auditoria.RegistrarEntregaAsync(modulo: "prestamos", objetoTipo: "Préstamo", objetoId: p.Id, objetoCodigo: null, objetoDescripcion: $"Préstamo de {p.BienNombre}", motivo: "Préstamo entregado");
             Toast.Exito("Entrega registrada. El bien está en préstamo.");
             await Cargar();
         }
-        catch (Exception ex)
-        {
-            ErrorHelper.Mostrar(Toast, ex, "el préstamo", "entregar");
-        }
+        catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "el préstamo", "entregar"); }
     }
 
     private async Task Devolver(PrestamoDTO p)
     {
-        var ok = await Confirm.Preguntar(new ConfirmOpciones
-        {
-            Titulo = "Registrar devolución",
-            Mensaje = $"Confirma la devolución del bien '{p.BienNombre}' por {p.FuncionarioSolicitaNombre}.",
-            Icono = "bi-box-arrow-in-down",
-            ColorBoton = "#16a34a",
-            TextoConfirmar = "Sí, devolver"
-        });
+        var ok = await Confirm.Preguntar(new ConfirmOpciones { Titulo = "Registrar devolución", Mensaje = $"Confirma la devolución del bien '{p.BienNombre}' por {p.FuncionarioSolicitaNombre}.", Icono = "bi-box-arrow-in-down", ColorBoton = "#16a34a", TextoConfirmar = "Sí, devolver" });
         if (!ok) return;
-
         try
         {
             await PrestamoRepo.DevolverAsync(p.Id, "bueno", "Devuelto en buen estado");
-
-            await Auditoria.RegistrarDevolucionAsync(
-                modulo: "prestamos",
-                objetoTipo: "Préstamo",
-                objetoId: p.Id,
-                objetoCodigo: null,
-                objetoDescripcion: $"Préstamo de {p.BienNombre}",
-                motivo: "Préstamo devuelto"
-            );
-
+            await Auditoria.RegistrarDevolucionAsync(modulo: "prestamos", objetoTipo: "Préstamo", objetoId: p.Id, objetoCodigo: null, objetoDescripcion: $"Préstamo de {p.BienNombre}", motivo: "Préstamo devuelto");
             Toast.Exito("Devolución registrada.");
             await Cargar();
         }
-        catch (Exception ex)
-        {
-            ErrorHelper.Mostrar(Toast, ex, "el préstamo", "devolver");
-        }
+        catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "el préstamo", "devolver"); }
     }
 
     private void IntentarAnularRegistro(PrestamoDTO p)
     {
-        if (!puedeEliminar)
-        {
-            Toast.Warning("No tiene permiso para anular registros.");
-            return;
-        }
-
-        if (!p.EsTerminal)
-        {
-            Toast.Warning($"Solo se anulan préstamos en estados terminales. Estado actual: {p.Estado}.");
-            return;
-        }
-
-        if (p.Anulada)
-        {
-            Toast.Warning("Este préstamo ya está anulado.");
-            return;
-        }
-
+        if (!puedeEliminar) { Toast.Warning("No tiene permiso para anular registros."); return; }
+        if (!p.EsTerminal) { Toast.Warning($"Solo se anulan préstamos en estados terminales. Estado actual: {p.Estado}."); return; }
+        if (p.Anulada) { Toast.Warning("Este préstamo ya está anulado."); return; }
         _prestamoAAnular = p;
         _motivoAnulacionRegistro = string.Empty;
         _modalAnularRegistroAbierto = true;
@@ -1482,12 +1304,12 @@
     private static string GetClaseBadgeEstado(string estado) => estado switch
     {
         "SOLICITADO" => "badge-info",
-        "APROBADO"   => "badge-neutral",
-        "PRESTADO"   => "badge-ok",
-        "VENCIDO"    => "badge-danger",
-        "DEVUELTO"   => "badge-ok",
-        "RECHAZADO"  => "badge-off",
-        "ANULADO"    => "badge-off",
-        _            => "badge-neutral"
+        "APROBADO" => "badge-neutral",
+        "PRESTADO" => "badge-ok",
+        "VENCIDO" => "badge-danger",
+        "DEVUELTO" => "badge-ok",
+        "RECHAZADO" => "badge-off",
+        "ANULADO" => "badge-off",
+        _ => "badge-neutral"
     };
 }

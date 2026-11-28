@@ -10,14 +10,15 @@
 @using Microsoft.JSInterop
 
 @inject IFuncionarioRepository FuncRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
 @inject ToastService Toast
 @inject ConfirmService Confirm
+@inject UsuarioSesionService Sesion
 
-<PageTitle>Funcionarios · Almacén</PageTitle>
+<PageTitle>Funcionarios · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
 
@@ -27,7 +28,7 @@
         <div class="page-header">
             <div>
                 <h1><i class="bi bi-person-badge"></i> Funcionarios</h1>
-                <p class="subtitle">Cuentandantes y personal con responsabilidad sobre bienes</p>
+                <p class="subtitle">Cuentadantes y personal con responsabilidad sobre bienes</p>
             </div>
 
             <div class="header-actions">
@@ -55,7 +56,7 @@
                     <i class="bi bi-person-badge"></i>
                     <div>
                         <div class="form-header-title">Funcionarios</div>
-                        <div class="form-header-subtitle">Cuentandantes y personal con responsabilidad sobre bienes</div>
+                        <div class="form-header-subtitle">Cuentadantes y personal con responsabilidad sobre bienes</div>
                     </div>
                 </div>
 
@@ -109,12 +110,12 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Sede</label>
+                        <label>Dependencia</label>
                         <div class="input-icon">
                             <i class="bi bi-building"></i>
-                            <InputSelect class="form-control" @bind-Value="funcionarioDTO.SedeId">
-                                <option value="">— Sin sede asignada —</option>
-                                @foreach (var s in sedes)
+                            <InputSelect class="form-control" @bind-Value="funcionarioDTO.DependenciaId">
+                                <option value="">— Sin dependencia asignada —</option>
+                                @foreach (var s in dependencias)
                                 {
                                     <option value="@s.Id">@s.InstitucionNombre — @s.Nombre</option>
                                 }
@@ -163,7 +164,6 @@
     @* ═══════════════ CARD TABLE ═══════════════ *@
     <div class="card-table">
 
-        @* ═══ Barra: buscador + dropdowns + total ═══ *@
         <div class="filtros-tabla">
             <div class="filtro-busqueda">
                 <i class="bi bi-search"></i>
@@ -181,20 +181,19 @@
 
             <div class="filtros-tabla-derecha">
 
-                @* ═══ Dropdown Sede ═══ *@
-                <details class="dropdown-filtro" id="dropdown-sede-func">
+                <details class="dropdown-filtro" id="dropdown-dependencia-func">
                     <summary class="dropdown-filtro-trigger">
                         <i class="bi bi-building"></i>
-                        <span>@(string.IsNullOrEmpty(_sedeSeleccionadaNombre) ? "Todas las sedes" : _sedeSeleccionadaNombre)</span>
+                        <span>@(string.IsNullOrEmpty(_dependenciaSeleccionadaNombre) ? "Todas las dependencias" : _dependenciaSeleccionadaNombre)</span>
                         <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
                     </summary>
 
                     <div class="dropdown-filtro-panel">
-                        <div class="dropdown-filtro-item @(_sedeSeleccionadaId is null ? "active" : "")"
-                             @onclick="() => SeleccionarSede(null)">
+                        <div class="dropdown-filtro-item @(_dependenciaSeleccionadaId is null ? "active" : "")"
+                             @onclick="() => SeleccionarDependencia(null)">
                             <i class="bi bi-grid-3x3"></i>
-                            <span>Todas las sedes</span>
-                            @if (_sedeSeleccionadaId is null)
+                            <span>Todas las dependencias</span>
+                            @if (_dependenciaSeleccionadaId is null)
                             {
                                 <i class="bi bi-check2 dropdown-filtro-check"></i>
                             }
@@ -202,13 +201,13 @@
 
                         <div class="dropdown-filtro-divider"></div>
 
-                        @foreach (var s in sedes)
+                        @foreach (var s in dependencias)
                         {
-                            <div class="dropdown-filtro-item @(_sedeSeleccionadaId == s.Id ? "active" : "")"
-                                 @onclick="() => SeleccionarSede(s)">
+                            <div class="dropdown-filtro-item @(_dependenciaSeleccionadaId == s.Id ? "active" : "")"
+                                 @onclick="() => SeleccionarDependencia(s)">
                                 <i class="bi bi-building"></i>
                                 <span>@s.Nombre</span>
-                                @if (_sedeSeleccionadaId == s.Id)
+                                @if (_dependenciaSeleccionadaId == s.Id)
                                 {
                                     <i class="bi bi-check2 dropdown-filtro-check"></i>
                                 }
@@ -217,7 +216,6 @@
                     </div>
                 </details>
 
-                @* ═══ Dropdown Estado ═══ *@
                 <details class="dropdown-filtro" id="dropdown-estado-func">
                     <summary class="dropdown-filtro-trigger">
                         <i class="bi bi-toggle-on"></i>
@@ -263,7 +261,7 @@
                 <span class="badge-total">
                     <i class="bi bi-person-badge"></i>
                     <strong>@(_pagina?.TotalRegistros ?? 0)</strong> funcionarios
-                    @if (!string.IsNullOrEmpty(_filtroTexto) || _sedeSeleccionadaId.HasValue || _filtroActivo.HasValue)
+                    @if (!string.IsNullOrEmpty(_filtroTexto) || _dependenciaSeleccionadaId.HasValue || _filtroActivo.HasValue)
                     {
                         <span class="filtro-activo-tag">· Filtrado</span>
                     }
@@ -271,7 +269,6 @@
             </div>
         </div>
 
-        @* ═══ Tabla ═══ *@
         <div class="table-responsive">
             <table class="table modern-table">
                 <thead>
@@ -279,7 +276,7 @@
                         <th>Cédula</th>
                         <th>Nombre</th>
                         <th>Cargo</th>
-                        <th>Sede</th>
+                        <th>Dependencia</th>
                         <th>Contacto</th>
                         <th>Estado</th>
                         <th class="text-center">Acciones</th>
@@ -302,7 +299,7 @@
                                 <td><code>@f.Cedula</code></td>
                                 <td><strong>@f.NombreCompleto</strong></td>
                                 <td>@f.Cargo</td>
-                                <td>@f.SedeNombre</td>
+                                <td>@f.DependenciaNombre</td>
                                 <td>
                                     <div class="contact-cell">
                                         @if (!string.IsNullOrEmpty(f.Email))
@@ -341,7 +338,6 @@
             </table>
         </div>
 
-        @* ═══ Paginador ═══ *@
         @if (_pagina is not null && _pagina.TotalRegistros > 0)
         {
             <Paginador T="FuncionarioDTO"
@@ -354,7 +350,7 @@
 
 @code {
     private ResultadoPaginado<FuncionarioDTO>? _pagina;
-    private IEnumerable<SedeDTO> sedes = [];
+    private IEnumerable<DependenciaDTO> dependencias = [];
 
     private FuncionarioDTO funcionarioDTO = new();
     private bool editando = false;
@@ -366,9 +362,8 @@
     private string _filtroTexto = string.Empty;
     private CancellationTokenSource? _debounceCts;
 
-    // ─── Filtros nuevos ───
-    private int? _sedeSeleccionadaId;
-    private string _sedeSeleccionadaNombre = string.Empty;
+    private int? _dependenciaSeleccionadaId;
+    private string _dependenciaSeleccionadaNombre = string.Empty;
     private bool? _filtroActivo;
 
     private bool puedeCrear;
@@ -387,7 +382,7 @@
         puedeEditar = await Seguridad.TienePermisoAsync("funcionarios.editar");
         puedeEliminar = await Seguridad.TienePermisoAsync("funcionarios.eliminar");
 
-        sedes = await SedeRepo.ObtenerTodasAsync();
+        dependencias = await DependenciaRepo.ObtenerTodasAsync();
 
         await Cargar();
     }
@@ -398,11 +393,10 @@
             _paginaActual,
             _tamanoPagina,
             string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-            _sedeSeleccionadaId,
+            _dependenciaSeleccionadaId,
             _filtroActivo);
     }
 
-    // ═══════════ INPUT BÚSQUEDA ═══════════
     private void OnFiltroInput(ChangeEventArgs e)
     {
         _filtroTexto = e.Value?.ToString() ?? string.Empty;
@@ -435,17 +429,16 @@
         StateHasChanged();
     }
 
-    // ═══════════ FILTROS ═══════════
-    private async Task SeleccionarSede(SedeDTO? sede)
+    private async Task SeleccionarDependencia(DependenciaDTO? dependencia)
     {
-        _sedeSeleccionadaId = sede?.Id;
-        _sedeSeleccionadaNombre = sede?.Nombre ?? string.Empty;
+        _dependenciaSeleccionadaId = dependencia?.Id;
+        _dependenciaSeleccionadaNombre = dependencia?.Nombre ?? string.Empty;
         _paginaActual = 1;
 
         try
         {
             await JS.InvokeVoidAsync("eval",
-                "document.getElementById('dropdown-sede-func')?.removeAttribute('open')");
+                "document.getElementById('dropdown-dependencia-func')?.removeAttribute('open')");
         }
         catch { }
 
@@ -484,7 +477,6 @@
         StateHasChanged();
     }
 
-    // ═══════════ ABRIR / CERRAR FORM ═══════════
     private void AbrirFormulario()
     {
         funcionarioDTO = new FuncionarioDTO { Activo = true };
@@ -509,7 +501,6 @@
         StateHasChanged();
     }
 
-    // ═══════════ GUARDAR ═══════════
     private async Task Guardar()
     {
         if (!editando && !puedeCrear)
@@ -543,14 +534,14 @@
 
                 var cargoActual = funcionarioDTO.Cargo;
                 var tipoActual = funcionarioDTO.TipoVinculacion;
-                var sedeActual = funcionarioDTO.SedeId;
+                var dependenciaActual = funcionarioDTO.DependenciaId;
 
                 funcionarioDTO = new FuncionarioDTO
                 {
                     Activo = true,
                     Cargo = cargoActual,
                     TipoVinculacion = tipoActual,
-                    SedeId = sedeActual
+                    DependenciaId = dependenciaActual
                 };
 
                 try
@@ -572,7 +563,6 @@
         }
     }
 
-    // ═══════════ EDITAR ═══════════
     private void Editar(FuncionarioDTO f)
     {
         if (!puedeEditar) return;
@@ -588,7 +578,7 @@
         funcionarioDTO.TipoVinculacion = f.TipoVinculacion;
         funcionarioDTO.Email = f.Email;
         funcionarioDTO.Telefono = f.Telefono;
-        funcionarioDTO.SedeId = f.SedeId;
+        funcionarioDTO.DependenciaId = f.DependenciaId;
         funcionarioDTO.UsuarioId = f.UsuarioId;
         funcionarioDTO.Activo = f.Activo;
 
@@ -598,7 +588,6 @@
         StateHasChanged();
     }
 
-    // ═══════════ ELIMINAR ═══════════
     private async Task Eliminar(FuncionarioDTO f)
     {
         if (!puedeEliminar)

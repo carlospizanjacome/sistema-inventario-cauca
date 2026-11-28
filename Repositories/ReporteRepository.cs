@@ -31,12 +31,12 @@ public class ReporteRepository : IReporteRepository
         var parametros = new DynamicParameters();
         parametros.Add("InstitucionId", _sesion.InstitucionId);
 
-        if (_sesion.SedeId.HasValue)
+        if (_sesion.DependenciaId.HasValue)
         {
-            filtroBienes += " AND b.sede_id = @SedeId";
-            filtroFuncs += " AND f.sede_id = @SedeId";
-            filtroUsers += " AND u.sede_id = @SedeId";
-            parametros.Add("SedeId", _sesion.SedeId.Value, DbType.Int32);
+            filtroBienes += " AND b.dependencia_id = @DependenciaId";
+            filtroFuncs += " AND f.dependencia_id = @DependenciaId";
+            filtroUsers += " AND u.dependencia_id = @DependenciaId";
+            parametros.Add("DependenciaId", _sesion.DependenciaId.Value, DbType.Int32);
         }
 
         var sql = $@"
@@ -68,20 +68,20 @@ public class ReporteRepository : IReporteRepository
                 i.nombre                AS InstitucionNombre,
                 i.nit                   AS InstitucionNit,
                 i.codigo_dane           AS CodigoDane,
-                s.id                    AS SedeId,
-                s.nombre                AS SedeNombre,
-                (SELECT COUNT(*) FROM bienes b WHERE b.sede_id = s.id AND b.activo = TRUE) AS TotalBienes,
-                (SELECT COUNT(*) FROM bienes b WHERE b.sede_id = s.id AND b.tipo_bien = 'devolutivo' AND b.activo = TRUE) AS TotalDevolutivos,
-                (SELECT COUNT(*) FROM bienes b WHERE b.sede_id = s.id AND b.tipo_bien = 'consumo' AND b.activo = TRUE) AS TotalConsumo,
-                (SELECT COUNT(*) FROM funcionarios f WHERE f.sede_id = s.id AND f.activo = TRUE) AS TotalFuncionarios,
-                (SELECT COUNT(*) FROM usuarios u WHERE u.sede_id = s.id AND u.activo = TRUE) AS TotalUsuarios,
-                (SELECT COUNT(*) FROM sedes s2 WHERE s2.id = s.id) AS TotalSedes,
-                (SELECT COUNT(*) FROM bienes b WHERE b.sede_id = s.id AND b.tipo_bien = 'consumo' AND b.activo = TRUE AND b.stock_minimo > 0 AND b.stock_actual <= b.stock_minimo) AS BienesBajoStock,
-                (SELECT COALESCE(SUM(b.valor_adquisicion), 0) FROM bienes b WHERE b.sede_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'devolutivo') AS ValorAdquisicion,
-                (SELECT COALESCE(SUM(b.depreciacion_acumulada), 0) FROM bienes b WHERE b.sede_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'devolutivo') AS DepreciacionAcumulada,
-                (SELECT COALESCE(SUM(b.valor_neto), 0) FROM bienes b WHERE b.sede_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'devolutivo') AS ValorNeto,
-                (SELECT COALESCE(SUM(b.valor_stock), 0) FROM bienes b WHERE b.sede_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'consumo') AS ValorStockConsumo
-            FROM sedes s
+                s.id                    AS DependenciaId,
+                s.nombre                AS DependenciaNombre,
+                (SELECT COUNT(*) FROM bienes b WHERE b.dependencia_id = s.id AND b.activo = TRUE) AS TotalBienes,
+                (SELECT COUNT(*) FROM bienes b WHERE b.dependencia_id = s.id AND b.tipo_bien = 'devolutivo' AND b.activo = TRUE) AS TotalDevolutivos,
+                (SELECT COUNT(*) FROM bienes b WHERE b.dependencia_id = s.id AND b.tipo_bien = 'consumo' AND b.activo = TRUE) AS TotalConsumo,
+                (SELECT COUNT(*) FROM funcionarios f WHERE f.dependencia_id = s.id AND f.activo = TRUE) AS TotalFuncionarios,
+                (SELECT COUNT(*) FROM usuarios u WHERE u.dependencia_id = s.id AND u.activo = TRUE) AS TotalUsuarios,
+                (SELECT COUNT(*) from dependencias s2 WHERE s2.id = s.id) AS TotalSedes,
+                (SELECT COUNT(*) FROM bienes b WHERE b.dependencia_id = s.id AND b.tipo_bien = 'consumo' AND b.activo = TRUE AND b.stock_minimo > 0 AND b.stock_actual <= b.stock_minimo) AS BienesBajoStock,
+                (SELECT COALESCE(SUM(b.valor_adquisicion), 0) FROM bienes b WHERE b.dependencia_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'devolutivo') AS ValorAdquisicion,
+                (SELECT COALESCE(SUM(b.depreciacion_acumulada), 0) FROM bienes b WHERE b.dependencia_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'devolutivo') AS DepreciacionAcumulada,
+                (SELECT COALESCE(SUM(b.valor_neto), 0) FROM bienes b WHERE b.dependencia_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'devolutivo') AS ValorNeto,
+                (SELECT COALESCE(SUM(b.valor_stock), 0) FROM bienes b WHERE b.dependencia_id = s.id AND b.activo = TRUE AND b.tipo_bien = 'consumo') AS ValorStockConsumo
+            from dependencias s
             INNER JOIN instituciones i ON i.id = s.institucion_id
             WHERE s.activo = TRUE AND i.activo = TRUE";
 
@@ -90,10 +90,10 @@ public class ReporteRepository : IReporteRepository
             sql += " AND i.id = @InstitucionId";
         }
 
-        if (_sesion.SedeId.HasValue)
+        if (_sesion.DependenciaId.HasValue)
         {
-            sql += " AND s.id = @SedeId";
-            parametros.Add("SedeId", _sesion.SedeId.Value, DbType.Int32);
+            sql += " AND s.id = @DependenciaId";
+            parametros.Add("DependenciaId", _sesion.DependenciaId.Value, DbType.Int32);
         }
 
         sql += " ORDER BY s.nombre;";

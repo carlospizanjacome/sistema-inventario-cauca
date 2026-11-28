@@ -1,21 +1,17 @@
 ﻿@page "/entradas"
 @rendermode InteractiveServer
 
+@using System.Globalization
 @using Almacen.DTOs
 @using Almacen.Interfaces
-@using Almacen.Models
 @using Almacen.Services
 @using Almacen.Helpers
 @using Almacen.Components.Shared
 @using Microsoft.AspNetCore.Components.Forms
-@using Microsoft.JSInterop
 
 @inject IEntradaRepository EntradaRepo
-@inject IBienRepository BienRepo
-@inject IFuncionarioRepository FuncRepo
 @inject IProveedorRepository ProveedorRepo
-@inject ISedeRepository SedeRepo
-@inject IJSRuntime JS
+@inject IDependenciaRepository DependenciaRepo
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
 @inject ToastService Toast
@@ -25,20 +21,20 @@
 
 <PageTitle>Entradas · Almacén</PageTitle>
 
-<div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
+<div class="sol-page">
 
     @if (!_mostrarFormulario)
     {
         <div class="page-header">
             <div>
                 <h1><i class="bi bi-box-arrow-in-down"></i> Entradas</h1>
-                <p class="subtitle">Registro de altas al inventario (FSE, donación, transferencia)</p>
+                <p class="subtitle">Control de entrada al almacén · una factura, muchas líneas</p>
             </div>
 
             @if (puedeCrear)
             {
                 <div class="header-actions">
-                    <button class="btn-nuevo" @onclick="AbrirFormulario">
+                    <button class="sol-btn-nuevo" @onclick="AbrirFormulario">
                         <i class="bi bi-plus-lg"></i> Nueva Entrada
                     </button>
                 </div>
@@ -48,446 +44,584 @@
 
     @if (_mostrarFormulario)
     {
-        <div class="card-form">
-            <div class="form-header">
-                <div class="form-header-left">
-                    <i class="bi bi-@(editando ? "pencil-square" : "plus-circle")"></i>
-                    <span>@(editando ? "Editar Entrada" : "Nueva Entrada")</span>
-                </div>
-
-                <div class="form-header-center">
+        <div class="sol-form-card">
+            <div class="sol-form-header">
+                <div class="sol-form-title">
                     <i class="bi bi-box-arrow-in-down"></i>
                     <div>
-                        <div class="form-header-title">Entradas</div>
-                        <div class="form-header-subtitle">Registro de altas al inventario</div>
+                        <h2>@(editando ? "Editar entrada" : "Registro de entradas de artículos")</h2>
+                        <p>Cabecera del documento y sus ítems</p>
                     </div>
                 </div>
-
-                <button class="btn-cerrar-form" @onclick="Cancelar" title="Cerrar">
+                <button type="button" class="sol-close" @onclick="Cancelar" title="Cerrar">
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>
 
-            <EditForm @key="entradaEditandoId" Model="entradaDTO" OnValidSubmit="Guardar">
-                <DataAnnotationsValidator />
+            <div class="sol-form-body">
 
-                @* ═══ FILA 1: Bien | Tipo Fuente | Fecha | Sede ═══ *@
-                <div class="form-fila-1">
-                    <div class="ff-bien">
-                        <label>Bien *</label>
-                        @if (_bienSeleccionado != null)
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label>Número factura</label>
+                        <div class="input-icon">
+                            <i class="bi bi-receipt"></i>
+                            <input class="form-control" @bind="entradaDTO.Factura" placeholder="Ej: FECO 51014" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label>Registro Nro. *</label>
+                        <div class="input-icon">
+                            <i class="bi bi-hash"></i>
+                            <input type="number" class="form-control"
+                                   value="@entradaDTO.Numero"
+                                   @onchange="e => entradaDTO.Numero = ParseInt(e)" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Tipo *</label>
+                        <div class="input-icon">
+                            <i class="bi bi-tag"></i>
+                            <select class="form-control" @bind="entradaDTO.TipoFuente">
+                                <option value="FSE">Compra FSE</option>
+                                <option value="FVE">Compra FVE</option>
+                                <option value="FVCR">Compra FVCR</option>
+                                <option value="FEPO">Compra FEPO</option>
+                                <option value="Donacion">Donación</option>
+                                <option value="Transferencia">Transferencia</option>
+                                <option value="Otro">Otro</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Valor factura</label>
+                        <div class="input-icon">
+                            <i class="bi bi-currency-dollar"></i>
+                            <input type="number" step="0.01" class="form-control"
+                                   value="@DecTexto(entradaDTO.ValorFactura)"
+                                   @onchange="e => entradaDTO.ValorFactura = ParseDec(e)" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3">
+                        <label>Fecha expedición</label>
+                        <div class="input-icon">
+                            <i class="bi bi-calendar-event"></i>
+                            <InputDate class="form-control" @bind-Value="entradaDTO.FechaExpedicion" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Fecha vencimiento</label>
+                        <div class="input-icon">
+                            <i class="bi bi-calendar-x"></i>
+                            <InputDate class="form-control" @bind-Value="entradaDTO.FechaVencimiento" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Fecha entrada *</label>
+                        <div class="input-icon">
+                            <i class="bi bi-calendar-check"></i>
+                            <InputDate class="form-control" @bind-Value="entradaDTO.Fecha" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Estado</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-flag"></i>
+                            <input class="form-control" value="@(entradaDTO.Anulada ? "Anulada" : "Registrada")" disabled />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label>Centro de costos *</label>
+                        @if (Sesion.VeTodasLasDependencias)
                         {
-                            <div class="bien-chip">
-                                <i class="bi bi-box-seam-fill"></i>
-                                <div class="bien-chip-info">
-                                    <span class="bien-chip-codigo">@_bienSeleccionado.Codigo</span>
-                                    <span class="bien-chip-nombre">@_bienSeleccionado.Nombre</span>
-                                </div>
-                                @if (!editando)
-                                {
-                                    <button type="button" class="bien-chip-cambiar" @onclick="CambiarBien" title="Cambiar bien">
-                                        <i class="bi bi-arrow-repeat"></i>
-                                    </button>
-                                }
+                            <div class="input-icon">
+                                <i class="bi bi-diagram-3"></i>
+                                <select class="form-control" @bind="entradaDTO.DependenciaId">
+                                    <option value="">— Seleccione dependencia —</option>
+                                    @foreach (var d in _dependencias)
+                                    {
+                                        <option value="@d.Id">@d.Nombre</option>
+                                    }
+                                </select>
                             </div>
                         }
                         else
                         {
-                            <div class="bien-buscador">
-                                <div class="bien-buscador-input">
-                                    <i class="bi bi-search"></i>
-                                    <input type="text"
-                                           placeholder="Buscar por código o nombre…"
-                                           value="@_textoBusquedaBien"
-                                           @oninput="OnBusquedaBienInput"
-                                           @onfocus="OnBusquedaBienFocus"
-                                           @onkeydown="OnBusquedaBienKeyDown"
-                                           autocomplete="off" />
-                                    @if (!string.IsNullOrWhiteSpace(_textoBusquedaBien))
-                                    {
-                                        <button type="button" class="bien-buscador-clear"
-                                                @onclick="LimpiarBusquedaBien"
-                                                @onclick:stopPropagation="true">
-                                            <i class="bi bi-x-lg"></i>
-                                        </button>
-                                    }
-                                </div>
-                                @if (_mostrarDropdownBien)
-                                {
-                                    <div class="bien-dropdown" @onmousedown:preventDefault="true">
-                                        @if (_bienesFiltrados.Any())
-                                        {
-                                            <div class="bien-dropdown-header">
-                                                <span>@_bienesFiltrados.Count resultado(s)</span>
-                                            </div>
-                                            @foreach (var b in _bienesFiltrados.Take(20))
-                                            {
-                                                var bien = b;
-                                                <button type="button" class="bien-dropdown-item"
-                                                        @onclick="() => SeleccionarBienEntrada(bien)"
-                                                        @onclick:stopPropagation="true">
-                                                    <div class="bien-dropdown-item-top">
-                                                        <code>@bien.Codigo</code>
-                                                        <strong>@bien.Nombre</strong>
-                                                    </div>
-                                                    <div class="bien-dropdown-item-bottom">
-                                                        @if (!string.IsNullOrWhiteSpace(bien.CategoriaNombre))
-                                                        {
-                                                            <span>@bien.CategoriaNombre</span>
-                                                        }
-                                                        <span>@bien.ValorAdquisicion.ToString("C0", CulturaCOP)</span>
-                                                    </div>
-                                                </button>
-                                            }
-                                        }
-                                        else
-                                        {
-                                            <div class="bien-dropdown-empty">
-                                                <i class="bi bi-search"></i>
-                                                <span>Sin resultados para "@_textoBusquedaBien"</span>
-                                            </div>
-                                        }
-                                    </div>
-                                }
+                            <div class="input-icon input-readonly">
+                                <i class="bi bi-diagram-3"></i>
+                                <input class="form-control" value="@(Sesion.DependenciaNombre ?? "Sin dependencia")" disabled />
                             </div>
                         }
-                        <ValidationMessage For="() => entradaDTO.BienId" class="form-error" />
                     </div>
 
-                    <div class="ff-tipo">
-                        <label>Tipo Fuente *</label>
+                    <div class="col-md-4">
+                        <label>Asignar bodega *</label>
                         <div class="input-icon">
-                            <i class="bi bi-tag"></i>
-                            <InputSelect class="form-control" @bind-Value="entradaDTO.TipoFuente">
-                                <option value="FSE">Compra FSE</option>
-                                <option value="Donacion">Donación</option>
-                                <option value="Transferencia">Transferencia</option>
-                                <option value="Otro">Otro</option>
-                            </InputSelect>
-                        </div>
-                    </div>
-
-                    <div class="ff-fecha">
-                        <label>Fecha Entrada *</label>
-                        <div class="input-icon">
-                            <i class="bi bi-calendar-check"></i>
-                            <InputDate class="form-control" @bind-Value="entradaDTO.FechaEntrada" />
-                        </div>
-                        <ValidationMessage For="() => entradaDTO.FechaEntrada" class="form-error" />
-                    </div>
-
-                    <div class="ff-sede">
-                        <label>Sede @(!Sesion.VeTodasLasSedes ? "" : "*")</label>
-                        <div class="input-icon">
-                            <i class="bi bi-geo-alt-fill"></i>
-                            <InputSelect class="form-control"
-                                         @bind-Value="entradaDTO.SedeId"
-                                         disabled="@(!Sesion.VeTodasLasSedes)">
-                                @if (!Sesion.VeTodasLasSedes)
+                            <i class="bi bi-box-seam"></i>
+                            <select class="form-control" @bind="entradaDTO.BodegaId">
+                                <option value="">— Seleccione bodega —</option>
+                                @foreach (var b in _bodegas)
                                 {
-                                    <option value="@Sesion.SedeId">@Sesion.SedeNombre</option>
+                                    <option value="@b.Id">@b.Nombre</option>
                                 }
-                                else
-                                {
-                                    <option value="">— Seleccione sede —</option>
-                                    @foreach (var s in _sedes)
-                                    {
-                                        <option value="@s.Id">@s.Nombre</option>
-                                    }
-                                }
-                            </InputSelect>
-                        </div>
-                    </div>
-                </div>
-
-                @* ═══ FILA 2: N° Factura | Proveedor | Valor | Recibe ═══ *@
-                <div class="form-fila-2">
-                    <div class="ff-factura">
-                        <label>N° Factura</label>
-                        <div class="input-icon">
-                            <i class="bi bi-receipt"></i>
-                            <InputText class="form-control" @bind-Value="entradaDTO.NumeroFactura"
-                                       placeholder="Ej: FAC-2025-008" />
+                            </select>
                         </div>
                     </div>
 
-                    <div class="ff-proveedor">
+                    <div class="col-md-4">
                         <label>Proveedor</label>
                         <div class="input-icon">
                             <i class="bi bi-shop"></i>
-                            <InputSelect class="form-control" @bind-Value="entradaDTO.ProveedorId">
+                            <select class="form-control" @bind="entradaDTO.ProveedorId" @bind:after="OnProveedorChange">
                                 <option value="">— Sin proveedor —</option>
                                 @foreach (var p in proveedores)
                                 {
-                                    <option value="@p.Id">@p.Nombre</option>
+                                    <option value="@p.Id">@p.Nombre @(string.IsNullOrWhiteSpace(p.Nit) ? "" : $"· {p.Nit}")</option>
                                 }
-                            </InputSelect>
-                        </div>
-                    </div>
-
-                    <div class="ff-valor">
-                        <label>Valor</label>
-                        <div class="input-icon">
-                            <i class="bi bi-currency-dollar"></i>
-                            <InputMoneda class="form-control" @bind-Value="entradaDTO.Valor" />
-                        </div>
-                    </div>
-
-                    <div class="ff-recibe">
-                        <label>Recibe (Funcionario)</label>
-                        <div class="input-icon">
-                            <i class="bi bi-person-check"></i>
-                            <InputSelect class="form-control" @bind-Value="entradaDTO.FuncionarioRecibeId">
-                                <option value="">— Sin asignar —</option>
-                                @foreach (var f in funcionarios)
-                                {
-                                    <option value="@f.Id">@f.NombreCompleto</option>
-                                }
-                            </InputSelect>
+                            </select>
                         </div>
                     </div>
                 </div>
 
-                @* ═══ FILA 3: Observaciones ═══ *@
-                <div class="form-fila-3">
-                    <div class="ff-observaciones">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label>Usuario logueado</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-person-badge"></i>
+                            <input class="form-control" value="@(Sesion.UsuarioActual?.NombreCompleto ?? "—")" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-8">
                         <label>Observaciones</label>
                         <div class="input-icon">
                             <i class="bi bi-chat-left-text"></i>
-                            <InputText class="form-control" @bind-Value="entradaDTO.Observaciones"
-                                       placeholder="Observaciones sobre la entrada" />
+                            <textarea class="form-control" rows="2"
+                                      placeholder="Contrato, objeto, nota de remisión…"
+                                      @bind="entradaDTO.Observaciones"></textarea>
                         </div>
                     </div>
                 </div>
 
-                @* ═══ Soporte adjuntos ═══ *@
-                @if (editando && entradaEditandoId > 0)
-                {
-                    <div class="form-soportes">
-                        <label><i class="bi bi-paperclip"></i> Soportes</label>
-                        <AdjuntosUploader EntidadTipo="entrada" EntidadId="entradaEditandoId" />
-                    </div>
-                }
-
-                @* ═══ FILA 4: Botones ═══ *@
-                <div class="form-fila-4">
-                    <div class="ff-botones">
-                        <button type="button" class="btn btn-cancel" @onclick="Cancelar">
-                            <i class="bi bi-x-lg"></i> Cerrar
-                        </button>
-                        <button type="submit" class="btn btn-save">
-                            <i class="bi @(editando ? "bi-check-circle-fill" : "bi-save-fill")"></i>
-                            @(editando ? "Actualizar" : "Guardar")
+                @* ═══ DETALLE ═══ *@
+                <div class="sol-detalle-toolbar">
+                    <h3><i class="bi bi-list-check"></i> Ítems de la factura</h3>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge-total"><strong>@entradaDTO.Lineas.Count</strong> ítems</span>
+                        <button type="button" class="sol-btn-asignar" @onclick="AbrirModalArticulos">
+                            <i class="bi bi-plus-lg"></i> Asignar artículo
                         </button>
                     </div>
                 </div>
-            </EditForm>
+
+                @if (entradaDTO.Lineas.Count == 0)
+                {
+                    <div class="sol-detalle-vacio">
+                        <i class="bi bi-inbox"></i>
+                        <div>Aún no hay ítems. Use <strong>Asignar artículo</strong> para agregarlos.</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table modern-table tabla-excel">
+                            <thead>
+                                <tr>
+                                    <th style="width:40px;">#</th>
+                                    <th style="width:110px;">Código</th>
+                                    <th>Nombre</th>
+                                    <th style="width:85px;">Unidad</th>
+                                    <th class="text-center" style="width:95px;">Cant.</th>
+                                    <th class="text-end" style="width:130px;">Valor</th>
+                                    <th class="text-center" style="width:80px;">Iva</th>
+                                    <th class="text-end" style="width:135px;">Valor total</th>
+                                    <th class="text-center" style="width:55px;"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int i = 0; i < entradaDTO.Lineas.Count; i++)
+                                {
+                                    var ln = entradaDTO.Lineas[i];
+                                    <tr @key="ln.BienId">
+                                        <td>@(i + 1)</td>
+                                        <td><code>@ln.BienCodigo</code></td>
+                                        <td>@ln.Descripcion</td>
+                                        <td>@(string.IsNullOrWhiteSpace(ln.UnidadMedida) ? "—" : ln.UnidadMedida)</td>
+                                        <td class="text-center">
+                                            <input type="number" min="1" step="1"
+                                                   class="form-control sol-input-cant"
+                                                   disabled="@editando"
+                                                   value="@ln.Cantidad"
+                                                   @onchange="e => CambiarCantidad(ln, e)" />
+                                        </td>
+                                        <td class="text-end">
+                                            <input type="number" min="0" step="0.01"
+                                                   class="form-control sol-input-valor"
+                                                   disabled="@editando"
+                                                   value="@DecTexto(ln.ValorUnitario)"
+                                                   @onchange="e => CambiarValor(ln, e)" />
+                                        </td>
+                                        <td class="text-center">
+                                            <input type="number" min="0" max="100" step="1"
+                                                   class="form-control ent-iva"
+                                                   disabled="@editando"
+                                                   value="@DecTexto(ln.Iva)"
+                                                   @onchange="e => CambiarIva(ln, e)" />
+                                        </td>
+                                        <td class="text-end">@ln.ValorTotal.ToString("N2")</td>
+                                        <td class="text-center">
+                                            <button type="button" class="btn-icon danger"
+                                                    @onclick="() => QuitarLinea(ln)" title="Eliminar ítem">
+                                                <i class="bi bi-trash-fill"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="sol-totales">
+                        <span>Ítems: <strong>@entradaDTO.Lineas.Count</strong></span>
+                        <span>Unidades: <strong>@entradaDTO.Lineas.Sum(l => l.Cantidad).ToString("N0")</strong></span>
+                        <span>Total: <strong>@entradaDTO.SumaLineas.ToString("N2")</strong></span>
+                    </div>
+                }
+            </div>
+
+            <div class="sol-form-footer">
+                <button type="button" class="btn btn-cancel" @onclick="Cancelar">
+                    <i class="bi bi-x-lg"></i> Cancelar
+                </button>
+                <button type="button" class="btn btn-save" @onclick="Guardar" disabled="@_guardando">
+                    <i class="bi bi-save-fill"></i>
+                    @(_guardando ? "Guardando…" : "Guardar entrada")
+                </button>
+            </div>
         </div>
     }
 
-    <div class="card-table">
-
-        @* ═══ BARRA SUPERIOR ═══ *@
-        <div class="filtros-toolbar">
-            <div class="filtro-busqueda-principal">
-                <i class="bi bi-search"></i>
-                <input type="text"
-                       placeholder="Buscar por bien, factura o proveedor…"
-                       @bind="_filtroTexto"
-                       @bind:event="oninput"
-                       @bind:after="BuscarConDebounce" />
-                @if (!string.IsNullOrEmpty(_filtroTexto))
-                {
-                    <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar">
-                        <i class="bi bi-x-lg"></i>
-                    </button>
-                }
-            </div>
-
-            <div class="filtros-toolbar-actions">
-                <span class="badge-total">
-                    <i class="bi bi-box-arrow-in-down"></i>
-                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> entradas
-                    @if (_hayFiltrosActivos)
+    @if (!_mostrarFormulario)
+    {
+        <div class="card-table">
+            <div class="filtros-toolbar">
+                <div class="filtro-busqueda-principal">
+                    <i class="bi bi-search"></i>
+                    <input type="text" placeholder="Buscar por N°, factura, proveedor o ítem…"
+                           @bind="_filtroTexto" @bind:event="oninput" @bind:after="BuscarConDebounce" />
+                    @if (!string.IsNullOrEmpty(_filtroTexto))
                     {
-                        <span class="filtro-activo-tag">· Filtrado</span>
-                    }
-                </span>
-
-                <button class="btn-filtros @(_mostrarFiltros ? "active" : "")"
-                        @onclick="ToggleFiltros">
-                    <i class="bi bi-sliders"></i>
-                    <span>Filtros</span>
-                    @if (_hayFiltrosAvanzados)
-                    {
-                        <span class="filtros-badge"></span>
-                    }
-                    <i class="bi @(_mostrarFiltros ? "bi-chevron-up" : "bi-chevron-down")"></i>
-                </button>
-            </div>
-        </div>
-
-        @* ═══ PANEL DE FILTROS ═══ *@
-        @if (_mostrarFiltros)
-        {
-            <div class="panel-filtros">
-                <div class="filtros-grid">
-                    <div class="filtro-select">
-                        <i class="bi bi-tag"></i>
-                        <select @bind="_filtroTipo" @bind:after="AplicarFiltrosAvanzados">
-                            <option value="">Todas las fuentes</option>
-                            <option value="FSE">Compra FSE</option>
-                            <option value="Donacion">Donación</option>
-                            <option value="Transferencia">Transferencia</option>
-                            <option value="Otro">Otro</option>
-                        </select>
-                    </div>
-                    <div class="filtro-select">
-                        <i class="bi bi-calendar"></i>
-                        <input type="date" placeholder="Desde" @bind="_filtroFechaDesde" @bind:after="AplicarFiltrosAvanzados" />
-                    </div>
-                    <div class="filtro-select">
-                        <i class="bi bi-calendar"></i>
-                        <input type="date" placeholder="Hasta" @bind="_filtroFechaHasta" @bind:after="AplicarFiltrosAvanzados" />
-                    </div>
-                    @if (_hayFiltrosAvanzados)
-                    {
-                        <button class="btn-limpiar-filtros" @onclick="LimpiarTodosLosFiltros">
-                            <i class="bi bi-arrow-counterclockwise"></i> Limpiar
-                        </button>
+                        <button class="filtro-clear" @onclick="LimpiarFiltro"><i class="bi bi-x-lg"></i></button>
                     }
                 </div>
-            </div>
-        }
 
-        <div class="table-responsive">
-            <table class="table modern-table">
-                <thead>
-                    <tr>
-                        <th>Fecha</th>
-                        <th>Bien</th>
-                        <th>Fuente</th>
-                        <th>Proveedor</th>
-                        <th>Factura</th>
-                        <th class="text-end">Valor</th>
-                        <th>Recibe</th>
-                        <th class="text-center" style="width: 110px;">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (_pagina is null)
-                    {
-                        <tr><td colspan="8" class="text-center py-4 text-muted">Cargando entradas…</td></tr>
-                    }
-                    else if (!_pagina.Items.Any())
-                    {
-                        <tr><td colspan="8" class="text-center py-4 text-muted">Sin entradas registradas.</td></tr>
-                    }
-                    else
-                    {
-                        @foreach (var e in _pagina.Items)
+                <div class="filtros-toolbar-actions">
+                    <span class="badge-total">
+                        <i class="bi bi-box-arrow-in-down"></i>
+                        <strong>@(_pagina?.TotalRegistros ?? 0)</strong> entradas
+                    </span>
+                    <button class="btn-filtros @(_mostrarFiltros ? "active" : "")" @onclick="ToggleFiltros">
+                        <i class="bi bi-sliders"></i><span>Filtros</span>
+                        <i class="bi @(_mostrarFiltros ? "bi-chevron-up" : "bi-chevron-down")"></i>
+                    </button>
+                </div>
+            </div>
+
+            @if (_mostrarFiltros)
+            {
+                <div class="panel-filtros">
+                    <div class="filtros-grid">
+                        <div class="filtro-select">
+                            <i class="bi bi-tag"></i>
+                            <select @bind="_filtroTipo" @bind:after="AplicarFiltros">
+                                <option value="">Todos los tipos</option>
+                                <option value="FSE">Compra FSE</option>
+                                <option value="FVE">Compra FVE</option>
+                                <option value="FVCR">Compra FVCR</option>
+                                <option value="FEPO">Compra FEPO</option>
+                                <option value="Donacion">Donación</option>
+                                <option value="Transferencia">Transferencia</option>
+                                <option value="Otro">Otro</option>
+                            </select>
+                        </div>
+                        <div class="filtro-select">
+                            <i class="bi bi-calendar-event"></i>
+                            <input type="date" @bind="_filtroFechaDesde" @bind:after="AplicarFiltros" />
+                        </div>
+                        <div class="filtro-select">
+                            <i class="bi bi-calendar-event"></i>
+                            <input type="date" @bind="_filtroFechaHasta" @bind:after="AplicarFiltros" />
+                        </div>
+                        @if (_hayFiltrosAvanzados)
                         {
-                            <tr class="table-row-hover" @key="e.Id">
-                                <td class="text-mono">@e.FechaEntrada?.ToString("dd/MM/yyyy")</td>
-                                <td>
-                                    <div class="table-cell-primary">
-                                        <strong>@e.BienNombre</strong>
-                                        <small>@e.BienCodigo</small>
-                                    </div>
-                                </td>
-                                <td><span class="badge badge-info">@e.TipoFuente</span></td>
-                                <td>
-                                    @if (!string.IsNullOrEmpty(e.ProveedorNombre))
-                                    {
-                                        <span>@e.ProveedorNombre</span>
-                                    }
-                                    else if (!string.IsNullOrEmpty(e.Proveedor))
-                                    {
-                                        <span class="text-muted">@e.Proveedor</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-                                <td class="text-mono">@e.NumeroFactura</td>
-                                <td class="text-end num">@e.Valor.ToString("C0", CulturaCOP)</td>
-                                <td>@(e.FuncionarioNombre ?? "—")</td>
-                                <td class="text-center">
-                                    <div class="action-buttons">
-                                        @if (puedeEditar)
+                            <button class="btn-limpiar-filtros" @onclick="LimpiarTodosLosFiltros">
+                                <i class="bi bi-arrow-counterclockwise"></i> Limpiar
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="table-responsive">
+                <table class="table modern-table">
+                    <thead>
+                        <tr>
+                            <th style="width:100px;">N°</th>
+                            <th style="width:110px;">Fecha</th>
+                            <th style="width:120px;">Factura</th>
+                            <th>Proveedor</th>
+                            <th style="width:130px;">Centro de costos</th>
+                            <th style="width:120px;">Bodega</th>
+                            <th class="text-center" style="width:70px;">Ítems</th>
+                            <th class="text-end" style="width:120px;">Total</th>
+                            <th class="text-center" style="width:100px;">Estado</th>
+                            <th class="text-center" style="width:110px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_pagina is null)
+                        {
+                            <tr><td colspan="10" class="text-center py-3 text-muted">Cargando entradas…</td></tr>
+                        }
+                        else if (!_pagina.Items.Any())
+                        {
+                            <tr><td colspan="10" class="text-center py-3 text-muted">Sin entradas registradas.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var e in _pagina.Items)
+                            {
+                                <tr class="table-row-hover" @key="e.Id">
+                                    <td><code>@e.Numero/@e.Anio</code></td>
+                                    <td>@(e.Fecha?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    <td>@(string.IsNullOrWhiteSpace(e.Factura) ? "—" : e.Factura)</td>
+                                    <td>
+                                        <div class="table-cell-primary">
+                                            <strong>@(e.ProveedorNombre ?? e.Proveedor ?? "—")</strong>
+                                            <small>@e.ProveedorNit</small>
+                                        </div>
+                                    </td>
+                                    <td>@(e.DependenciaNombre ?? "—")</td>
+                                    <td>@(e.BodegaNombre ?? "—")</td>
+                                    <td class="text-center"><span class="badge badge-neutral">@e.TotalLineas</span></td>
+                                    <td class="text-end">@e.ValorTotal.ToString("N2")</td>
+                                    <td class="text-center">
+                                        <span class="badge @(e.Anulada ? "badge-off" : "badge-ok")">
+                                            @(e.Anulada ? "Anulada" : "Registrada")
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <button class="btn-icon me-1" @onclick="() => VerDetalle(e.Id)" title="Ver detalle">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        @if (puedeEditar && !e.Anulada)
                                         {
-                                            <button type="button" class="btn-action btn-action-edit" @onclick="() => Editar(e)" title="Editar">
+                                            <button class="btn-icon me-1" @onclick="() => Editar(e.Id)" title="Editar">
                                                 <i class="bi bi-pencil-fill"></i>
                                             </button>
                                         }
-                                        @if (puedeAnular)
+                                        @if (puedeAnular && !e.Anulada)
                                         {
-                                            <button type="button" class="btn-action btn-action-delete" @onclick="() => IntentarAnular(e)" title="Anular">
-                                                <i class="bi bi-slash-circle-fill"></i>
+                                            <button class="btn-icon danger" @onclick="() => IntentarAnular(e)" title="Anular">
+                                                <i class="bi bi-slash-circle"></i>
                                             </button>
                                         }
-                                    </div>
-                                </td>
-                            </tr>
+                                    </td>
+                                </tr>
+                            }
                         }
-                    }
-                </tbody>
-            </table>
-        </div>
+                    </tbody>
+                </table>
+            </div>
 
-        @if (_pagina is not null && _pagina.TotalRegistros > 0 && !_mostrarFormulario)
-        {
-            <Paginador T="EntradaDTO" Resultado="_pagina" OnCambioPagina="CambioPagina" OnCambioTamano="CambioTamano" />
-        }
-    </div>
+            @if (_pagina is not null && _pagina.TotalRegistros > 0)
+            {
+                <Paginador T="EntradaDTO" Resultado="_pagina"
+                           OnCambioPagina="CambioPagina" OnCambioTamano="CambioTamano" />
+            }
+        </div>
+    }
 </div>
 
-@* ═══════════════════════════════════════════════════════════════
-   MODAL — Anular
-   ═══════════════════════════════════════════════════════════════ *@
-@if (_modalAnulacionAbierto && _itemAAnular is not null)
+@* ═══ MODAL ASIGNAR ARTÍCULOS ═══ *@
+@if (_mostrarModalArticulos)
 {
-    var e = _itemAAnular;
-    <div class="modal-backdrop-det" @onclick="CancelarAnulacion">
-        <div class="modal-det" @onclick:stopPropagation="true">
-            <div class="modal-det-header">
-                <div class="modal-det-header-left">
-                    <span class="badge badge-off">Anular entrada</span>
-                    <h3>@e.BienNombre</h3>
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal">
+            <div class="sol-modal-header">
+                <div>
+                    <h3><i class="bi bi-box-seam"></i> Asignar artículos</h3>
+                    <small>@(_paginaArticulos?.TotalRegistros ?? 0) artículos · @_seleccionados.Count seleccionados</small>
                 </div>
-                <button type="button" class="modal-det-close" @onclick="CancelarAnulacion" title="Cerrar">
+                <button class="sol-close" @onclick="CerrarModalArticulos">
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>
-            <div class="modal-det-body">
-                <div class="det-section" style="background: #fffbeb; border-left: 4px solid #f59e0b;">
-                    <h4><i class="bi bi-exclamation-triangle-fill"></i> ¿Qué es anular?</h4>
-                    <p style="margin: 0;">El registro <strong>NO se elimina</strong>. Se marca como "Anulada" y se excluye de los reportes. El historial queda para auditoría.</p>
-                    <p style="margin: 8px 0 0 0; font-size: 0.85rem;"><i class="bi bi-info-circle"></i> <strong>Regla:</strong> solo si es la <strong>última entrada</strong> del bien.</p>
-                </div>
-                <div class="det-section">
-                    <h4><i class="bi bi-info-circle"></i> Entrada a anular</h4>
-                    <dl class="det-dl">
-                        <dt>Bien</dt><dd><code>@e.BienCodigo</code> — @e.BienNombre</dd>
-                        <dt>Fecha</dt><dd>@e.FechaEntrada?.ToString("dd/MM/yyyy")</dd>
-                        <dt>Valor</dt><dd>@e.Valor.ToString("C0", CulturaCOP)</dd>
-                    </dl>
-                </div>
-                <div class="form-group form-group-full">
-                    <label>Motivo de la anulación *</label>
-                    <div class="input-icon">
-                        <i class="bi bi-pencil-square"></i>
-                        <InputTextArea class="form-control" rows="3" @bind-Value="_motivoAnulacion" placeholder="Ej: Error de digitación..." />
+
+            <div class="sol-modal-body">
+                <div class="sol-modal-toolbar">
+                    <div class="sol-buscar">
+                        <i class="bi bi-search"></i>
+                        <input type="text" placeholder="Buscar por código o nombre…"
+                               @bind="_busquedaArticulo"
+                               @bind:event="oninput"
+                               @bind:after="BuscarArticulosDebounce" />
                     </div>
+                    <select @bind="_tipoArticulo" @bind:after="BuscarArticulosDesdeCero">
+                        <option value="">Consumo y devolutivo</option>
+                        <option value="consumo">Solo consumo</option>
+                        <option value="devolutivo">Solo devolutivos</option>
+                    </select>
                 </div>
+
+                <table class="sol-tabla">
+                    <thead>
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th style="width:110px;">Código</th>
+                            <th>Nombre artículo</th>
+                            <th style="width:85px;">Unidad</th>
+                            <th class="text-center" style="width:70px;">Stock</th>
+                            <th class="text-center" style="width:95px;">Cant.</th>
+                            <th class="text-end" style="width:120px;">Vlr. unitario</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_paginaArticulos is null || _paginaArticulos.Items.Count == 0)
+                        {
+                            <tr><td colspan="7" class="text-center py-4 sol-muted">Sin resultados.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var a in _paginaArticulos.Items)
+                            {
+                                <tr @key="a.BienId">
+                                    <td class="text-center">
+                                        <input type="checkbox"
+                                               checked="@_seleccionados.ContainsKey(a.BienId)"
+                                               @onchange="e => ToggleSeleccion(a, e)" />
+                                    </td>
+                                    <td><code>@a.BienCodigo</code></td>
+                                    <td>@a.BienNombre</td>
+                                    <td>@(string.IsNullOrWhiteSpace(a.UnidadMedida) ? "—" : a.UnidadMedida)</td>
+                                    <td class="text-center">@((a.StockActual ?? 0).ToString("N0"))</td>
+                                    <td class="text-center">
+                                        <input type="number" min="1" step="1" class="form-control sol-input-cant"
+                                               value="@CantidadDe(a.BienId)"
+                                               @onchange="e => SetCantidadModal(a.BienId, e)" />
+                                    </td>
+                                    <td class="text-end">@a.ValorUnitario.ToString("N2")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
             </div>
-            <div class="modal-det-footer">
-                <button type="button" class="btn-det-cerrar" @onclick="CancelarAnulacion">
-                    <i class="bi bi-x-lg"></i> Cancelar
+
+            <div class="sol-modal-pager">
+                <button type="button" class="sol-pager-btn"
+                        @onclick="() => CambioPaginaArticulos(_paginaArticulosActual - 1)"
+                        disabled="@(_paginaArticulosActual <= 1)">
+                    <i class="bi bi-chevron-left"></i> Anterior
                 </button>
-                <button type="button" class="btn btn-save" @onclick="ConfirmarAnulacionAsync" disabled="@(string.IsNullOrWhiteSpace(_motivoAnulacion))">
-                    <i class="bi bi-slash-circle-fill"></i> Confirmar Anulación
+                <span>Página @_paginaArticulosActual de @TotalPaginasArticulos()</span>
+                <button type="button" class="sol-pager-btn"
+                        @onclick="() => CambioPaginaArticulos(_paginaArticulosActual + 1)"
+                        disabled="@(_paginaArticulosActual >= TotalPaginasArticulos())">
+                    Siguiente <i class="bi bi-chevron-right"></i>
+                </button>
+            </div>
+
+            <div class="sol-modal-footer">
+                <button type="button" class="btn btn-cancel" @onclick="CerrarModalArticulos">Cancelar</button>
+                <button type="button" class="btn btn-save" @onclick="AsignarSeleccionados"
+                        disabled="@(_seleccionados.Count == 0)">
+                    <i class="bi bi-arrow-right-circle"></i> Asignar (@_seleccionados.Count)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ═══ MODAL VER DETALLE ═══ *@
+@if (_modalDetalle is not null)
+{
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal">
+            <div class="sol-modal-header">
+                <div>
+                    <h3><i class="bi bi-box-arrow-in-down"></i> Entrada @_modalDetalle.Numero/@_modalDetalle.Anio</h3>
+                    <small>@(_modalDetalle.Factura ?? "Sin factura") · @(_modalDetalle.ProveedorNombre ?? _modalDetalle.Proveedor ?? "Sin proveedor")</small>
+                </div>
+                <button type="button" class="sol-close" @onclick="() => _modalDetalle = null">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div class="sol-modal-body">
+                <table class="sol-tabla">
+                    <thead>
+                        <tr>
+                            <th style="width:110px;">Código</th>
+                            <th>Nombre</th>
+                            <th style="width:80px;">Unidad</th>
+                            <th class="text-center" style="width:80px;">Cant.</th>
+                            <th class="text-end" style="width:110px;">Valor</th>
+                            <th class="text-center" style="width:60px;">Iva</th>
+                            <th class="text-end" style="width:120px;">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ln in _modalDetalle.Lineas)
+                        {
+                            <tr>
+                                <td><code>@ln.BienCodigo</code></td>
+                                <td>@ln.Descripcion</td>
+                                <td>@(string.IsNullOrWhiteSpace(ln.UnidadMedida) ? "—" : ln.UnidadMedida)</td>
+                                <td class="text-center">@ln.Cantidad</td>
+                                <td class="text-end">@ln.ValorUnitario.ToString("N2")</td>
+                                <td class="text-center">@ln.Iva.ToString("N0")</td>
+                                <td class="text-end">@ln.ValorTotal.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="sol-modal-footer">
+                <span class="me-auto">Total: <strong>@_modalDetalle.ValorTotal.ToString("N2")</strong></span>
+                <button type="button" class="btn btn-cancel" @onclick="() => _modalDetalle = null">Cerrar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ═══ MODAL ANULACIÓN ═══ *@
+@if (_modalAnulacion && _itemAAnular is not null)
+{
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal" style="max-width:520px;">
+            <div class="sol-modal-header">
+                <h3><i class="bi bi-slash-circle"></i> Anular entrada @_itemAAnular.Numero/@_itemAAnular.Anio</h3>
+                <button class="sol-close" @onclick="CancelarAnulacion"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="sol-modal-body">
+                <label>Motivo de la anulación *</label>
+                <textarea class="form-control" rows="3" @bind="_motivoAnulacion"></textarea>
+            </div>
+            <div class="sol-modal-footer">
+                <button class="btn btn-cancel" @onclick="CancelarAnulacion">Cancelar</button>
+                <button class="btn btn-save" @onclick="ConfirmarAnulacion" disabled="@_guardando">
+                    <i class="bi bi-slash-circle"></i> Anular
                 </button>
             </div>
         </div>
@@ -495,21 +629,17 @@
 }
 
 @code {
-    private static readonly System.Globalization.CultureInfo CulturaCOP = System.Globalization.CultureInfo.GetCultureInfo("es-CO");
+    private EntradaDTO entradaDTO = new();
+    private bool editando;
+    private bool _mostrarFormulario;
+    private bool _mostrarFiltros;
+    private bool _guardando;
+    private int _siguienteNumero;
 
     private ResultadoPaginado<EntradaDTO>? _pagina;
-    private IEnumerable<Bien> bienes = [];
-    private IEnumerable<FuncionarioDTO> funcionarios = [];
-    private IEnumerable<ProveedorDTO> proveedores = [];
-    private List<SedeDTO> _sedes = new();
-    private HashSet<int> _bienesConEntradaIds = new(); // ✅ NUEVO: Guarda los IDs de los bienes que ya tienen entrada
-
-    private EntradaDTO entradaDTO = new();
-    private bool editando = false;
-    private int entradaEditandoId;
-    private bool _mostrarFormulario = false;
-    private bool _mostrarFiltros = false;
-    private EntradaDTO? _entradaAntesDeEditar;
+    private List<ProveedorDTO> proveedores = new();
+    private List<DependenciaDTO> _dependencias = new();
+    private List<UbicacionDTO> _bodegas = new();
 
     private int _paginaActual = 1;
     private int _tamanoPagina = 25;
@@ -523,17 +653,32 @@
     private bool puedeEditar;
     private bool puedeAnular;
 
-    private bool _modalAnulacionAbierto = false;
+    // Modal artículos
+    private bool _mostrarModalArticulos;
+    private string? _busquedaArticulo;
+    private string? _tipoArticulo;
+    private ResultadoPaginado<EntradaDetalleDTO>? _paginaArticulos;
+    private int _paginaArticulosActual = 1;
+    private const int TamanoArticulos = 15;
+    private readonly Dictionary<int, EntradaDetalleDTO> _seleccionados = new();
+    private readonly Dictionary<int, int> _cantidadesModal = new();
+    private CancellationTokenSource? _debounceModal;
+
+    private EntradaDTO? _modalDetalle;
+    private bool _modalAnulacion;
     private EntradaDTO? _itemAAnular;
-    private string _motivoAnulacion = "";
+    private string _motivoAnulacion = string.Empty;
 
-    private Bien? _bienSeleccionado;
-    private string _textoBusquedaBien = string.Empty;
-    private bool _mostrarDropdownBien = false;
-    private List<Bien> _bienesFiltrados = new();
+    private bool _hayFiltrosAvanzados =>
+        !string.IsNullOrEmpty(_filtroTipo) || _filtroFechaDesde.HasValue || _filtroFechaHasta.HasValue;
 
-    private bool _hayFiltrosActivos => !string.IsNullOrEmpty(_filtroTexto) || !string.IsNullOrEmpty(_filtroTipo) || _filtroFechaDesde.HasValue || _filtroFechaHasta.HasValue;
-    private bool _hayFiltrosAvanzados => !string.IsNullOrEmpty(_filtroTipo) || _filtroFechaDesde.HasValue || _filtroFechaHasta.HasValue;
+    private static int ParseInt(ChangeEventArgs e)
+        => int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+
+    private static decimal ParseDec(ChangeEventArgs e)
+        => decimal.TryParse(e.Value?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+
+    private static string DecTexto(decimal v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
     protected override async Task OnInitializedAsync()
     {
@@ -543,118 +688,404 @@
             return;
         }
 
-        puedeCrear  = await Seguridad.TienePermisoAsync("entradas.crear");
-        puedeEditar = await Seguridad.TienePermisoAsync("entradas.editar");
-        puedeAnular = await Seguridad.TienePermisoAsync("entradas.anular");
+        var tCrear = Seguridad.TienePermisoAsync("entradas.crear");
+        var tEditar = Seguridad.TienePermisoAsync("entradas.editar");
+        var tAnular = Seguridad.TienePermisoAsync("entradas.anular");
+        var tProv = ProveedorRepo.ObtenerTodosAsync();
+        var tDep = DependenciaRepo.ObtenerTodasAsync();
+        var tBod = EntradaRepo.ListarBodegasAsync();
 
-        // ✅ Cargamos todos los bienes activos
-        var todosLosBienes = await BienRepo.ObtenerTodosAsync();
-        bienes = todosLosBienes.Where(b => b.Activo).ToList();
-        
-        // ✅ NUEVO: Cargamos las entradas existentes y guardamos los IDs de los bienes que ya ingresaron
-        var entradasExistentes = await EntradaRepo.ObtenerTodasAsync();
-        _bienesConEntradaIds = entradasExistentes.Select(e => e.BienId).ToHashSet();
+        await Task.WhenAll(tCrear, tEditar, tAnular, tProv, tDep, tBod);
 
-        funcionarios = await FuncRepo.ObtenerTodosAsync();
-        proveedores = await ProveedorRepo.ObtenerTodosAsync();
-        _sedes = (await SedeRepo.ObtenerTodasAsync()).ToList();
-        
-        _bienesFiltrados = bienes.Take(20).ToList();
+        puedeCrear = await tCrear;
+        puedeEditar = await tEditar;
+        puedeAnular = await tAnular;
+        proveedores = (await tProv).ToList();
+        _dependencias = (await tDep).ToList();
+        _bodegas = (await tBod).ToList();
 
         await Cargar();
     }
 
     private async Task Cargar()
     {
-        var filtro = new FiltroMovimientoDTO
+        if (_hayFiltrosAvanzados)
         {
-            Texto = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-            Tipo = _filtroTipo,
-            FechaDesde = _filtroFechaDesde,
-            FechaHasta = _filtroFechaHasta
-        };
-
-        if (filtro.HayFiltros)
-            _pagina = await EntradaRepo.ObtenerPaginadoConFiltrosAsync(filtro, _paginaActual, _tamanoPagina);
+            _pagina = await EntradaRepo.ObtenerPaginadoConFiltrosAsync(
+                new FiltroMovimientoDTO
+                {
+                    Texto = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
+                    Tipo = _filtroTipo,
+                    FechaDesde = _filtroFechaDesde,
+                    FechaHasta = _filtroFechaHasta
+                }, _paginaActual, _tamanoPagina);
+        }
         else
-            _pagina = await EntradaRepo.ObtenerPaginadoAsync(_paginaActual, _tamanoPagina, string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto);
+        {
+            _pagina = await EntradaRepo.ObtenerPaginadoAsync(
+                _paginaActual, _tamanoPagina,
+                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto);
+        }
     }
 
-    private void AbrirFormulario()
+    private async Task AbrirFormulario()
     {
+        var anio = DateTime.Today.Year;
+
         entradaDTO = new EntradaDTO
         {
-            FechaEntrada = DateTime.Today,
+            Anio = anio,
+            Fecha = DateTime.Today,
+            FechaExpedicion = DateTime.Today,
             TipoFuente = "FSE",
-            SedeId = Sesion.VeTodasLasSedes ? null : Sesion.SedeId
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId,
+            Recibe = Sesion.UsuarioActual?.NombreCompleto
         };
+
         editando = false;
-        entradaEditandoId = 0;
-        _entradaAntesDeEditar = null;
         _mostrarFormulario = true;
         _mostrarFiltros = false;
+        LimpiarSeleccionArticulos();
 
-        _bienSeleccionado = null;
-        _textoBusquedaBien = string.Empty;
-        _mostrarDropdownBien = false;
-        
-        // ✅ Filtramos la lista inicial para que no salgan los que ya tienen entrada
-        _bienesFiltrados = bienes.Where(b => !_bienesConEntradaIds.Contains(b.Id)).Take(20).ToList();
+        try { _siguienteNumero = await EntradaRepo.ObtenerSiguienteNumeroAsync(anio); }
+        catch { _siguienteNumero = 0; }
+
+        entradaDTO.Numero = _siguienteNumero;
+        StateHasChanged();
     }
 
     private void Cancelar()
     {
         _mostrarFormulario = false;
-        entradaDTO = new EntradaDTO { FechaEntrada = DateTime.Today, TipoFuente = "FSE" };
+        _guardando = false;
+        entradaDTO = new EntradaDTO { Fecha = DateTime.Today, TipoFuente = "FSE" };
         editando = false;
-        entradaEditandoId = 0;
-        _entradaAntesDeEditar = null;
-        _filtroTexto = string.Empty;
-        _bienSeleccionado = null;
-        _textoBusquedaBien = string.Empty;
-        _mostrarDropdownBien = false;
+        LimpiarSeleccionArticulos();
         StateHasChanged();
     }
 
-    private void ToggleFiltros()
+    private void OnProveedorChange()
     {
-        _mostrarFiltros = !_mostrarFiltros;
-        if (_mostrarFiltros && _mostrarFormulario)
+        var p = proveedores.FirstOrDefault(x => x.Id == entradaDTO.ProveedorId);
+        entradaDTO.Proveedor = p?.Nombre;
+        StateHasChanged();
+    }
+
+    // ═══ Modal artículos ═══
+    private async Task AbrirModalArticulos()
+    {
+        _seleccionados.Clear();
+        _cantidadesModal.Clear();
+        _busquedaArticulo = null;
+        _tipoArticulo = null;
+        _paginaArticulosActual = 1;
+        _mostrarModalArticulos = true;
+        await BuscarArticulos();
+    }
+
+    private void CerrarModalArticulos()
+    {
+        _mostrarModalArticulos = false;
+        StateHasChanged();
+    }
+
+    private void LimpiarSeleccionArticulos()
+    {
+        _seleccionados.Clear();
+        _cantidadesModal.Clear();
+        _busquedaArticulo = null;
+        _tipoArticulo = null;
+        _paginaArticulosActual = 1;
+        _resultadosLimpiar();
+    }
+
+    private void _resultadosLimpiar() => _paginaArticulos = null;
+
+    private async Task BuscarArticulos()
+    {
+        _paginaArticulos = await EntradaRepo.BuscarArticulosParaEntradaAsync(
+            _busquedaArticulo, _tipoArticulo, _paginaArticulosActual, TamanoArticulos);
+        StateHasChanged();
+    }
+
+    private async Task BuscarArticulosDesdeCero()
+    {
+        _paginaArticulosActual = 1;
+        await BuscarArticulos();
+    }
+
+    private async Task BuscarArticulosDebounce()
+    {
+        _debounceModal?.Cancel();
+        _debounceModal = new CancellationTokenSource();
+        var token = _debounceModal.Token;
+
+        try
         {
-            _mostrarFormulario = false;
-            entradaDTO = new EntradaDTO { FechaEntrada = DateTime.Today, TipoFuente = "FSE" };
-            editando = false;
-            entradaEditandoId = 0;
-            _entradaAntesDeEditar = null;
-            _bienSeleccionado = null;
-            _textoBusquedaBien = string.Empty;
-            _mostrarDropdownBien = false;
+            await Task.Delay(300, token);
+            if (token.IsCancellationRequested) return;
+            _paginaArticulosActual = 1;
+            await BuscarArticulos();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task CambioPaginaArticulos(int nueva)
+    {
+        if (nueva < 1) return;
+        if (nueva > TotalPaginasArticulos()) return;
+
+        _paginaArticulosActual = nueva;
+        await BuscarArticulos();
+    }
+
+    private int TotalPaginasArticulos()
+    {
+        var total = _paginaArticulos?.TotalRegistros ?? 0;
+        return total == 0 ? 1 : (int)Math.Ceiling(total / (double)TamanoArticulos);
+    }
+
+    private void ToggleSeleccion(EntradaDetalleDTO art, ChangeEventArgs e)
+    {
+        if (e.Value is bool b && b) _seleccionados[art.BienId] = art;
+        else _seleccionados.Remove(art.BienId);
+    }
+
+    private int CantidadDe(int bienId)
+        => _cantidadesModal.TryGetValue(bienId, out var c) && c > 0 ? c : 1;
+
+    private void SetCantidadModal(int bienId, ChangeEventArgs e)
+    {
+        var v = ParseInt(e);
+        _cantidadesModal[bienId] = v > 0 ? v : 1;
+    }
+
+    private async Task AsignarSeleccionados()
+    {
+        try
+        {
+            foreach (var art in _seleccionados.Values)
+            {
+                var cant = CantidadDe(art.BienId);
+
+                if (editando)
+                {
+                    await EntradaRepo.AgregarLineaAsync(entradaDTO.Id, new EntradaDetalleDTO
+                    {
+                        BienId = art.BienId,
+                        Descripcion = art.BienNombre ?? art.Descripcion ?? string.Empty,
+                        TipoBien = art.TipoBien ?? "devolutivo",
+                        Cantidad = cant,
+                        ValorUnitario = art.ValorUnitario,
+                        Iva = 0
+                    });
+                }
+                else
+                {
+                    var ex = entradaDTO.Lineas.FirstOrDefault(l => l.BienId == art.BienId);
+                    if (ex is not null)
+                    {
+                        ex.Cantidad += cant;
+                    }
+                    else
+                    {
+                        entradaDTO.Lineas.Add(new EntradaDetalleDTO
+                        {
+                            BienId = art.BienId,
+                            BienCodigo = art.BienCodigo,
+                            BienNombre = art.BienNombre,
+                            Descripcion = art.BienNombre ?? art.Descripcion ?? string.Empty,
+                            UnidadMedida = art.UnidadMedida,
+                            TipoBien = art.TipoBien ?? "devolutivo",
+                            Cantidad = cant,
+                            ValorUnitario = art.ValorUnitario,
+                            Iva = 0
+                        });
+                    }
+                }
+            }
+
+            if (editando)
+            {
+                var full = await EntradaRepo.ObtenerPorIdAsync(entradaDTO.Id);
+                if (full is not null)
+                {
+                    entradaDTO.Lineas = full.Lineas;
+                    entradaDTO.ValorTotal = full.ValorTotal;
+                }
+            }
+
+            _seleccionados.Clear();
+            _cantidadesModal.Clear();
+            _mostrarModalArticulos = false;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(ex.Message);
         }
     }
 
-    private async Task AplicarFiltrosAvanzados()
+    // ═══ Líneas ═══
+    private async Task QuitarLinea(EntradaDetalleDTO linea)
+    {
+        if (!editando)
+        {
+            entradaDTO.Lineas.Remove(linea);
+            StateHasChanged();
+            return;
+        }
+
+        var ok = await Confirm.Peligroso("¿Quitar '" + linea.Descripcion + "'? Se ajustará el total y el kárdex si es consumo.");
+        if (!ok) return;
+
+        try
+        {
+            await EntradaRepo.EliminarLineaAsync(linea.Id, "Retiro desde edición del documento");
+
+            var full = await EntradaRepo.ObtenerPorIdAsync(entradaDTO.Id);
+            if (full is not null)
+            {
+                entradaDTO.Lineas = full.Lineas;
+                entradaDTO.ValorTotal = full.ValorTotal;
+            }
+
+            Toast.Exito("Ítem retirado.");
+            StateHasChanged();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private void CambiarCantidad(EntradaDetalleDTO linea, ChangeEventArgs e)
+    {
+        var v = ParseInt(e);
+        if (v > 0) linea.Cantidad = v;
+        StateHasChanged();
+    }
+
+    private void CambiarValor(EntradaDetalleDTO linea, ChangeEventArgs e)
+    {
+        var v = ParseDec(e);
+        if (v >= 0) linea.ValorUnitario = v;
+        StateHasChanged();
+    }
+
+    private void CambiarIva(EntradaDetalleDTO linea, ChangeEventArgs e)
+    {
+        var v = ParseDec(e);
+        if (v >= 0 && v <= 100) linea.Iva = v;
+        StateHasChanged();
+    }
+
+    private async Task Guardar()
+    {
+        if (_guardando) return;
+        if (!editando && !puedeCrear) { Toast.Error("No tiene permiso."); return; }
+        if (editando && !puedeEditar) { Toast.Error("No tiene permiso."); return; }
+
+        _guardando = true;
+
+        try
+        {
+            if (entradaDTO.ProveedorId.HasValue)
+                entradaDTO.Proveedor = proveedores.FirstOrDefault(p => p.Id == entradaDTO.ProveedorId.Value)?.Nombre;
+
+            entradaDTO.Recibe = Sesion.UsuarioActual?.NombreCompleto;
+
+            if (editando)
+            {
+                await EntradaRepo.ActualizarDocumentoAsync(entradaDTO);
+                Toast.Exito("Cabecera actualizada.");
+            }
+            else
+            {
+                await EntradaRepo.CrearDocumentoAsync(entradaDTO);
+                Toast.Exito("Entrada N° " + _siguienteNumero + " registrada con " + entradaDTO.Lineas.Count + " ítems.");
+            }
+
+            _mostrarFormulario = false;
+            entradaDTO = new EntradaDTO { Fecha = DateTime.Today, TipoFuente = "FSE" };
+            editando = false;
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(ex.Message);
+        }
+        finally
+        {
+            _guardando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task VerDetalle(int id)
+    {
+        try { _modalDetalle = await EntradaRepo.ObtenerPorIdAsync(id); }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        StateHasChanged();
+    }
+
+    private async Task Editar(int id)
+    {
+        if (!puedeEditar) return;
+
+        var full = await EntradaRepo.ObtenerPorIdAsync(id);
+        if (full is null) { Toast.Error("No se encontró la entrada."); return; }
+
+        entradaDTO = full;
+        editando = true;
+        _mostrarFormulario = true;
+        _mostrarFiltros = false;
+        LimpiarSeleccionArticulos();
+        StateHasChanged();
+    }
+
+    private void IntentarAnular(EntradaDTO e)
+    {
+        if (!puedeAnular) { Toast.Error("No tiene permiso."); return; }
+        _itemAAnular = e;
+        _motivoAnulacion = string.Empty;
+        _modalAnulacion = true;
+    }
+
+    private void CancelarAnulacion()
+    {
+        _modalAnulacion = false;
+        _itemAAnular = null;
+        _motivoAnulacion = string.Empty;
+    }
+
+    private async Task ConfirmarAnulacion()
+    {
+        if (_itemAAnular is null) return;
+
+        try
+        {
+            await EntradaRepo.AnularAsync(_itemAAnular.Id, _motivoAnulacion);
+            Toast.Exito("Entrada anulada.");
+            CancelarAnulacion();
+            await Cargar();
+            StateHasChanged();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private void ToggleFiltros() => _mostrarFiltros = !_mostrarFiltros;
+
+    private async Task AplicarFiltros()
     {
         _paginaActual = 1;
         await Cargar();
         StateHasChanged();
     }
-
-    private async Task LimpiarTodosLosFiltros()
-    {
-        _filtroTexto = string.Empty; _filtroTipo = null; _filtroFechaDesde = null; _filtroFechaHasta = null;
-        _paginaActual = 1;
-        await Cargar();
-        StateHasChanged();
-    }
-
-    private async Task CambioPagina(int nuevaPagina) { _paginaActual = nuevaPagina; await Cargar(); StateHasChanged(); }
-    private async Task CambioTamano(int nuevoTamano) { _tamanoPagina = nuevoTamano; _paginaActual = 1; await Cargar(); StateHasChanged(); }
 
     private async Task BuscarConDebounce()
     {
         _debounceCts?.Cancel();
         _debounceCts = new CancellationTokenSource();
         var token = _debounceCts.Token;
+
         try
         {
             await Task.Delay(350, token);
@@ -666,177 +1097,25 @@
         catch (TaskCanceledException) { }
     }
 
-    private async Task LimpiarFiltro() { _filtroTexto = string.Empty; _paginaActual = 1; await Cargar(); StateHasChanged(); }
-
-    private void OnBusquedaBienFocus() { _mostrarDropdownBien = true; if (string.IsNullOrWhiteSpace(_textoBusquedaBien)) _bienesFiltrados = bienes.Where(b => !_bienesConEntradaIds.Contains(b.Id)).Take(20).ToList(); else FiltrarBienes(); }
-    private void OnBusquedaBienInput(ChangeEventArgs e) { _textoBusquedaBien = e.Value?.ToString() ?? string.Empty; _mostrarDropdownBien = true; if (string.IsNullOrWhiteSpace(_textoBusquedaBien)) _bienesFiltrados = bienes.Where(b => !_bienesConEntradaIds.Contains(b.Id)).Take(20).ToList(); else FiltrarBienes(); }
-
-    private void FiltrarBienes()
+    private async Task LimpiarFiltro()
     {
-        var filtro = _textoBusquedaBien.Trim().ToLowerInvariant();
-        // ✅ NUEVO: Filtramos por los que NO tienen entrada y luego por texto
-        _bienesFiltrados = bienes
-            .Where(b => !_bienesConEntradaIds.Contains(b.Id))
-            .Where(b => (b.Codigo?.ToLowerInvariant().Contains(filtro) ?? false) || (b.Nombre?.ToLowerInvariant().Contains(filtro) ?? false))
-            .OrderBy(b => b.Codigo).ToList();
-    }
-
-    private void OnBusquedaBienKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") { _mostrarDropdownBien = false; return; }
-        if (e.Key == "Enter" && _mostrarDropdownBien && _bienesFiltrados.Count > 0) SeleccionarBienEntrada(_bienesFiltrados[0]);
-    }
-
-    private void LimpiarBusquedaBien() { _textoBusquedaBien = string.Empty; _bienesFiltrados = bienes.Where(b => !_bienesConEntradaIds.Contains(b.Id)).Take(20).ToList(); _mostrarDropdownBien = true; }
-    
-    // ✅ BUG 1 y 2 CORREGIDOS: Autocompletar Valor y Sede
-    private void SeleccionarBienEntrada(Bien bien) 
-    { 
-        _bienSeleccionado = bien; 
-        entradaDTO.BienId = bien.Id; 
-        
-        // Autocompletar el valor
-        if (bien.ValorAdquisicion > 0)
-        {
-            entradaDTO.Valor = bien.ValorAdquisicion;
-        }
-
-        // Autocompletar la sede (solo si el usuario tiene permisos para ver todas las sedes)
-        if (Sesion.VeTodasLasSedes && bien.SedeId.HasValue)
-        {
-            entradaDTO.SedeId = bien.SedeId;
-        }
-
-        _textoBusquedaBien = string.Empty; 
-        _bienesFiltrados = new List<Bien>(); 
-        _mostrarDropdownBien = false; 
-        StateHasChanged(); 
-    }
-    
-    private void CambiarBien() { _bienSeleccionado = null; entradaDTO.BienId = 0; _textoBusquedaBien = string.Empty; _bienesFiltrados = bienes.Where(b => !_bienesConEntradaIds.Contains(b.Id)).Take(20).ToList(); _mostrarDropdownBien = true; StateHasChanged(); }
-
-    private async Task Guardar()
-    {
-        if (!editando && !puedeCrear) { Toast.Error("No tiene permiso."); return; }
-        if (editando && !puedeEditar) { Toast.Error("No tiene permiso."); return; }
-        if (entradaDTO.BienId <= 0) { Toast.Error("Debe seleccionar un bien."); return; }
-
-        // ✅ BARRERA DE SEGURIDAD: Validamos en la base de datos antes de guardar (solo si es nueva entrada)
-        if (!editando)
-        {
-            var yaTieneEntrada = await EntradaRepo.BienTieneEntradaAsync(entradaDTO.BienId);
-            if (yaTieneEntrada)
-            {
-                Toast.Error("Este bien ya tiene una entrada registrada. Para moverlo a otra sede, use el módulo de Traslados.");
-                return;
-            }
-        }
-
-        if (!Sesion.VeTodasLasSedes)
-            entradaDTO.SedeId = Sesion.SedeId;
-        
-        if (entradaDTO.SedeId == null)
-        {
-            Toast.Error("Debe seleccionar una Sede.");
-            return;
-        }
-
-        try
-        {
-            if (editando)
-            {
-                var antes = _entradaAntesDeEditar is null ? null : new { _entradaAntesDeEditar.BienId, _entradaAntesDeEditar.TipoFuente, _entradaAntesDeEditar.NumeroFactura, _entradaAntesDeEditar.FechaEntrada, _entradaAntesDeEditar.Valor, _entradaAntesDeEditar.ProveedorId, _entradaAntesDeEditar.FuncionarioRecibeId, _entradaAntesDeEditar.Observaciones, _entradaAntesDeEditar.SedeId };
-                await EntradaRepo.ActualizarAsync(entradaDTO);
-                await Auditoria.RegistrarEdicionAsync(modulo: "entradas", objetoTipo: "Entrada", objetoId: entradaDTO.Id, objetoCodigo: entradaDTO.NumeroFactura, objetoDescripcion: $"Entrada de {entradaDTO.TipoFuente}", antes: antes, despues: new { entradaDTO.BienId, entradaDTO.TipoFuente, entradaDTO.NumeroFactura, entradaDTO.FechaEntrada, entradaDTO.Valor, entradaDTO.ProveedorId, entradaDTO.FuncionarioRecibeId, entradaDTO.Observaciones, entradaDTO.SedeId }, motivo: "Edición de entrada");
-                Toast.Exito("Entrada actualizada correctamente");
-                _filtroTexto = string.Empty;
-                await Cargar();
-                StateHasChanged();
-            }
-            else
-            {
-                await EntradaRepo.CrearAsync(entradaDTO);
-                await Auditoria.RegistrarCreacionAsync(modulo: "entradas", objetoTipo: "Entrada", objetoId: entradaDTO.Id, objetoCodigo: entradaDTO.NumeroFactura, objetoDescripcion: $"Entrada de {entradaDTO.TipoFuente}", despues: new { entradaDTO.BienId, entradaDTO.TipoFuente, entradaDTO.NumeroFactura, entradaDTO.FechaEntrada, entradaDTO.Valor, entradaDTO.ProveedorId, entradaDTO.FuncionarioRecibeId, entradaDTO.Observaciones, entradaDTO.SedeId });
-                Toast.Exito($"Entrada '{entradaDTO.NumeroFactura}' creada. Puede continuar.");
-
-                // ✅ NUEVO: Al crear, agregamos el bien a la lista negra para que no vuelva a salir
-                _bienesConEntradaIds.Add(entradaDTO.BienId);
-
-                var tipoFuenteActual = entradaDTO.TipoFuente;
-                var proveedorActual = entradaDTO.ProveedorId;
-                var fechaActual = entradaDTO.FechaEntrada;
-                var sedeActual = entradaDTO.SedeId;
-
-                entradaDTO = new EntradaDTO { FechaEntrada = fechaActual, TipoFuente = tipoFuenteActual, ProveedorId = proveedorActual, SedeId = sedeActual };
-                _bienSeleccionado = null;
-                _textoBusquedaBien = string.Empty;
-                _mostrarDropdownBien = false;
-                
-                // ✅ NUEVO: Refrescamos el dropdown con la nueva lista negra
-                _bienesFiltrados = bienes.Where(b => !_bienesConEntradaIds.Contains(b.Id)).Take(20).ToList();
-                
-                try { await JS.InvokeVoidAsync("eval", "setTimeout(() => { const el = document.querySelector('.bien-buscador-input input'); if (el) el.focus(); }, 100);"); } catch { }
-                await Cargar();
-                StateHasChanged();
-            }
-        }
-        catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "la entrada", "guardar"); }
-    }
-
-    private void Editar(EntradaDTO e)
-    {
-        if (!puedeEditar) return;
-        editando = true;
-        entradaEditandoId = e.Id;
-        _entradaAntesDeEditar = e;
-        _mostrarFormulario = true;
-        _mostrarFiltros = false;
-        entradaDTO = new EntradaDTO {
-            Id = e.Id, BienId = e.BienId, TipoFuente = e.TipoFuente, NumeroFactura = e.NumeroFactura,
-            FechaEntrada = e.FechaEntrada, Valor = e.Valor, ProveedorId = e.ProveedorId, Proveedor = e.Proveedor,
-            FuncionarioRecibeId = e.FuncionarioRecibeId, Observaciones = e.Observaciones, SedeId = e.SedeId
-        };
-        _bienSeleccionado = bienes.FirstOrDefault(b => b.Id == e.BienId);
-        _textoBusquedaBien = string.Empty;
-        _mostrarDropdownBien = false;
-        _bienesFiltrados = bienes.Take(20).ToList();
         _filtroTexto = string.Empty;
+        _paginaActual = 1;
+        await Cargar();
         StateHasChanged();
     }
 
-    private async Task IntentarAnular(EntradaDTO e)
+    private async Task LimpiarTodosLosFiltros()
     {
-        if (!puedeAnular) { Toast.Error("No tiene permiso."); return; }
-        try {
-            var esUltima = await EntradaRepo.EsUltimaEntradaAsync(e.Id);
-            if (!esUltima) { Toast.Warning("No se puede anular: hay entradas o movimientos posteriores."); return; }
-        } catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "la entrada", "verificar"); return; }
-        _itemAAnular = e;
-        _motivoAnulacion = "";
-        _modalAnulacionAbierto = true;
+        _filtroTexto = string.Empty;
+        _filtroTipo = null;
+        _filtroFechaDesde = null;
+        _filtroFechaHasta = null;
+        _paginaActual = 1;
+        await Cargar();
         StateHasChanged();
     }
 
-    private void CancelarAnulacion() { _modalAnulacionAbierto = false; _itemAAnular = null; _motivoAnulacion = ""; }
-
-    private async Task ConfirmarAnulacionAsync()
-    {
-        if (_itemAAnular is null) return;
-        if (string.IsNullOrWhiteSpace(_motivoAnulacion)) { Toast.Warning("Debe ingresar un motivo."); return; }
-        try {
-            await EntradaRepo.AnularAsync(_itemAAnular.Id, _motivoAnulacion);
-            await Auditoria.RegistrarAnulacionAsync(modulo: "entradas", objetoTipo: "Entrada", objetoId: _itemAAnular.Id, objetoCodigo: _itemAAnular.NumeroFactura, objetoDescripcion: $"Anulación de entrada para '{_itemAAnular.BienNombre}'", antes: new { _itemAAnular.BienId, _itemAAnular.TipoFuente, _itemAAnular.NumeroFactura, _itemAAnular.Valor, Anulada = false }, despues: new { Anulada = true, Motivo = _motivoAnulacion, AnuladaPor = Sesion.UsuarioActual?.Id, AnuladaFecha = DateTime.Now }, motivo: _motivoAnulacion);
-            Toast.Exito("Entrada anulada correctamente.");
-            
-            // ✅ NUEVO: Al anular una entrada, el bien vuelve a estar disponible para una nueva entrada
-            if (_itemAAnular.BienId > 0)
-            {
-                _bienesConEntradaIds.Remove(_itemAAnular.BienId);
-            }
-
-            CancelarAnulacion();
-            await Cargar();
-            StateHasChanged();
-        } catch (InvalidOperationException iex) { Toast.Warning(iex.Message); } catch (Exception ex) { ErrorHelper.Mostrar(Toast, ex, "la entrada", "anular"); }
-    }
+    private async Task CambioPagina(int p) { _paginaActual = p; await Cargar(); StateHasChanged(); }
+    private async Task CambioTamano(int t) { _tamanoPagina = t; _paginaActual = 1; await Cargar(); StateHasChanged(); }
 }

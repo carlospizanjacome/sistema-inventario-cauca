@@ -10,9 +10,9 @@
 @inject IImportacionRepository ImpRepo
 @inject IBienRepository BienRepo
 @inject ICategoriaRepository CategoriaRepo
-@inject IAulaRepository AulaRepo
+@inject IUbicacionRepository UbicacionRepo
 @inject IFuncionarioRepository FuncRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject ExcelImportService ExcelService
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
@@ -226,13 +226,13 @@
             else
             {
                 @* ⬇️ SELECTOR DE SEDE (Solo visible para Rector/Admin) ⬇️ *@
-                @if (Sesion.VeTodasLasSedes)
+                @if (Sesion.VeTodasLasDependencias)
                 {
                     <div class="form-group" style="margin-bottom: 16px; max-width: 400px;">
                         <label>Sede destino de la importación *</label>
-                        <select @bind="_sedeSeleccionada" class="form-select">
+                        <select @bind="_dependenciaseleccionada" class="form-select">
                             <option value="">— Seleccione sede —</option>
-                            @foreach (var s in _sedes)
+                            @foreach (var s in _dependencias)
                             {
                                 <option value="@s.Id">@s.Nombre</option>
                             }
@@ -334,7 +334,7 @@
                     </button>
                     <button class="btn-import-next"
                             @onclick="IrAPaso4"
-                            disabled="@(importables == 0 || _filasError > 0 || (Sesion.VeTodasLasSedes && !_sedeSeleccionada.HasValue))">
+                            disabled="@(importables == 0 || _filasError > 0 || (Sesion.VeTodasLasDependencias && !_dependenciaseleccionada.HasValue))">
                         <i class="bi bi-play-fill"></i> Importar @importables bien(es)
                     </button>
                 </div>
@@ -454,8 +454,8 @@
     private int _progresoImportacion = 0;
     private ResultadoImportacionDTO? _resultado;
 
-    private List<SedeDTO> _sedes = new();
-    private int? _sedeSeleccionada;
+    private List<DependenciaDTO> _dependencias = new();
+    private int? _dependenciaseleccionada;
 
     protected override async Task OnInitializedAsync()
     {
@@ -465,14 +465,14 @@
             return;
         }
 
-        if (Sesion.VeTodasLasSedes)
+        if (Sesion.VeTodasLasDependencias)
         {
-            _sedes = (await SedeRepo.ObtenerTodasAsync()).ToList();
-            if (_sedes.Any()) _sedeSeleccionada = _sedes.First().Id;
+            _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
+            if (_dependencias.Any()) _dependenciaseleccionada = _dependencias.First().Id;
         }
         else
         {
-            _sedeSeleccionada = Sesion.SedeId;
+            _dependenciaseleccionada = Sesion.DependenciaId;
         }
     }
 
@@ -600,7 +600,7 @@
             var resultado = await ExcelService.PersistirBienesAsync(
                 _filasProcesadas,
                 importacionId,
-                _sedeSeleccionada,
+                _dependenciaseleccionada,
                 onProgreso: (completadas) =>
                 {
                     var pct = totalImportables > 0
@@ -633,7 +633,7 @@
                     FilasConWarning = resultado.FilasConWarning,
                     FilasConError = resultado.FilasConError,
                     Total = _filasProcesadas.Count,
-                    SedeId = _sedeSeleccionada
+                    DependenciaId = _dependenciaseleccionada
                 }
             );
 
@@ -663,13 +663,13 @@
         _resultado = null;
         _progresoImportacion = 0;
 
-        if (Sesion.VeTodasLasSedes)
+        if (Sesion.VeTodasLasDependencias)
         {
-            _sedeSeleccionada = _sedes.FirstOrDefault()?.Id;
+            _dependenciaseleccionada = _dependencias.FirstOrDefault()?.Id;
         }
         else
         {
-            _sedeSeleccionada = Sesion.SedeId;
+            _dependenciaseleccionada = Sesion.DependenciaId;
         }
 
         StateHasChanged();

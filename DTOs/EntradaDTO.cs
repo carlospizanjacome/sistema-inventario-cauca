@@ -6,47 +6,64 @@ public class EntradaDTO
 {
     public int Id { get; set; }
 
-    [Required(ErrorMessage = "El bien es obligatorio")]
-    public int BienId { get; set; }
+    // ── Documento ──
+    public int? Numero { get; set; }
+    public int Anio { get; set; } = DateTime.Today.Year;
 
     [Required(ErrorMessage = "El tipo de fuente es obligatorio")]
     [StringLength(30)]
     public string TipoFuente { get; set; } = "FSE";
 
     [StringLength(50)]
-    public string? NumeroFactura { get; set; }
+    public string? Factura { get; set; }
 
-    [Required(ErrorMessage = "La fecha de entrada es obligatoria")]
-    public DateTime? FechaEntrada { get; set; } = DateTime.Today;
+    [Required(ErrorMessage = "La fecha es obligatoria")]
+    public DateTime? Fecha { get; set; } = DateTime.Today;
 
-    public decimal Valor { get; set; }
+    public DateTime? FechaExpedicion { get; set; }
+    public DateTime? FechaVencimiento { get; set; }
+
+    [Range(0, double.MaxValue, ErrorMessage = "El valor de la factura no puede ser negativo")]
+    public decimal ValorFactura { get; set; }
+
+    // ── Proveedor: FK + snapshot en texto ──
+    public int? ProveedorId { get; set; }
 
     [StringLength(200)]
     public string? Proveedor { get; set; }
 
+    public string? ProveedorNit { get; set; }
+    public string? ProveedorNombre { get; set; }
+
+    // ── Centro de costos y bodega ──
+    public int? DependenciaId { get; set; }
+    public string? DependenciaNombre { get; set; }
+
+    public int? BodegaId { get; set; }
+    public string? BodegaNombre { get; set; }
+
+    // ── Recibe ──
     public int? FuncionarioRecibeId { get; set; }
+
+    [StringLength(200)]
+    public string? Recibe { get; set; }
+
+    public string? FuncionarioNombre { get; set; }
 
     public string? Observaciones { get; set; }
 
-    // ═══════════════════════════════════════════════════════════
-    // PROPIEDADES DE SOFT-DELETE (ANULACIÓN)
-    // ═══════════════════════════════════════════════════════════
-    public bool Anulada { get; set; }
-    public int? AnuladaPor { get; set; }
-    public DateTime? AnuladaFecha { get; set; }
-    public string? AnuladaMotivo { get; set; }
-    // ═══════════════════════════════════════════════════════════
+    public decimal ValorTotal { get; set; }
 
-    // ── Navegación (read-only) ──
-    public string? BienCodigo { get; set; }
-    public string? BienNombre { get; set; }
-    public string? FuncionarioNombre { get; set; }
+    public string Estado { get; set; } = "registrada";   // 'registrada' | 'anulada'
+    public bool Anulada => string.Equals(Estado, "anulada", StringComparison.OrdinalIgnoreCase);
 
-    public int? ProveedorId { get; set; }
-    public string? ProveedorNombre { get; set; }
-
+    // Compatibilidad con código existente (no se persiste)
     public int InstitucionId { get; set; }
 
-    public int? SedeId { get; set; }
-    public string? SedeNombre { get; set; }
+    // ── Líneas ──
+    public List<EntradaDetalleDTO> Lineas { get; set; } = new();
+
+    public int TotalLineas { get; set; }
+
+    public decimal SumaLineas => Math.Round(Lineas.Sum(l => l.ValorTotal), 2);
 }

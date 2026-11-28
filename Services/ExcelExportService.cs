@@ -101,7 +101,9 @@ public class ExcelExportService
             ws.Cell(fila, 13).Style.NumberFormat.Format = "#,##0.00";
             ws.Cell(fila, 14).Value = b.ValorNeto;
             ws.Cell(fila, 14).Style.NumberFormat.Format = "#,##0.00";
-            ws.Cell(fila, 15).Value = b.AulaNombre ?? b.Ubicacion ?? "";
+
+            // ✅ CAMBIADO: De AulaNombre a UbicacionNombre
+            ws.Cell(fila, 15).Value = b.UbicacionNombre ?? b.Ubicacion ?? "";
             ws.Cell(fila, 16).Value = b.FuncionarioNombre ?? b.Responsable ?? "";
             ws.Cell(fila, 17).Value = b.Activo ? "Sí" : "No";
 

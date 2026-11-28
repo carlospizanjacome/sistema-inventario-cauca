@@ -15,12 +15,12 @@
 @inject IUsuarioRepository UsuarioRepository
 @inject IRolRepository RolRepository
 @inject IInstitucionRepository InstRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject UsuarioSesionService Sesion
 @inject ToastService Toast
 @inject ConfirmService Confirm
 
-<PageTitle>Usuarios · Almacén</PageTitle>
+<PageTitle>Usuarios · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud">
 
@@ -95,7 +95,7 @@
                         <label>Correo Electrónico *</label>
                         <div class="input-icon">
                             <i class="bi bi-envelope-fill"></i>
-                            <InputText class="form-control" type="email" @bind-Value="usuarioDTO.Email" placeholder="correo@ejemplo.com" />
+                            <InputText class="form-control" type="email" @bind-Value="usuarioDTO.Email" placeholder="correo@popayan.gov.co" />
                         </div>
                         <ValidationMessage For="@(() => usuarioDTO.Email)" />
                     </div>
@@ -128,7 +128,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Institución</label>
+                        <label>Entidad</label>
                         <div class="input-icon">
                             <i class="bi bi-building"></i>
                             <InputSelect class="form-control" @bind-Value="usuarioDTO.InstitucionId"
@@ -142,32 +142,32 @@
                         </div>
                         @if (!Sesion.EsSuperAdmin)
                         {
-                            <small class="form-hint">Solo puede crear usuarios en su institución</small>
+                            <small class="form-hint">Solo puede crear usuarios en su entidad</small>
                         }
                     </div>
 
                     <div class="form-group">
-                        <label>Sede @(!Sesion.EsSuperAdmin ? "*" : "")</label>
+                        <label>Dependencia @(!Sesion.EsSuperAdmin ? "*" : "")</label>
                         <div class="input-icon">
                             <i class="bi bi-geo-alt-fill"></i>
-                            <InputSelect class="form-control" @bind-Value="usuarioDTO.SedeId">
+                            <InputSelect class="form-control" @bind-Value="usuarioDTO.DependenciaId">
                                 @if (Sesion.EsSuperAdmin)
                                 {
-                                    <option value="">— Sin sede (global) —</option>
+                                    <option value="">— Sin Dependencia (global) —</option>
                                 }
                                 else
                                 {
-                                    <option value="">— Seleccione sede —</option>
+                                    <option value="">— Seleccione Dependencia —</option>
                                 }
-                                @foreach (var sede in _sedes)
+                                @foreach (var dependencia in _dependencias)
                                 {
-                                    <option value="@sede.Id">@sede.Nombre</option>
+                                    <option value="@dependencia.Id">@dependencia.Nombre</option>
                                 }
                             </InputSelect>
                         </div>
                         @if (!Sesion.EsSuperAdmin)
                         {
-                            <small class="form-hint">La sede es obligatoria</small>
+                            <small class="form-hint">La dependencia es obligatoria</small>
                         }
                     </div>
                 </div>
@@ -184,7 +184,7 @@
             </EditForm>
         </div>
     }
-    
+
     @* ═══════════════ CARD TABLE ═══════════════ *@
     <div class="card-table">
 
@@ -192,7 +192,7 @@
             <div class="filtro-busqueda">
                 <i class="bi bi-search"></i>
                 <input type="text"
-                       placeholder="Buscar por nombre, email, rol o sede…"
+                       placeholder="Buscar por nombre, email, rol o Dependencia…"
                        value="@_filtroTexto"
                        @oninput="OnFiltroInput" />
                 @if (!string.IsNullOrEmpty(_filtroTexto))
@@ -218,8 +218,8 @@
                         <th>Usuario</th>
                         <th>Email</th>
                         <th>Rol</th>
-                        <th>Institución</th>
-                        <th>Sede</th>
+                        <th>Entidad</th>
+                        <th>Dependencia</th>
                         <th class="text-center">Estado</th>
                         <th class="text-center" style="width: 120px;">Acciones</th>
                     </tr>
@@ -273,14 +273,14 @@
                                     }
                                     else
                                     {
-                                        <span class="text-secondary">@(usuario.InstitucionNombre ?? "Sin institución")</span>
+                                        <span class="text-secondary">@(usuario.InstitucionNombre ?? "Sin entidad")</span>
                                     }
                                 </td>
                                 <td>
-                                    @if (!string.IsNullOrWhiteSpace(usuario.SedeNombre))
+                                    @if (!string.IsNullOrWhiteSpace(usuario.DependenciaNombre))
                                     {
-                                        <span class="badge-sede">
-                                            <i class="bi bi-geo-alt-fill"></i> @usuario.SedeNombre
+                                        <span class="badge-dependencia">
+                                            <i class="bi bi-geo-alt-fill"></i> @usuario.DependenciaNombre
                                         </span>
                                     }
                                     else
@@ -335,7 +335,7 @@
 
     private IEnumerable<Rol>? roles;
     private List<InstitucionDTO> _instituciones = new();
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
 
     private string _filtroTexto = string.Empty;
     private IEnumerable<Usuario>? _usuariosFiltrados;
@@ -372,7 +372,7 @@
             if (inst != null) _instituciones = new List<InstitucionDTO> { inst };
         }
 
-        _sedes = (await SedeRepo.ObtenerTodasAsync()).ToList();
+        _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
     }
 
     // ═══════════ CARGA ═══════════
@@ -402,7 +402,7 @@
                 (u.Email?.ToLower().Contains(f) ?? false) ||
                 (u.NombreRol?.ToLower().Contains(f) ?? false) ||
                 (u.InstitucionNombre?.ToLower().Contains(f) ?? false) ||
-                (u.SedeNombre?.ToLower().Contains(f) ?? false)
+                (u.DependenciaNombre?.ToLower().Contains(f) ?? false)
             );
         }
     }
@@ -426,7 +426,7 @@
         {
             Activo = true,
             InstitucionId = Sesion.EsSuperAdmin ? 0 : Sesion.InstitucionId,
-            SedeId = Sesion.EsSuperAdmin ? null : Sesion.SedeId
+            DependenciaId = Sesion.EsSuperAdmin ? null : Sesion.DependenciaId
         };
         editando = false;
         usuarioEditandoId = 0;
@@ -460,17 +460,17 @@
             return;
         }
 
-        // Validación 2: sede obligatoria (excepto Super-Admin)
-        if (!Sesion.EsSuperAdmin && usuarioDTO.SedeId == null)
+        // Validación 2: Dependencia obligatoria (excepto Super-Admin)
+        if (!Sesion.EsSuperAdmin && usuarioDTO.DependenciaId == null)
         {
-            Toast.Error("La sede es obligatoria. Seleccione una sede para el usuario.");
+            Toast.Error("La Dependencia es obligatoria. Seleccione una Dependencia para el usuario.");
             return;
         }
 
         // Validación 3: institución obligatoria (excepto Super-Admin)
         if (!Sesion.EsSuperAdmin && usuarioDTO.InstitucionId <= 0)
         {
-            Toast.Error("La institución es obligatoria.");
+            Toast.Error("La entidad es obligatoria.");
             return;
         }
 
@@ -488,7 +488,7 @@
                     RolId = usuarioDTO.RolId,
                     InstitucionId = usuarioDTO.InstitucionId,
                     EsSuperAdmin = false,
-                    SedeId = usuarioDTO.SedeId
+                    DependenciaId = usuarioDTO.DependenciaId
                 };
 
                 await UsuarioRepository.ActualizarAsync(usuarioActualizar);
@@ -505,7 +505,7 @@
                     RolId = usuarioDTO.RolId,
                     InstitucionId = usuarioDTO.InstitucionId,
                     EsSuperAdmin = false,
-                    SedeId = usuarioDTO.SedeId
+                    DependenciaId = usuarioDTO.DependenciaId
                 };
 
                 await UsuarioRepository.CrearAsync(usuario);
@@ -513,14 +513,14 @@
 
                 var institucionActual = usuarioDTO.InstitucionId;
                 var rolActual = usuarioDTO.RolId;
-                var sedeActual = usuarioDTO.SedeId;
+                var sedeActual = usuarioDTO.DependenciaId;
 
                 usuarioDTO = new UsuarioDTO
                 {
                     Activo = true,
                     InstitucionId = institucionActual,
                     RolId = rolActual,
-                    SedeId = sedeActual
+                    DependenciaId = sedeActual
                 };
 
                 try
@@ -559,7 +559,7 @@
             RolId = usuario.RolId,
             Password = string.Empty,
             InstitucionId = usuario.InstitucionId,
-            SedeId = usuario.SedeId
+            DependenciaId = usuario.DependenciaId
         };
 
         _filtroTexto = string.Empty;

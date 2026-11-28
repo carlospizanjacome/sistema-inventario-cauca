@@ -95,7 +95,7 @@ public class FilaImportacionDTO
     public string? Modelo { get; set; }
     public string? Serie { get; set; }
     public string? EstadoFisico { get; set; }
-    public string? AulaNombre { get; set; }
+    public string? UbicacionNombre { get; set; }
     public int? AulaId { get; set; }
     public string? FuncionarioNombre { get; set; }
     public int? FuncionarioId { get; set; }

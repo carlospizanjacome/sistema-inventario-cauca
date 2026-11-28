@@ -4,8 +4,8 @@
     public string InstitucionNombre { get; set; } = "";
     public string? InstitucionNit { get; set; }
     public string? CodigoDane { get; set; }
-    public int SedeId { get; set; }
-    public string SedeNombre { get; set; } = "";
+    public int DependenciaId { get; set; }
+    public string DependenciaNombre { get; set; } = "";
 
     public int TotalBienes { get; set; }
     public int TotalDevolutivos { get; set; }

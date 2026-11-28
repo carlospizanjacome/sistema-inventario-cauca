@@ -44,7 +44,7 @@ public class ExcelImportService
         ["modelo"] = new[] { "modelo", "referencia" },
         ["serie"] = new[] { "serie", "serial", "n_serie", "no_serie", "imei" },
         ["estado_fisico"] = new[] { "estado", "estado_fisico", "condicion" },
-        ["aula"] = new[] { "aula", "ubicacion", "salon", "espacio", "dependencia" },
+        ["ubicacion"] = new[] { "ubicacion", "aula", "salon", "espacio", "dependencia", "oficina" },
         ["funcionario"] = new[] { "funcionario", "responsable", "cuentadante", "encargado" },
         ["observaciones"] = new[] { "observaciones", "obs", "notas", "comentarios" },
         ["unidad_medida"] = new[] { "unidad", "unidad_medida", "um", "medida" },
@@ -269,7 +269,7 @@ public class ExcelImportService
                 case "modelo": fila.Modelo = valor; break;
                 case "serie": fila.Serie = valor; break;
                 case "estado_fisico": fila.EstadoFisico = valor; break;
-                case "aula": fila.AulaNombre = valor; break;
+                case "ubicacion": fila.UbicacionNombre = valor; break;
                 case "funcionario": fila.FuncionarioNombre = valor; break;
                 case "observaciones": fila.Observaciones = valor; break;
                 case "unidad_medida": fila.UnidadMedida = valor; break;
@@ -357,7 +357,7 @@ public class ExcelImportService
 
             if (!EsConsumo(fila))
             {
-                if (string.IsNullOrWhiteSpace(fila.AulaNombre))
+                if (string.IsNullOrWhiteSpace(fila.UbicacionNombre))
                     fila.Advertencias.Add("Sin ubicación asignada");
 
                 if (string.IsNullOrWhiteSpace(fila.FuncionarioNombre))
@@ -379,7 +379,7 @@ public class ExcelImportService
     public async Task<ResultadoImportacionDTO> PersistirBienesAsync(
         List<FilaImportacionDTO> filas,
         int importacionId,
-        int? sedeId,
+        int? DependenciaId,
         Action<int>? onProgreso = null)
     {
         var resultado = new ResultadoImportacionDTO
@@ -388,12 +388,11 @@ public class ExcelImportService
             TotalFilas = filas.Count
         };
 
-        // Forzar la sede recibida o la del usuario en sesión
-        var sedeFinalId = sedeId ?? _sesion.SedeId;
+        var sedeFinalId = DependenciaId ?? _sesion.DependenciaId;
 
         if (sedeFinalId == null)
         {
-            throw new InvalidOperationException("Debe seleccionar una sede para importar los bienes.");
+            throw new InvalidOperationException("Debe seleccionar una dependencia para importar los bienes.");
         }
 
         var filasParaImportar = filas
@@ -401,7 +400,7 @@ public class ExcelImportService
             .ToList();
 
         var categorias = await CargarCategoriasAsync();
-        var aulas = await CargarAulasAsync();
+        var ubicaciones = await CargarUbicacionesAsync();
         var funcionarios = await CargarFuncionariosAsync();
         var vidasUtiles = await CargarVidasUtilesPorCgnAsync();
 
@@ -425,11 +424,11 @@ public class ExcelImportService
                     continue;
                 }
 
-                int? aulaId = null;
-                if (!string.IsNullOrWhiteSpace(fila.AulaNombre))
+                int? ubicacionId = null;
+                if (!string.IsNullOrWhiteSpace(fila.UbicacionNombre))
                 {
-                    var aula = BuscarPorNombre(aulas, fila.AulaNombre);
-                    aulaId = aula?.Id;
+                    var ubicacion = BuscarPorNombre(ubicaciones, fila.UbicacionNombre);
+                    ubicacionId = ubicacion?.Id;
                 }
 
                 int? funcionarioId = null;
@@ -466,12 +465,12 @@ public class ExcelImportService
                     FechaAdquisicion = fila.FechaAdquisicion ?? DateTime.Today,
                     EstadoFisico = fila.EstadoFisico ?? "bueno",
                     Activo = true,
-                    AulaId = aulaId,
+                    UbicacionId = ubicacionId,
                     FuncionarioId = funcionarioId,
                     VidaUtilId = vidaUtilId,
                     ValorResidual = 0,
                     Cantidad = (int)(fila.StockInicial ?? 1),
-                    SedeId = sedeFinalId // ⬅️ ASIGNACIÓN OBLIGATORIA DE SEDE
+                    DependenciaId = sedeFinalId
                 };
 
                 if (!string.IsNullOrWhiteSpace(bien.Codigo))
@@ -573,15 +572,14 @@ public class ExcelImportService
         return dict;
     }
 
-    private async Task<Dictionary<string, (int Id, string Nombre)>> CargarAulasAsync()
+    private async Task<Dictionary<string, (int Id, string Nombre)>> CargarUbicacionesAsync()
     {
         const string sql = @"
-            SELECT a.id AS Id, a.nombre AS Nombre
-            FROM aulas a
-            LEFT JOIN bloques bl ON bl.id = a.bloque_id
-            LEFT JOIN sedes s ON s.id = bl.sede_id
+            SELECT u.id AS Id, u.nombre AS Nombre
+            FROM ubicaciones u
+            INNER JOIN sedes s ON s.id = u.dependencia_id
             WHERE s.institucion_id = @InstitucionId
-              AND a.activo = TRUE;";
+              AND u.activo = TRUE;";
 
         using var cn = new NpgsqlConnection(_cs);
         var lista = (await cn.QueryAsync<(int Id, string Nombre)>(sql,

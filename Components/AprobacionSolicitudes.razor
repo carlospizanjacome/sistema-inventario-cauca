@@ -1,0 +1,674 @@
+﻿@page "/aprobacion-solicitudes"
+@rendermode InteractiveServer
+
+@using System.Globalization
+@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+@using Almacen.Helpers
+@using Almacen.Components.Shared
+
+@inject ISolicitudRepository SolicitudRepo
+@inject IDependenciaRepository DependenciaRepo
+@inject SeguridadService Seguridad
+@inject NavigationManager Navigation
+@inject ToastService Toast
+@inject ConfirmService Confirm
+@inject UsuarioSesionService Sesion
+
+<PageTitle>Aprobación de Solicitudes · Alcaldía de Popayán</PageTitle>
+
+<div class="sol-page">
+
+    @if (!_mostrarDetalle)
+    {
+        <div class="page-header">
+            <div>
+                <h1><i class="bi bi-check2-square"></i> Aprobación de Solicitudes</h1>
+                <p class="subtitle">Solicitudes pendientes de aprobación — cantidades aprobadas por artículo</p>
+            </div>
+        </div>
+
+        <div class="card-table">
+
+            <div class="filtros-toolbar">
+                <div class="filtro-busqueda-principal">
+                    <i class="bi bi-search"></i>
+                    <input type="text"
+                           placeholder="Buscar por número, cédula, solicitante o dependencia…"
+                           @bind="_filtroTexto"
+                           @bind:event="oninput"
+                           @bind:after="BuscarConDebounce" />
+                    @if (!string.IsNullOrEmpty(_filtroTexto))
+                    {
+                        <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar búsqueda">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    }
+                </div>
+
+                <div class="filtros-toolbar-actions">
+                    <span class="badge-total">
+                        <i class="bi bi-clipboard-check"></i>
+                        <strong>@(_pagina?.TotalRegistros ?? 0)</strong> @TextoBadge
+                    </span>
+                </div>
+            </div>
+
+            <div class="panel-filtros">
+                <div class="filtros-grid">
+                    <div class="filtro-select">
+                        <i class="bi bi-clipboard-check"></i>
+                        <select @bind="_filtroEstado" @bind:after="AplicarFiltros">
+                            <option value="pendientes">Pendientes (por aprobar)</option>
+                            <option value="aprobada">Aprobadas</option>
+                            <option value="anulada">Anuladas</option>
+                            <option value="todas">Todas</option>
+                        </select>
+                    </div>
+
+                    @if (Sesion.VeTodasLasDependencias && _dependencias.Any())
+                    {
+                        <div class="filtro-select">
+                            <i class="bi bi-diagram-3"></i>
+                            <select @bind="_filtroDependenciaId" @bind:after="AplicarFiltros">
+                                <option value="">Todos los centros de costos</option>
+                                @foreach (var d in _dependencias)
+                                {
+                                    <option value="@d.Id">@d.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                    }
+
+                    <div class="filtro-select">
+                        <i class="bi bi-calendar-event"></i>
+                        <input type="date" @bind="_fechaDesde" @bind:after="AplicarFiltros" />
+                    </div>
+
+                    <div class="filtro-select">
+                        <i class="bi bi-calendar-event"></i>
+                        <input type="date" @bind="_fechaHasta" @bind:after="AplicarFiltros" />
+                    </div>
+
+                    @if (_hayFiltros)
+                    {
+                        <button class="btn-limpiar-filtros" @onclick="LimpiarFiltros">
+                            <i class="bi bi-arrow-counterclockwise"></i> Limpiar
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table modern-table">
+                    <thead>
+                        <tr>
+                            <th style="width:110px;">Nro.</th>
+                            <th style="width:120px;">Fecha</th>
+                            <th>Centro de costos</th>
+                            <th>Solicitante</th>
+                            <th>Cargo</th>
+                            <th class="text-center" style="width:80px;">Ítems</th>
+                            <th class="text-end" style="width:130px;">Total</th>
+                            <th class="text-center" style="width:110px;">Estado</th>
+                            <th class="text-center" style="width:120px;">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_pagina is null || _cargando)
+                        {
+                            <tr><td colspan="9" class="text-center py-3 text-muted">Cargando solicitudes…</td></tr>
+                        }
+                        else if (!_pagina.Items.Any())
+                        {
+                            <tr><td colspan="9" class="text-center py-3 text-muted">No hay solicitudes para el filtro seleccionado.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var s in _pagina.Items)
+                            {
+                                <tr class="table-row-hover" @key="s.Id">
+                                    <td><code>@s.NumeroCompleto</code></td>
+                                    <td>@(s.FechaSolicitud?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    <td>
+                                        <span class="badge-sede">
+                                            <i class="bi bi-building"></i> @(s.DependenciaNombre ?? "—")
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="table-cell-primary">
+                                            <strong>@s.FuncionarioNombre</strong>
+                                            <small>@s.FuncionarioCedula</small>
+                                        </div>
+                                    </td>
+                                    <td>@(string.IsNullOrWhiteSpace(s.Cargo) ? "—" : s.Cargo)</td>
+                                    <td class="text-center"><span class="badge badge-neutral">@s.TotalLineas</span></td>
+                                    <td class="text-end">@s.TotalValor.ToString("N0")</td>
+                                    <td class="text-center">
+                                        <span class="badge @EstadoClase(s.Estado)">@EstadoTexto(s.Estado)</span>
+                                    </td>
+                                    <td class="text-center">
+                                        @if (s.EsAprobable)
+                                        {
+                                            <button class="ap-btn-revisar" @onclick="() => AbrirDetalle(s.Id)">
+                                                <i class="bi bi-check2-square"></i> Aprobar
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <button class="ap-btn-ver" @onclick="() => AbrirDetalle(s.Id)">
+                                                <i class="bi bi-eye"></i> Ver
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (_pagina is not null && _pagina.TotalRegistros > 0)
+            {
+                <Paginador T="SolicitudDTO"
+                           Resultado="_pagina"
+                           OnCambioPagina="CambioPagina"
+                           OnCambioTamano="CambioTamano" />
+            }
+        </div>
+    }
+
+    @if (_mostrarDetalle && _solicitud is not null)
+    {
+        <div class="sol-form-card">
+
+            <div class="sol-form-header">
+                <div class="sol-form-title">
+                    <i class="bi bi-check2-square"></i>
+                    <div>
+                        <h2>
+                            @(_soloLectura
+                                ? $"Solicitud {_solicitud.NumeroCompleto}"
+                                : $"Aprobación de solicitud {_solicitud.NumeroCompleto}")
+                        </h2>
+                        <p>
+                            @(_soloLectura
+                                ? $"Estado: {EstadoTexto(_solicitud.Estado)} · solo lectura"
+                                : "Marque los artículos aprobados y ajuste la cantidad aprobada")
+                        </p>
+                    </div>
+                </div>
+
+                <button type="button" class="sol-close" @onclick="CerrarDetalle" title="Cerrar">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="sol-form-body">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-2">
+                        <label>Registro Nro.</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-hash"></i>
+                            <input type="text" class="form-control" value="@_solicitud.NumeroCompleto" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label>Fecha solicitud</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-calendar-check"></i>
+                            <input type="text" class="form-control"
+                                   value="@(_solicitud.FechaSolicitud?.ToString("dd/MM/yyyy") ?? "—")" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Centro de costos</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-diagram-3"></i>
+                            <input type="text" class="form-control"
+                                   value="@(_solicitud.DependenciaNombre ?? "—")" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Usuario logueado</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-person-badge"></i>
+                            <input type="text" class="form-control"
+                                   value="@(Sesion.UsuarioActual?.NombreCompleto ?? "—")" disabled />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label>Solicitante</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-person"></i>
+                            <input type="text" class="form-control"
+                                   value="@($"{_solicitud.FuncionarioCedula} · {_solicitud.FuncionarioNombre}")" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Cargo</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-briefcase"></i>
+                            <input type="text" class="form-control" value="@_solicitud.Cargo" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Estado</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-flag"></i>
+                            <input type="text" class="form-control" value="@EstadoTexto(_solicitud.Estado)" disabled />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label>Observaciones del solicitante</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-chat-left-text"></i>
+                            <textarea class="form-control" rows="2" disabled>@_solicitud.Observaciones</textarea>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label>Observaciones de la aprobación</label>
+                        <div class="input-icon">
+                            <i class="bi bi-pencil-square"></i>
+                            <textarea class="form-control" rows="2"
+                                      placeholder="Observación del aprobador…"
+                                      disabled="@_soloLectura"
+                                      @bind="_observacionesAprobacion"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                @if (_soloLectura && (_solicitud.FechaAprobacion.HasValue || !string.IsNullOrWhiteSpace(_solicitud.ObservacionesAprobacion)))
+                {
+                    <div class="ap-info">
+                        <i class="bi bi-info-circle"></i>
+                        <span>
+                            Aprobada el @(_solicitud.FechaAprobacion?.ToString("dd/MM/yyyy") ?? "—")
+                            @if (!string.IsNullOrWhiteSpace(_solicitud.ObservacionesAprobacion))
+                            {
+                                <text> · @_solicitud.ObservacionesAprobacion</text>
+                            }
+                        </span>
+                    </div>
+                }
+
+                <div class="sol-detalle-toolbar">
+                    <h3><i class="bi bi-list-check"></i> Artículos solicitados</h3>
+
+                    @if (!_soloLectura)
+                    {
+                        <div class="d-flex gap-2">
+                            <button type="button" class="sol-btn-secundario" @onclick="AprobarTodo">
+                                <i class="bi bi-check2-all"></i> Aprobar todo
+                            </button>
+                            <button type="button" class="sol-btn-secundario" @onclick="LimpiarAprobacion">
+                                <i class="bi bi-eraser"></i> Limpiar
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table modern-table">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width:50px;">Ap</th>
+                                <th style="width:110px;">Código</th>
+                                <th>Nombre artículo</th>
+                                <th style="width:90px;">Unidad</th>
+                                <th class="text-end" style="width:130px;">Cant. solicitada</th>
+                                <th class="text-end" style="width:130px;">Vlr. unitario</th>
+                                <th class="text-center" style="width:140px;">Cant. aprobada</th>
+                                <th class="text-end" style="width:130px;">Vlr. aprobado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ln in _solicitud.Lineas)
+                            {
+                                <tr @key="ln.Id">
+                                    <td class="text-center">
+                                        <input type="checkbox" class="ap-check"
+                                               checked="@ln.Aprobada"
+                                               disabled="@_soloLectura"
+                                               @onchange="e => ToggleAprobada(ln, e)" />
+                                    </td>
+                                    <td><code>@ln.Codigo</code></td>
+                                    <td>@ln.Descripcion</td>
+                                    <td>@(string.IsNullOrWhiteSpace(ln.UnidadMedida) ? "—" : ln.UnidadMedida)</td>
+                                    <td class="text-end">@ln.Cantidad.ToString("N0")</td>
+                                    <td class="text-end">@ln.ValorUnitario.ToString("N2")</td>
+                                    <td class="text-center">
+                                        <input type="number" min="0" step="1"
+                                               class="form-control ap-input"
+                                               disabled="@_soloLectura"
+                                               value="@CantidadTexto(ln.CantidadAprobada ?? 0)"
+                                               @onchange="e => OnCantidadAprobadaChange(ln, e)" />
+                                    </td>
+                                    <td class="text-end">
+                                        @(((ln.CantidadAprobada ?? 0) * ln.ValorUnitario).ToString("N0"))
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="sol-totales">
+                    <span>Líneas: <strong>@_solicitud.Lineas.Count</strong></span>
+                    <span>Solicitado: <strong>@_solicitud.Lineas.Sum(l => l.Cantidad).ToString("N0")</strong></span>
+                    <span>Aprobado: <strong>@_solicitud.Lineas.Sum(l => l.CantidadAprobada ?? 0).ToString("N0")</strong></span>
+                    <span>Valor aprobado: <strong>@_solicitud.Lineas.Sum(l => (l.CantidadAprobada ?? 0) * l.ValorUnitario).ToString("N0")</strong></span>
+                </div>
+            </div>
+
+            <div class="sol-form-footer">
+                @if (_soloLectura)
+                {
+                    <button type="button" class="btn btn-cancel" @onclick="CerrarDetalle">
+                        <i class="bi bi-x-lg"></i> Cerrar
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-cancel" @onclick="CerrarDetalle">
+                        <i class="bi bi-x-lg"></i> Cancelar
+                    </button>
+                    <button type="button" class="btn btn-save" @onclick="AprobarSolicitud" disabled="@_guardando">
+                        <i class="bi bi-check2-circle"></i>
+                        @(_guardando ? "Aprobando…" : "Aprobar solicitud")
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool _mostrarDetalle;
+    private bool _soloLectura;
+    private bool _cargando;
+    private bool _guardando;
+
+    private ResultadoPaginado<SolicitudDTO>? _pagina;
+    private SolicitudDTO? _solicitud;
+    private List<DependenciaDTO> _dependencias = new();
+
+    private int _paginaActual = 1;
+    private int _tamanoPagina = 25;
+    private string _filtroTexto = string.Empty;
+    private string _filtroEstado = "pendientes";
+    private string? _filtroDependenciaId;
+    private DateTime? _fechaDesde;
+    private DateTime? _fechaHasta;
+    private CancellationTokenSource? _debounceCts;
+
+    private string? _observacionesAprobacion;
+
+    private bool _hayFiltros =>
+        !string.IsNullOrEmpty(_filtroTexto) ||
+        _filtroEstado != "pendientes" ||
+        !string.IsNullOrEmpty(_filtroDependenciaId) ||
+        _fechaDesde.HasValue || _fechaHasta.HasValue;
+
+    private string TextoBadge => _filtroEstado switch
+    {
+        "aprobada" => "aprobadas",
+        "anulada" => "anuladas",
+        "todas" => "registros",
+        _ => "pendientes"
+    };
+
+    private static string CantidadTexto(decimal v)
+        => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private static bool TryParseDecimal(string? texto, out decimal valor)
+        => decimal.TryParse(texto, NumberStyles.Any, CultureInfo.InvariantCulture, out valor);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Seguridad.TienePermisoAsync("solicitudes.aprobar"))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
+
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        StateHasChanged();
+
+        _pagina = await SolicitudRepo.ObtenerPendientesAprobacionAsync(
+            new FiltroSolicitudDTO
+            {
+                Texto = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
+                Estado = _filtroEstado,
+                DependenciaId = int.TryParse(_filtroDependenciaId, out var dep) ? dep : null,
+                FechaDesde = _fechaDesde,
+                FechaHasta = _fechaHasta
+            },
+            _paginaActual,
+            _tamanoPagina);
+
+        _cargando = false;
+    }
+
+    private async Task AbrirDetalle(int id)
+    {
+        var dto = await SolicitudRepo.ObtenerPorIdAsync(id);
+
+        if (dto is null)
+        {
+            Toast.Error("No se encontró la solicitud.");
+            return;
+        }
+
+        _soloLectura = !dto.EsAprobable;
+
+        foreach (var ln in dto.Lineas)
+        {
+            ln.CantidadAprobada ??= 0m;
+            ln.Aprobada = (ln.CantidadAprobada ?? 0) > 0;
+        }
+
+        _solicitud = dto;
+        _observacionesAprobacion = dto.ObservacionesAprobacion;
+        _mostrarDetalle = true;
+        StateHasChanged();
+    }
+
+    private void CerrarDetalle()
+    {
+        _mostrarDetalle = false;
+        _soloLectura = false;
+        _solicitud = null;
+        _observacionesAprobacion = null;
+        StateHasChanged();
+    }
+
+    private void ToggleAprobada(SolicitudDetalleDTO ln, ChangeEventArgs e)
+    {
+        if (_soloLectura) return;
+
+        var marcada = e.Value is bool b && b;
+        ln.Aprobada = marcada;
+
+        if (marcada && (ln.CantidadAprobada ?? 0) <= 0)
+            ln.CantidadAprobada = ln.Cantidad;
+
+        if (!marcada)
+            ln.CantidadAprobada = 0;
+
+        StateHasChanged();
+    }
+
+    private void OnCantidadAprobadaChange(SolicitudDetalleDTO ln, ChangeEventArgs e)
+    {
+        if (_soloLectura) return;
+
+        if (!TryParseDecimal(e.Value?.ToString(), out var c) || c < 0)
+            c = 0;
+
+        if (c > ln.Cantidad)
+            c = ln.Cantidad;
+
+        ln.CantidadAprobada = c;
+        ln.Aprobada = c > 0;
+        StateHasChanged();
+    }
+
+    private void AprobarTodo()
+    {
+        if (_soloLectura || _solicitud is null) return;
+
+        foreach (var ln in _solicitud.Lineas)
+        {
+            ln.Aprobada = true;
+            ln.CantidadAprobada = ln.Cantidad;
+        }
+
+        StateHasChanged();
+    }
+
+    private void LimpiarAprobacion()
+    {
+        if (_soloLectura || _solicitud is null) return;
+
+        foreach (var ln in _solicitud.Lineas)
+        {
+            ln.Aprobada = false;
+            ln.CantidadAprobada = 0;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task AprobarSolicitud()
+    {
+        if (_solicitud is null || _soloLectura) return;
+
+        if (!_solicitud.Lineas.Any(l => (l.CantidadAprobada ?? 0) > 0))
+        {
+            Toast.Warning("Debe aprobar al menos una cantidad antes de continuar.");
+            return;
+        }
+
+        _guardando = true;
+        try
+        {
+            await SolicitudRepo.AprobarAsync(_solicitud.Id, _solicitud.Lineas, _observacionesAprobacion);
+
+            Toast.Exito($"Solicitud {_solicitud.NumeroCompleto} aprobada correctamente.");
+            _mostrarDetalle = false;
+            _solicitud = null;
+            _observacionesAprobacion = null;
+
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _guardando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AplicarFiltros()
+    {
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task BuscarConDebounce()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new CancellationTokenSource();
+        var token = _debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(350, token);
+            if (token.IsCancellationRequested) return;
+
+            _paginaActual = 1;
+            await Cargar();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task LimpiarFiltro()
+    {
+        _filtroTexto = string.Empty;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task LimpiarFiltros()
+    {
+        _filtroTexto = string.Empty;
+        _filtroEstado = "pendientes";
+        _filtroDependenciaId = null;
+        _fechaDesde = null;
+        _fechaHasta = null;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task CambioPagina(int nuevaPagina)
+    {
+        _paginaActual = nuevaPagina;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task CambioTamano(int nuevoTamano)
+    {
+        _tamanoPagina = nuevoTamano;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private static string EstadoTexto(string estado) => estado switch
+    {
+        "borrador" => "Borrador",
+        "enviada" => "Enviada",
+        "aprobada" => "Aprobada",
+        "despachada" => "Despachada",
+        "anulada" => "Anulada",
+        _ => estado
+    };
+
+    private static string EstadoClase(string estado) => estado switch
+    {
+        "aprobada" or "despachada" => "badge-ok",
+        "enviada" => "badge-sede",
+        "anulada" => "badge-off",
+        _ => "badge-neutral"
+    };
+}

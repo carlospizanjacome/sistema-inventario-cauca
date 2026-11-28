@@ -7,32 +7,28 @@ using Npgsql;
 
 namespace Almacen.Repositories;
 
-public class SedeRepository : ISedeRepository
+public class DependenciaRepository : IDependenciaRepository
 {
     private readonly string _cs;
     private readonly UsuarioSesionService _sesion;
 
-    public SedeRepository(IConfiguration cfg, UsuarioSesionService sesion)
+    public DependenciaRepository(IConfiguration cfg, UsuarioSesionService sesion)
     {
         _cs = cfg.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Falta DefaultConnection.");
         _sesion = sesion;
     }
 
-    // ═══════════════════════════════════════════════════════════
-    // ✅ FIX CRÍTICO: agregadas s.latitud y s.longitud al SELECT
-    // Sin esto el mapa nunca recibe coordenadas y no pinta pines.
-    // ═══════════════════════════════════════════════════════════
+    // ✅ CORREGIDO: Sin latitud, sin longitud, con tabla dependencias
     private const string BaseSelect = @"
         SELECT s.id, s.institucion_id AS InstitucionId, s.nombre, s.direccion, s.telefono,
                s.tipo, s.activo,
-               s.latitud, s.longitud,
                s.created_at AS CreatedAt,
                i.nombre AS InstitucionNombre
-        FROM sedes s
+        FROM dependencias s
         LEFT JOIN instituciones i ON i.id = s.institucion_id";
 
-    private bool DebeFiltrarPorSede() => !_sesion.VeTodasLasSedes;
+    private bool DebeFiltrarPorDependencia() => !_sesion.VeTodasLasDependencias;
 
     private (string Sql, DynamicParameters Parametros) ConstruirFiltros(string alias)
     {
@@ -45,10 +41,10 @@ public class SedeRepository : ISedeRepository
             parametros.Add("InstitucionId", _sesion.InstitucionId);
         }
 
-        if (DebeFiltrarPorSede())
+        if (DebeFiltrarPorDependencia())
         {
-            condiciones.Add($"{alias}.id = @SedeId");
-            parametros.Add("SedeId", _sesion.SedeId!.Value);
+            condiciones.Add($"{alias}.id = @DependenciaId");
+            parametros.Add("DependenciaId", _sesion.DependenciaId!.Value);
         }
 
         var sql = condiciones.Count > 0
@@ -58,16 +54,16 @@ public class SedeRepository : ISedeRepository
         return (sql, parametros);
     }
 
-    public async Task<IEnumerable<SedeDTO>> ObtenerTodasAsync()
+    public async Task<IEnumerable<DependenciaDTO>> ObtenerTodasAsync()
     {
         var (filtro, parametros) = ConstruirFiltros("s");
         var sql = $"{BaseSelect} WHERE 1=1 {filtro} ORDER BY i.nombre, s.nombre;";
 
         using var cn = new NpgsqlConnection(_cs);
-        return await cn.QueryAsync<SedeDTO>(sql, parametros);
+        return await cn.QueryAsync<DependenciaDTO>(sql, parametros);
     }
 
-    public async Task<SedeDTO?> ObtenerPorIdAsync(int id)
+    public async Task<DependenciaDTO?> ObtenerPorIdAsync(int id)
     {
         var (filtro, parametros) = ConstruirFiltros("s");
         parametros.Add("Id", id);
@@ -75,16 +71,15 @@ public class SedeRepository : ISedeRepository
         var sql = $"{BaseSelect} WHERE s.id = @Id {filtro};";
 
         using var cn = new NpgsqlConnection(_cs);
-        return await cn.QueryFirstOrDefaultAsync<SedeDTO>(sql, parametros);
+        return await cn.QueryFirstOrDefaultAsync<DependenciaDTO>(sql, parametros);
     }
 
-    // ✅ FIX: ahora guarda latitud y longitud al crear
-    public async Task<int> CrearAsync(SedeDTO dto)
+    // ✅ CORREGIDO: Tabla dependencias, sin lat/long
+    public async Task<int> CrearAsync(DependenciaDTO dto)
     {
-        if (!_sesion.VeTodasLasSedes)
+        if (!_sesion.VeTodasLasDependencias)
         {
-            throw new InvalidOperationException(
-                "No tiene permisos para crear sedes.");
+            throw new InvalidOperationException("No tiene permisos para crear dependencias.");
         }
 
         if (!_sesion.EsSuperAdmin)
@@ -93,21 +88,20 @@ public class SedeRepository : ISedeRepository
         }
 
         const string sql = @"
-            INSERT INTO sedes (institucion_id, nombre, direccion, telefono, tipo, activo, latitud, longitud)
-            VALUES (@InstitucionId, @Nombre, @Direccion, @Telefono, @Tipo, @Activo, @Latitud, @Longitud)
+            INSERT INTO dependencias (institucion_id, nombre, direccion, telefono, tipo, activo)
+            VALUES (@InstitucionId, @Nombre, @Direccion, @Telefono, @Tipo, @Activo)
             RETURNING id;";
 
         using var cn = new NpgsqlConnection(_cs);
         return await cn.ExecuteScalarAsync<int>(sql, dto);
     }
 
-    // ✅ FIX: ahora actualiza latitud y longitud al editar
-    public async Task<bool> ActualizarAsync(SedeDTO dto)
+    // ✅ CORREGIDO: Tabla dependencias, sin lat/long
+    public async Task<bool> ActualizarAsync(DependenciaDTO dto)
     {
-        if (!_sesion.VeTodasLasSedes)
+        if (!_sesion.VeTodasLasDependencias)
         {
-            throw new InvalidOperationException(
-                "No tiene permisos para editar sedes.");
+            throw new InvalidOperationException("No tiene permisos para editar dependencias.");
         }
 
         if (!_sesion.EsSuperAdmin)
@@ -116,15 +110,13 @@ public class SedeRepository : ISedeRepository
         }
 
         const string sql = @"
-            UPDATE sedes
+            UPDATE dependencias
             SET institucion_id = @InstitucionId,
                 nombre         = @Nombre,
                 direccion      = @Direccion,
                 telefono       = @Telefono,
                 tipo           = @Tipo,
-                activo         = @Activo,
-                latitud        = @Latitud,
-                longitud       = @Longitud
+                activo         = @Activo
             WHERE id = @Id
               AND (@EsSuperAdmin = TRUE OR institucion_id = @InstitucionId);";
 
@@ -138,49 +130,22 @@ public class SedeRepository : ISedeRepository
             dto.Telefono,
             dto.Tipo,
             dto.Activo,
-            dto.Latitud,
-            dto.Longitud,
             EsSuperAdmin = _sesion.EsSuperAdmin
         }) > 0;
     }
 
-    // ✅ NUEVO: para georreferenciar arrastrando un pin desde el mapa
-    public async Task<bool> ActualizarCoordenadasAsync(int sedeId, decimal latitud, decimal longitud)
-    {
-        if (!_sesion.VeTodasLasSedes)
-        {
-            throw new InvalidOperationException(
-                "No tiene permisos para georreferenciar sedes.");
-        }
+    // ❌ ELIMINADO: ActualizarCoordenadasAsync ya no existe (las coordenadas son solo para ubicaciones)
 
-        const string sql = @"
-            UPDATE sedes
-            SET latitud  = @Latitud,
-                longitud = @Longitud
-            WHERE id = @Id
-              AND (@EsSuperAdmin = TRUE OR institucion_id = @InstitucionId);";
-
-        using var cn = new NpgsqlConnection(_cs);
-        return await cn.ExecuteAsync(sql, new
-        {
-            Id = sedeId,
-            Latitud = latitud,
-            Longitud = longitud,
-            InstitucionId = _sesion.InstitucionId,
-            EsSuperAdmin = _sesion.EsSuperAdmin
-        }) > 0;
-    }
-
+    // ✅ CORREGIDO: Tabla dependencias
     public async Task<bool> EliminarAsync(int id)
     {
-        if (!_sesion.VeTodasLasSedes)
+        if (!_sesion.VeTodasLasDependencias)
         {
-            throw new InvalidOperationException(
-                "No tiene permisos para eliminar sedes.");
+            throw new InvalidOperationException("No tiene permisos para eliminar dependencias.");
         }
 
         const string sql = @"
-            DELETE FROM sedes
+            DELETE FROM dependencias
             WHERE id = @Id
               AND (@EsSuperAdmin = TRUE OR institucion_id = @InstitucionId);";
 
@@ -193,11 +158,13 @@ public class SedeRepository : ISedeRepository
         }) > 0;
     }
 
-    public async Task<bool> TieneBloquesAsync(int sedeId)
+    // ✅ CORREGIDO: Ya no busca en 'bloques', busca en 'ubicaciones'
+    public async Task<bool> TieneBloquesAsync(int dependenciaId)
     {
         using var cn = new NpgsqlConnection(_cs);
         var n = await cn.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM bloques WHERE sede_id = @Id;", new { Id = sedeId });
+            "SELECT COUNT(*) FROM ubicaciones WHERE dependencia_id = @Id;",
+            new { Id = dependenciaId });
         return n > 0;
     }
 }

@@ -5,30 +5,25 @@ namespace Almacen.Interfaces;
 
 public interface IEntradaRepository
 {
-    Task<IEnumerable<EntradaDTO>> ObtenerTodasAsync();
-    Task<EntradaDTO?> ObtenerPorIdAsync(int id);
-    Task<int> CrearAsync(EntradaDTO dto);
-    Task<bool> ActualizarAsync(EntradaDTO dto);
-
-    // ═══════════════════════════════════════════════════════════
-    // SOFT-DELETE (reemplaza a EliminarAsync)
-    // Solo se puede anular la ÚLTIMA entrada del bien.
-    // ═══════════════════════════════════════════════════════════
-    Task AnularAsync(int id, string motivo);
-
-    /// <summary>
-    /// Verifica si una entrada específica es la última del bien.
-    /// Retorna false si hay entradas posteriores o movimientos de consumo posteriores.
-    /// </summary>
-    Task<bool> EsUltimaEntradaAsync(int id);
-
-    Task<bool> BienTieneEntradaAsync(int bienId, int? excluirId = null);
-
     Task<ResultadoPaginado<EntradaDTO>> ObtenerPaginadoAsync(
-        int pagina = 1,
-        int tamano = 25,
-        string? filtroTexto = null);
+        int pagina = 1, int tamano = 25, string? filtroTexto = null);
 
     Task<ResultadoPaginado<EntradaDTO>> ObtenerPaginadoConFiltrosAsync(
         FiltroMovimientoDTO filtro, int pagina = 1, int tamano = 25);
+
+    Task<EntradaDTO?> ObtenerPorIdAsync(int id);
+    Task<int> CrearDocumentoAsync(EntradaDTO dto);
+    Task<bool> ActualizarDocumentoAsync(EntradaDTO dto);
+    Task AnularAsync(int id, string motivo);
+    Task<int> ObtenerSiguienteNumeroAsync(int anio);
+
+    Task<int> AgregarLineaAsync(int entradaId, EntradaDetalleDTO linea);
+    Task EliminarLineaAsync(int detalleId, string motivo);
+
+    // Bodegas = ubicaciones con tipo 'Bodega'
+    Task<IEnumerable<UbicacionDTO>> ListarBodegasAsync();
+
+    Task<ResultadoPaginado<EntradaDetalleDTO>> BuscarArticulosParaEntradaAsync(
+    string? filtro, string? tipoBien, int pagina = 1, int tamano = 15);
+
 }

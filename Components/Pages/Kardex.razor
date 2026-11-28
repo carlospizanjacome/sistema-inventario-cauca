@@ -4,10 +4,13 @@
 @using Almacen.DTOs
 @using Almacen.Interfaces
 @using Almacen.Services
+@using Almacen.Helpers
+@using Almacen.Components.Shared
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.JSInterop
 @using System.Globalization
+@using System.Threading
 
 @inject IKardexRepository KardexRepo
 @inject IProveedorRepository ProveedorRepo
@@ -20,49 +23,57 @@
 
 <PageTitle>Kárdex · Almacén</PageTitle>
 
-<div class="kx-page">
+<div class="page-container page-crud">
 
-    @* ═══ TOPBAR ═══ *@
-    <div class="kx-topbar">
-        <div class="kx-topbar-title">
-            <i class="bi bi-journal-text"></i>
-            <h1>Kárdex</h1>
+    @* ═══ TOPBAR (Buscador de Bienes) ═══ *@
+    <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 15px;">
+        <div>
+            <h1><i class="bi bi-journal-text"></i> Kárdex</h1>
+            <p class="subtitle">Registro de movimientos de consumibles</p>
         </div>
 
-        <div class="kx-buscador kx-buscador-inline">
-            <i class="bi bi-search"></i>
-            <input type="text"
-                   placeholder="Buscar bien…"
-                   value="@_textoBusqueda"
-                   @oninput="OnBusquedaInput"
-                   @onfocus="OnBusquedaFocus"
-                   @onkeydown="OnBusquedaKeyDown"
-                   autocomplete="off" />
-            @if (!string.IsNullOrWhiteSpace(_textoBusqueda))
-            {
-                <button type="button" class="kx-buscador-clear"
-                        @onclick="LimpiarBusqueda"
-                        @onclick:stopPropagation="true">
-                    <i class="bi bi-x-lg"></i>
-                </button>
-            }
+        <!-- BUSCADOR SUPERIOR FIXEADO -->
+        <div style="position: relative; width: 400px; max-width: 100%;">
+            <div style="position: relative; display: flex; align-items: center;">
+                <i class="bi bi-search" style="position: absolute; left: 12px; color: #9ca3af; z-index: 10;"></i>
+                <input type="text"
+                       style="width: 100%; padding: 10px 35px 10px 38px; border: 1px solid #d1d5db; border-radius: 8px; outline: none; transition: border-color 0.2s;"
+                       placeholder="Buscar bien para movimientos…"
+                       value="@_textoBusqueda"
+                       @oninput="OnBusquedaInput"
+                       @onfocus="OnBusquedaFocus"
+                       @onkeydown="OnBusquedaKeyDown"
+                       autocomplete="off" />
+                @if (!string.IsNullOrWhiteSpace(_textoBusqueda))
+                {
+                    <button type="button"
+                            style="position: absolute; right: 10px; background: none; border: none; color: #9ca3af; cursor: pointer; padding: 0; z-index: 10;"
+                            @onclick="LimpiarBusqueda"
+                            @onclick:stopPropagation="true">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                }
+            </div>
 
             @if (_mostrarDropdown)
             {
-                <div class="kx-dropdown" @onmousedown:preventDefault="true">
+                <div style="position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); max-height: 350px; overflow-y: auto; z-index: 1050; margin-top: 5px;">
                     @if (_resultadosBusqueda.Count > 0)
                     {
                         @foreach (var b in _resultadosBusqueda.Take(15))
                         {
                             var bien = b;
-                            <button type="button" class="kx-dropdown-item"
+                            <button type="button"
+                                    style="display: flex; flex-direction: column; padding: 10px 15px; width: 100%; text-align: left; background: transparent; border: none; border-bottom: 1px solid #f3f4f6; cursor: pointer; transition: background 0.2s;"
                                     @onclick="() => SeleccionarBien(bien)"
-                                    @onclick:stopPropagation="true">
-                                <div class="kx-dropdown-row">
-                                    <code>@bien.Codigo</code>
-                                    <strong>@bien.Nombre</strong>
+                                    @onclick:stopPropagation="true"
+                                    onmouseover="this.style.backgroundColor='#f3f4f6'"
+                                    onmouseout="this.style.backgroundColor='transparent'">
+                                <div style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 4px;">
+                                    <code style="background: #e0e7ff; color: #4338ca; padding: 2px 6px; border-radius: 4px; font-size: 11px;">@bien.Codigo</code>
+                                    <strong style="font-size: 13px; color: #1f2937; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 10px;">@bien.Nombre</strong>
                                 </div>
-                                <div class="kx-dropdown-meta">
+                                <div style="display: flex; justify-content: space-between; width: 100%; font-size: 12px; color: #6b7280;">
                                     <span>@bien.StockActual.ToString("N2") @bien.UnidadMedida</span>
                                     <span>@bien.CppActual.ToString("C0", CulturaCOP)</span>
                                 </div>
@@ -71,9 +82,9 @@
                     }
                     else
                     {
-                        <div class="kx-dropdown-empty">
-                            <i class="bi bi-search"></i>
-                            <span>Sin resultados</span>
+                        <div style="padding: 20px; text-align: center; color: #9ca3af;">
+                            <i class="bi bi-search" style="font-size: 1.5rem;"></i>
+                            <p style="margin: 5px 0 0 0;">Sin resultados</p>
                         </div>
                     }
                 </div>
@@ -81,100 +92,87 @@
         </div>
     </div>
 
-    @* ═══ STRIP DEL BIEN (si hay uno seleccionado) ═══ *@
+    @* ═══ STRIP DEL BIEN EN UNA SOLA LÍNEA ═══ *@
     @if (_bienSeleccionado != null)
     {
-        <div class="kx-strip @(_bienSeleccionado.BajoStockMinimo ? "kx-strip-warn" : "")">
-            <div class="kx-strip-bien">
-                <code>@_bienSeleccionado.Codigo</code>
-                <strong>@_bienSeleccionado.Nombre</strong>
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px; padding: 12px 20px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 15px; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.05); @(_bienSeleccionado.BajoStockMinimo ? "border-left: 4px solid #f59e0b;" : "border-left: 4px solid #3b82f6;")">
+
+            <!-- Izquierda: Info del Bien -->
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;">
+                <code style="background: #e0e7ff; color: #4338ca; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; white-space: nowrap;">@_bienSeleccionado.Codigo</code>
+                <strong style="font-size: 15px; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;" title="@_bienSeleccionado.Nombre">@_bienSeleccionado.Nombre</strong>
                 @if (_bienSeleccionado.BajoStockMinimo)
                 {
-                    <span class="kx-strip-alerta">
+                    <span style="background: #fef08a; color: #854d0e; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; white-space: nowrap;">
                         <i class="bi bi-exclamation-triangle-fill"></i> Bajo stock
                     </span>
                 }
-                <button type="button" class="btn btn-sm btn-outline-secondary ms-2" @onclick="VolverAVistaGeneral" style="margin-left: 12px; padding: 4px 10px; font-size: 12px;">
-                    <i class="bi bi-arrow-left-right"></i> Ver Todos los Movimientos
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="VolverAVistaGeneral" style="padding: 4px 10px; font-size: 12px; white-space: nowrap; margin-left: 10px;">
+                    <i class="bi bi-arrow-left-right"></i> Ver Todos
                 </button>
             </div>
 
-            <div class="kx-strip-metrics">
-                <span class="kx-metric">
-                    <label>Stock</label>
-                    <b>@_bienSeleccionado.StockActual.ToString("N2")</b>
-                    <small>@_bienSeleccionado.UnidadMedida</small>
-                </span>
-                <span class="kx-metric-sep">·</span>
-                <span class="kx-metric">
-                    <label>Mín</label>
-                    <b>@_bienSeleccionado.StockMinimo.ToString("N2")</b>
-                </span>
-                <span class="kx-metric-sep">·</span>
-                <span class="kx-metric">
-                    <label>CPP</label>
-                    <b>@_bienSeleccionado.CppActual.ToString("C2", CulturaCOP)</b>
-                </span>
-                <span class="kx-metric-sep">·</span>
-                <span class="kx-metric kx-metric-highlight">
-                    <label>Valor stock</label>
-                    <b>@_bienSeleccionado.ValorStock.ToString("C0", CulturaCOP)</b>
-                </span>
+            <!-- Derecha: Métricas -->
+            <div style="display: flex; align-items: center; gap: 15px; flex-wrap: nowrap;">
+                <span style="font-size: 13px; color: #64748b; white-space: nowrap;">Stock: <b style="color: #0f172a;">@_bienSeleccionado.StockActual.ToString("N2")</b> <small>@_bienSeleccionado.UnidadMedida</small></span>
+                <span style="color: #cbd5e1;">·</span>
+                <span style="font-size: 13px; color: #64748b; white-space: nowrap;">Mín: <b style="color: #0f172a;">@_bienSeleccionado.StockMinimo.ToString("N2")</b></span>
+                <span style="color: #cbd5e1;">·</span>
+                <span style="font-size: 13px; color: #64748b; white-space: nowrap;">CPP: <b style="color: #0f172a;">@_bienSeleccionado.CppActual.ToString("C2", CulturaCOP)</b></span>
+                <span style="color: #cbd5e1;">·</span>
+                <span style="font-size: 13px; color: #64748b; white-space: nowrap;">Valor stock: <b style="color: #0f172a;">@_bienSeleccionado.ValorStock.ToString("C0", CulturaCOP)</b></span>
             </div>
         </div>
     }
 
-    @* ═══ FORMULARIO (siempre visible, deshabilitado si no hay bien) ═══ *@
-    <div class="kx-panel">
-        <div class="kx-panel-header">
-            <div class="kx-panel-title">
-                <i class="bi bi-plus-circle-fill"></i>
-                <span>Registrar movimiento</span>
-            </div>
-            <span class="kx-panel-hint">@(_bienSeleccionado == null ? "Seleccione un bien para habilitar" : "Inmutable · use ajustes para corregir")</span>
-        </div>
+    @* ═══ FORMULARIO (Solo se muestra si hay un bien seleccionado y SIN encabezado interno) ═══ *@
+    @if (_bienSeleccionado != null)
+    {
+        <div class="kx-panel" style="padding-top: 20px;">
+            <EditForm Model="_movDTO" OnValidSubmit="RegistrarMovimiento">
+                <DataAnnotationsValidator />
 
-        <EditForm Model="_movDTO" OnValidSubmit="RegistrarMovimiento">
-            <DataAnnotationsValidator />
-
-            <div class="kx-form">
-                <div class="kx-field">
-                    <label for="mov-tipo">Tipo *</label>
-                    <div class="kx-input">
-                        <i class="bi bi-arrow-left-right"></i>
-                        <InputSelect id="mov-tipo" @bind-Value="_movDTO.TipoMovimiento" disabled="@(_bienSeleccionado == null)">
-                            <option value="ENTRADA">ENTRADA (+)</option>
-                            <option value="SALIDA">SALIDA (−)</option>
-                            <option value="AJUSTE_POS">AJUSTE (+)</option>
-                            <option value="AJUSTE_NEG">AJUSTE (−)</option>
-                        </InputSelect>
+                <div class="kx-form">
+                    <div class="kx-field">
+                        <label for="mov-tipo">Tipo *</label>
+                        <div class="kx-input">
+                            <i class="bi bi-arrow-left-right"></i>
+                            <InputSelect id="mov-tipo" @bind-Value="_movDTO.TipoMovimiento">
+                                <option value="ENTRADA">ENTRADA (+)</option>
+                                <option value="SALIDA">SALIDA (−)</option>
+                                <option value="AJUSTE_POS">AJUSTE (+)</option>
+                                <option value="AJUSTE_NEG">AJUSTE (−)</option>
+                            </InputSelect>
+                        </div>
                     </div>
-                </div>
 
-                <div class="kx-field">
-                    <label for="mov-fecha">Fecha *</label>
-                    <div class="kx-input">
-                        <i class="bi bi-calendar-event"></i>
-                        <input id="mov-fecha" type="text" class="kx-input-date" placeholder="dd/mm/aaaa"
-                               value="@(_movDTO.FechaMovimiento?.ToString("yyyy-MM-dd"))" @onchange="OnFechaChanged" readonly disabled="@(_bienSeleccionado == null)" />
+                    <div class="kx-field">
+                        <label for="mov-fecha">Fecha *</label>
+                        <div class="kx-input">
+                            <i class="bi bi-calendar-event"></i>
+                            <input id="mov-fecha" type="text" class="kx-input-date" placeholder="dd/mm/aaaa"
+                                   value="@(_movDTO.FechaMovimiento?.ToString("yyyy-MM-dd"))" @onchange="OnFechaChanged" readonly />
+                        </div>
                     </div>
-                </div>
 
-                <div class="kx-field">
-                    <label for="mov-cantidad">Cantidad *</label>
-                    <div class="kx-input">
-                        <i class="bi bi-123"></i>
-                        <input id="mov-cantidad" type="text" inputmode="decimal" class="kx-input-number"
-                               value="@_cantidadTexto" @oninput="OnCantidadInput" @onblur="OnCantidadBlur" placeholder="0,00" disabled="@(_bienSeleccionado == null)" />
+                    <div class="kx-field">
+                        <label for="mov-cantidad">Cantidad *</label>
+                        <div class="kx-input">
+                            <i class="bi bi-123"></i>
+                            <input id="mov-cantidad" type="text" inputmode="decimal" class="kx-input-number"
+                                   value="@_cantidadTexto" @oninput="OnCantidadInput" @onblur="OnCantidadBlur" placeholder="0,00" />
+                        </div>
                     </div>
-                </div>
 
-                <div class="kx-field">
-                    <label for="mov-costo">Costo unit. @if (EsSalida) { <span class="kx-hint">usa CPP</span> }</label>
+                    <div class="kx-field">
+                        <label for="mov-costo">Costo unit. @if (EsSalida) {
+                            <span class="kx-hint">usa CPP</span>
+                        }
+                    </label>
                     <div class="kx-input">
                         <i class="bi bi-currency-dollar"></i>
                         <input id="mov-costo" type="text" inputmode="decimal" class="kx-input-number"
-                               value="@_costoTexto" @oninput="OnCostoInput" @onblur="OnCostoBlur" placeholder="0,00" disabled="@(EsSalida || _bienSeleccionado == null)" />
+                               value="@_costoTexto" @oninput="OnCostoInput" @onblur="OnCostoBlur" placeholder="0,00" disabled="@EsSalida" />
                     </div>
                 </div>
 
@@ -182,7 +180,7 @@
                     <label for="mov-doc">Documento</label>
                     <div class="kx-input">
                         <i class="bi bi-receipt"></i>
-                        <InputText id="mov-doc" @bind-Value="_movDTO.DocumentoReferencia" placeholder="Factura / Acta" disabled="@(_bienSeleccionado == null)" />
+                        <InputText id="mov-doc" @bind-Value="_movDTO.DocumentoReferencia" placeholder="Factura / Acta" />
                     </div>
                 </div>
 
@@ -190,9 +188,12 @@
                     <label for="mov-prov">Proveedor</label>
                     <div class="kx-input">
                         <i class="bi bi-shop"></i>
-                        <InputSelect id="mov-prov" @bind-Value="_movDTO.ProveedorId" disabled="@(EsSalida || _bienSeleccionado == null)">
+                        <InputSelect id="mov-prov" @bind-Value="_movDTO.ProveedorId" disabled="@EsSalida">
                             <option value="">— Sin proveedor —</option>
-                            @foreach (var p in _proveedores) { <option value="@p.Id">@p.Nombre</option> }
+                            @foreach (var p in _proveedores)
+                            {
+                                <option value="@p.Id">@p.Nombre</option>
+                            }
                         </InputSelect>
                     </div>
                 </div>
@@ -201,9 +202,12 @@
                     <label for="mov-recibe">Recibe</label>
                     <div class="kx-input">
                         <i class="bi bi-person-check"></i>
-                        <InputSelect id="mov-recibe" @bind-Value="_movDTO.FuncionarioRecibeId" disabled="@(_bienSeleccionado == null)">
+                        <InputSelect id="mov-recibe" @bind-Value="_movDTO.FuncionarioRecibeId">
                             <option value="">— Sin asignar —</option>
-                            @foreach (var f in _funcionarios) { <option value="@f.Id">@f.NombreCompleto</option> }
+                            @foreach (var f in _funcionarios)
+                            {
+                                <option value="@f.Id">@f.NombreCompleto</option>
+                            }
                         </InputSelect>
                     </div>
                 </div>
@@ -212,74 +216,136 @@
                     <label for="mov-obs">Observaciones</label>
                     <div class="kx-input">
                         <i class="bi bi-chat-left-text"></i>
-                        <InputText id="mov-obs" @bind-Value="_movDTO.Observaciones" placeholder="Notas opcionales" disabled="@(_bienSeleccionado == null)" />
+                        <InputText id="mov-obs" @bind-Value="_movDTO.Observaciones" placeholder="Notas opcionales" />
                     </div>
                 </div>
 
                 <div class="kx-field kx-field-btn">
-                    <button type="submit" class="kx-btn-primary" disabled="@(_bienSeleccionado == null)">
+                    <button type="submit" class="kx-btn-primary">
                         <i class="bi bi-check-circle-fill"></i> Registrar
                     </button>
                 </div>
             </div>
         </EditForm>
     </div>
+}
 
-    @* ═══ HISTÓRICO ═══ *@
-    <div class="kx-panel">
-        <div class="kx-panel-header">
-            <div class="kx-panel-title">
-                <i class="bi bi-clock-history"></i>
-                <span>@(_bienSeleccionado != null ? $"Movimientos de {_bienSeleccionado.Nombre}" : "Todos los movimientos de la sede")</span>
-            </div>
+@* ═══ HISTÓRICO CON ESTILO ESTÁNDAR ═══ *@
+<div class="card-table">
+
+    <!-- BARRA SUPERIOR UNIFICADA EN UNA SOLA LÍNEA -->
+    <div class="filtros-toolbar" style="display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 10px;">
+
+        <!-- 1. Buscador -->
+        <div class="filtro-busqueda-principal" style="flex: 1; min-width: 250px; margin-bottom: 0;">
+            <i class="bi bi-search"></i>
+            <input type="text"
+                   placeholder="Buscar por código, nombre o documento…"
+                   @bind="_filtroTextoMov"
+                   @bind:event="oninput"
+                   @bind:after="BuscarMovimientosConDebounce" />
+            @if (!string.IsNullOrEmpty(_filtroTextoMov))
+            {
+                <button class="filtro-clear" @onclick="LimpiarFiltroMovimientos" title="Limpiar búsqueda">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            }
         </div>
 
-        <div class="kx-table-wrapper">
-            <table class="kx-table">
-                <thead>
+        <!-- 2. Selector de Tipo (Entradas / Salidas) -->
+        <select class="form-select" style="width: auto; min-width: 140px; margin-bottom: 0;" @bind="_filtroTipoMov" @bind:after="AplicarFiltrosAvanzados">
+            <option value="">Todos los tipos</option>
+            <option value="ENTRADA">Entradas</option>
+            <option value="SALIDA">Salidas</option>
+            <option value="AJUSTE_POS">Ajustes (+)</option>
+            <option value="AJUSTE_NEG">Ajustes (−)</option>
+        </select>
+
+        <!-- 3. Botón Limpiar (Solo aparece si hay filtro activo) -->
+        @if (_hayFiltrosActivosMov)
+        {
+            <button class="btn btn-outline-secondary" @onclick="LimpiarTodosLosFiltros" style="margin-bottom: 0; white-space: nowrap;">
+                <i class="bi bi-arrow-counterclockwise"></i> Limpiar
+            </button>
+        }
+
+        <!-- 4. Badge Total (A la derecha del todo) -->
+        <span class="badge-total" style="margin-bottom: 0; white-space: nowrap;">
+            <i class="bi bi-clock-history"></i>
+            <strong>@(_paginaKardex?.TotalRegistros ?? 0)</strong> movimientos
+            @if (_hayFiltrosActivosMov)
+            {
+                <span class="filtro-activo-tag">· Filtrado</span>
+            }
+        </span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table modern-table">
+            <thead>
+                <tr>
+                    <th>Bien</th>
+                    <th>Tipo</th>
+                    <th>Fecha</th>
+                    <th class="text-end">Cant.</th>
+                    <th class="text-end">Costo u.</th>
+                    <th class="text-end">Valor</th>
+                    <th class="text-end">Saldo</th>
+                    <th class="text-end">CPP</th>
+                    <th>Doc.</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (_paginaKardex is null)
+                {
                     <tr>
-                        <th>Bien</th>
-                        <th>Tipo</th>
-                        <th>Fecha</th>
-                        <th class="kx-num">Cant.</th>
-                        <th class="kx-num">Costo u.</th>
-                        <th class="kx-num">Valor</th>
-                        <th class="kx-num">Saldo</th>
-                        <th class="kx-num">CPP</th>
-                        <th>Doc.</th>
+                        <td colspan="9" class="text-center py-3 text-muted">Cargando movimientos...</td>
                     </tr>
-                </thead>
-                <tbody>
-                    @if (_movimientos == null || !_movimientos.Any())
+                }
+                else if (!_paginaKardex.Items.Any())
+                {
+                    <tr>
+                        <td colspan="9" class="text-center py-3 text-muted">Sin movimientos registrados.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var m in _paginaKardex.Items)
                     {
-                        <tr>
-                            <td colspan="9" class="kx-table-empty">Sin movimientos registrados.</td>
+                        <tr class="table-row-hover">
+                            <td>
+                                <div class="table-cell-primary">
+                                    <strong>@m.BienNombre</strong>
+                                    <small>@m.BienCodigo</small>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge @(m.TipoMovimiento == "ENTRADA" ? "badge-ok" : "badge-danger")">
+                                    @m.TipoMovimiento
+                                </span>
+                            </td>
+                            <td class="text-mono">@m.FechaMovimiento?.ToString("dd/MM/yyyy")</td>
+                            <td class="text-end num">@m.Cantidad.ToString("N2")</td>
+                            <td class="text-end num">@m.CostoUnitario.ToString("C2", CulturaCOP)</td>
+                            <td class="text-end num">@m.ValorMovimiento.ToString("C0", CulturaCOP)</td>
+                            <td class="text-end num"><strong>@m.SaldoCantidad.ToString("N2")</strong></td>
+                            <td class="text-end num">@m.Cpp.ToString("C2", CulturaCOP)</td>
+                            <td class="text-mono">@m.DocumentoReferencia</td>
                         </tr>
                     }
-                    else
-                    {
-                        @foreach (var m in _movimientos)
-                        {
-                            <tr>
-                                <td>
-                                    <code style="background: #e0e7ff; color: #4338ca; padding: 2px 6px; border-radius: 4px; font-size: 11px;">@m.BienCodigo</code>
-                                    <span style="font-size: 13px; margin-left: 6px;">@m.BienNombre</span>
-                                </td>
-                                <td><span class="kx-tipo kx-tipo-@m.TipoMovimiento.ToLower()">@m.TipoMovimiento</span></td>
-                                <td class="kx-mono">@m.FechaMovimiento?.ToString("dd/MM/yyyy")</td>
-                                <td class="kx-num">@m.Cantidad.ToString("N2")</td>
-                                <td class="kx-num">@m.CostoUnitario.ToString("C2", CulturaCOP)</td>
-                                <td class="kx-num">@m.ValorMovimiento.ToString("C0", CulturaCOP)</td>
-                                <td class="kx-num"><strong>@m.SaldoCantidad.ToString("N2")</strong></td>
-                                <td class="kx-num">@m.Cpp.ToString("C2", CulturaCOP)</td>
-                                <td class="kx-mono">@m.DocumentoReferencia</td>
-                            </tr>
-                        }
-                    }
-                </tbody>
-            </table>
-        </div>
+                }
+            </tbody>
+        </table>
     </div>
+
+    @if (_paginaKardex is not null && _paginaKardex.TotalRegistros > 0)
+    {
+        <Paginador T="MovimientoConsumoDTO"
+                   Resultado="_paginaKardex"
+                   OnCambioPagina="CambioPagina"
+                   OnCambioTamano="CambioTamano" />
+    }
+</div>
 </div>
 
 @code {
@@ -290,13 +356,20 @@
 
     private List<BienConsumoDTO> _bienes = new();
     private List<BienConsumoDTO> _resultadosBusqueda = new();
-    private List<MovimientoConsumoDTO> _movimientos = new();
+
+    private ResultadoPaginado<MovimientoConsumoDTO>? _paginaKardex;
+    private int _paginaActual = 1;
+    private int _tamanoPagina = 25;
+
     private List<ProveedorDTO> _proveedores = new();
     private List<FuncionarioDTO> _funcionarios = new();
 
     private int _bienIdSeleccionado = 0;
     private BienConsumoDTO? _bienSeleccionado;
+
     private string _textoBusqueda = string.Empty;
+    private string _filtroTextoMov = string.Empty;
+    private string? _filtroTipoMov;
     private bool _mostrarDropdown = false;
 
     private MovimientoConsumoDTO _movDTO = new();
@@ -304,7 +377,11 @@
     private string _costoTexto = "0,00";
     private string _errorCantidad = "";
 
+    private CancellationTokenSource? _debounceCts;
+    private CancellationTokenSource? _debounceMovCts;
+
     private bool EsSalida => _movDTO.TipoMovimiento == "SALIDA" || _movDTO.TipoMovimiento == "AJUSTE_NEG";
+    private bool _hayFiltrosActivosMov => !string.IsNullOrEmpty(_filtroTextoMov) || !string.IsNullOrEmpty(_filtroTipoMov);
 
     protected override async Task OnInitializedAsync()
     {
@@ -331,34 +408,86 @@
         }
         else
         {
-            await CargarMovimientosGlobales();
+            await CargarMovimientosPaginadosAsync();
         }
 
         StateHasChanged();
-
         if (_bienSeleccionado != null) await InicializarFlatpickr();
     }
 
-    private async Task CargarMovimientosGlobales()
+    private async Task CargarMovimientosPaginadosAsync()
     {
-        _bienSeleccionado = null;
-        _bienIdSeleccionado = 0;
-        _movimientos = new List<MovimientoConsumoDTO>();
-
-        foreach (var bien in _bienes)
+        try
         {
-            var movs = await KardexRepo.ObtenerKardexAsync(bien.Id);
-            if (movs != null)
-            {
-                foreach (var m in movs)
-                {
-                    m.BienCodigo = bien.Codigo;
-                    m.BienNombre = bien.Nombre;
-                    _movimientos.Add(m);
-                }
-            }
+            _paginaKardex = await KardexRepo.ObtenerMovimientosPaginadosAsync(
+                pagina: _paginaActual,
+                tamano: _tamanoPagina,
+                filtroTexto: string.IsNullOrWhiteSpace(_filtroTextoMov) ? null : _filtroTextoMov,
+                bienId: _bienSeleccionado?.Id,
+                tipoMovimiento: _filtroTipoMov
+            );
         }
-        _movimientos = _movimientos.OrderByDescending(m => m.FechaMovimiento).ToList();
+        catch (Exception ex)
+        {
+            Toast.Error("Error al cargar el Kardex: " + ex.Message);
+        }
+    }
+
+    private async Task AplicarFiltrosAvanzados()
+    {
+        _paginaActual = 1;
+        await CargarMovimientosPaginadosAsync();
+        StateHasChanged();
+    }
+
+    private async Task BuscarMovimientosConDebounce()
+    {
+        _debounceMovCts?.Cancel();
+        _debounceMovCts = new CancellationTokenSource();
+        var token = _debounceMovCts.Token;
+
+        try
+        {
+            await Task.Delay(350, token);
+            if (token.IsCancellationRequested) return;
+
+            _paginaActual = 1;
+            await CargarMovimientosPaginadosAsync();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task LimpiarFiltroMovimientos()
+    {
+        _filtroTextoMov = string.Empty;
+        _paginaActual = 1;
+        await CargarMovimientosPaginadosAsync();
+        StateHasChanged();
+    }
+
+    private async Task LimpiarTodosLosFiltros()
+    {
+        _filtroTextoMov = string.Empty;
+        _filtroTipoMov = null;
+        _paginaActual = 1;
+        await CargarMovimientosPaginadosAsync();
+        StateHasChanged();
+    }
+
+    private async Task CambioPagina(int nuevaPagina)
+    {
+        _paginaActual = nuevaPagina;
+        await CargarMovimientosPaginadosAsync();
+        StateHasChanged();
+    }
+
+    private async Task CambioTamano(int nuevoTamano)
+    {
+        _tamanoPagina = nuevoTamano;
+        _paginaActual = 1;
+        await CargarMovimientosPaginadosAsync();
+        StateHasChanged();
     }
 
     private async Task SeleccionarBien(BienConsumoDTO bien)
@@ -366,12 +495,11 @@
         _bienIdSeleccionado = bien.Id;
         _bienSeleccionado = bien;
         _textoBusqueda = string.Empty;
+        _filtroTextoMov = string.Empty;
+        _filtroTipoMov = null;
         _mostrarDropdown = false;
         _resultadosBusqueda = new List<BienConsumoDTO>();
-
-        var movs = await KardexRepo.ObtenerKardexAsync(bien.Id);
-        _movimientos = movs?.ToList() ?? new List<MovimientoConsumoDTO>();
-        foreach (var m in _movimientos) { m.BienCodigo = bien.Codigo; m.BienNombre = bien.Nombre; }
+        _paginaActual = 1;
 
         var bienActualizado = await KardexRepo.ObtenerBienConsumoPorIdAsync(bien.Id);
         if (bienActualizado != null) _bienSeleccionado = bienActualizado;
@@ -379,13 +507,18 @@
         _movDTO = new MovimientoConsumoDTO { BienId = _bienIdSeleccionado, FechaMovimiento = DateTime.Today, TipoMovimiento = "ENTRADA", Cantidad = 0, CostoUnitario = 0 };
         _cantidadTexto = "0,00"; _costoTexto = "0,00"; _errorCantidad = "";
 
-        StateHasChanged();
+        await CargarMovimientosPaginadosAsync();
         await InicializarFlatpickr();
     }
 
     private async Task VolverAVistaGeneral()
     {
-        await CargarMovimientosGlobales();
+        _bienSeleccionado = null;
+        _bienIdSeleccionado = 0;
+        _filtroTextoMov = string.Empty;
+        _filtroTipoMov = null;
+        _paginaActual = 1;
+        await CargarMovimientosPaginadosAsync();
         StateHasChanged();
     }
 
@@ -401,7 +534,31 @@
     }
 
     private void OnBusquedaFocus() { _mostrarDropdown = true; _resultadosBusqueda = string.IsNullOrWhiteSpace(_textoBusqueda) ? _bienes.Take(15).ToList() : _resultadosBusqueda; if (!string.IsNullOrWhiteSpace(_textoBusqueda)) FiltrarBienes(); }
-    private void OnBusquedaInput(ChangeEventArgs e) { _textoBusqueda = e.Value?.ToString() ?? string.Empty; _mostrarDropdown = true; if (string.IsNullOrWhiteSpace(_textoBusqueda)) _resultadosBusqueda = _bienes.Take(15).ToList(); else FiltrarBienes(); }
+
+    private async void OnBusquedaInput(ChangeEventArgs e)
+    {
+        _textoBusqueda = e.Value?.ToString() ?? string.Empty;
+        _mostrarDropdown = true;
+
+        _debounceCts?.Cancel();
+        _debounceCts = new CancellationTokenSource();
+        var token = _debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(300, token);
+            if (token.IsCancellationRequested) return;
+
+            if (string.IsNullOrWhiteSpace(_textoBusqueda))
+                _resultadosBusqueda = _bienes.Take(15).ToList();
+            else
+                FiltrarBienes();
+
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
     private void FiltrarBienes() { var f = _textoBusqueda.Trim().ToLowerInvariant(); _resultadosBusqueda = _bienes.Where(b => (b.Codigo?.ToLowerInvariant().Contains(f) ?? false) || (b.Nombre?.ToLowerInvariant().Contains(f) ?? false)).OrderBy(b => b.Codigo).ToList(); }
     private void OnBusquedaKeyDown(KeyboardEventArgs e) { if (e.Key == "Escape") _mostrarDropdown = false; if (e.Key == "Enter" && _mostrarDropdown && _resultadosBusqueda.Count > 0) _ = SeleccionarBien(_resultadosBusqueda[0]); }
     private void LimpiarBusqueda() { _textoBusqueda = string.Empty; _resultadosBusqueda = _bienes.Take(15).ToList(); _mostrarDropdown = true; }
@@ -444,8 +601,8 @@
             var bienAct = await KardexRepo.ObtenerBienConsumoPorIdAsync(_bienIdSeleccionado);
             if (bienAct != null) _bienSeleccionado = bienAct;
 
-            await CargarMovimientosGlobales(); // Volver a cargar todo
-            if (_bienSeleccionado != null) await SeleccionarBien(_bienSeleccionado); // O solo el del bien
+            _paginaActual = 1;
+            await CargarMovimientosPaginadosAsync();
         }
         catch (Exception ex) { Toast.Error($"Error: {ex.Message}"); }
     }

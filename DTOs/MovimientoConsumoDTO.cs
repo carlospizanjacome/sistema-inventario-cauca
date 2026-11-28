@@ -11,8 +11,7 @@ public class MovimientoConsumoDTO
 
     public int InstitucionId { get; set; }
 
-    // ⬇️ NUEVO — Soporte multi-sede
-    public int? SedeId { get; set; }
+    public int? DependenciaId { get; set; }
 
     [Required(ErrorMessage = "El tipo de movimiento es obligatorio")]
     [StringLength(20, ErrorMessage = "El tipo no puede superar 20 caracteres")]
@@ -48,12 +47,9 @@ public class MovimientoConsumoDTO
     public string? UnidadMedida { get; set; }
     public string? ProveedorNombre { get; set; }
     public string? FuncionarioNombre { get; set; }
-    public string? SedeNombre { get; set; }   // ⬅️ NUEVO
+    public string? FuncionarioRecibeNombre { get; set; } // 🆕 Para el JOIN
+    public string? DependenciaNombre { get; set; }
 
-    /// <summary>
-    /// DTO ligero con datos de la entrada + el bien asociado.
-    /// Usado en F06 FUB para incluir movimientos de bienes devolutivos.
-    /// </summary>
     public class EntradaConBienDTO
     {
         public int BienId { get; set; }
@@ -63,8 +59,6 @@ public class MovimientoConsumoDTO
         public decimal Valor { get; set; }
         public string? ProveedorNombre { get; set; }
         public string? ProveedorNit { get; set; }
-
-        // ✅ NUEVOS — necesarios para el F06 FUB
         public string? Observaciones { get; set; }
         public string? FuncionarioRecibeNombre { get; set; }
     }

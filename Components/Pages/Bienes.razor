@@ -12,10 +12,11 @@
 
 @inject IBienRepository BienRepository
 @inject ICategoriaRepository CategoriaRepository
-@inject IAulaRepository AulaRepository
+@inject IUbicacionRepository UbicacionRepository
 @inject IFuncionarioRepository FuncionarioRepository
 @inject IVidaUtilRepository VidaUtilRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
+@inject IUnidadMedidaRepository UnidadMedidaRepo
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
@@ -26,7 +27,7 @@
 @inject IInstitucionRepository InstRepo
 @inject AuditoriaService Auditoria
 
-<PageTitle>Bienes · Almacén</PageTitle>
+<PageTitle>Bienes · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
 
@@ -35,7 +36,7 @@
         <div class="page-header">
             <div>
                 <h1><i class="bi bi-box-seam"></i> Bienes</h1>
-                <p class="subtitle">Catálogo de bienes devolutivos</p>
+                <p class="subtitle">Registro de artículos — devolutivos y consumo</p>
             </div>
 
             <div class="header-actions">
@@ -53,16 +54,11 @@
     {
         <div class="card-form">
             <div class="form-header">
-                <div class="form-header-left">
-                    <i class="bi bi-@(editando ? "pencil-square" : "plus-circle")"></i>
-                    <span>@(editando ? "Editar Bien" : "Nuevo Bien")</span>
-                </div>
-
                 <div class="form-header-center">
                     <i class="bi bi-box-seam"></i>
                     <div>
-                        <div class="form-header-title">Bienes</div>
-                        <div class="form-header-subtitle">Catálogo de bienes devolutivos</div>
+                        <div class="form-header-title">@(editando ? "Editar bien" : "Registro de artículo")</div>
+                        <div class="form-header-subtitle">Código de clasificación + consecutivo</div>
                     </div>
                 </div>
 
@@ -74,90 +70,132 @@
             <EditForm @key="bienEditandoId" Model="bienDTO" OnValidSubmit="GuardarBien">
                 <DataAnnotationsValidator />
 
-                @* ═══ FILA 1: Código | Nombre | Categoría | Marca | Modelo | Serie ═══ *@
-                <div class="form-fila-1">
-
-                    @if (editando)
-                    {
-                        <div class="ff-code">
-                            <label>Código</label>
-                            <div class="input-icon">
-                                <i class="bi bi-upc-scan"></i>
-                                <input type="text" class="form-control" value="@bienDTO.Codigo" disabled />
-                            </div>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="ff-code">
-                            <label>Código</label>
-                            <div class="auto-codigo-chip">
-                                <i class="bi bi-magic"></i>
-                                <span>Auto</span>
-                            </div>
-                        </div>
-                    }
-
-                    <div class="ff-nombre">
-                        <label>Nombre *</label>
+                @* ═══ FILA 1: Tipo | Código | Nombre | Categoría ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-md-2">
+                        <label>Tipo *</label>
                         <div class="input-icon">
-                            <i class="bi bi-box-fill"></i>
-                            <InputText class="form-control" @bind-Value="bienDTO.Nombre" placeholder="Ej: Monitor Asus" />
+                            <i class="bi bi-bookmark"></i>
+                            <select class="form-control" @onchange="OnTipoChange">
+                                <option value="devolutivo" selected="@(bienDTO.TipoBien == "devolutivo")">Devolutivo</option>
+                                <option value="consumo" selected="@(bienDTO.TipoBien == "consumo")">Consumo</option>
+                            </select>
                         </div>
                     </div>
 
-                    <div class="ff-categoria">
+                    <div class="col-md-2">
+                        <label>Código</label>
+                        <div class="input-icon">
+                            <i class="bi bi-upc-scan"></i>
+                            <input type="text" class="form-control"
+                                   value="@(editando ? bienDTO.Codigo : (_codigoPrevio ?? "Se genera al guardar"))"
+                                   disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Nombre *</label>
+                        <div class="input-icon">
+                            <i class="bi bi-box"></i>
+                            <InputText class="form-control" @bind-Value="bienDTO.Nombre"
+                                       placeholder="Ej: PAPEL MANTEQUILLA X 50" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
                         <label>Categoría *</label>
                         <div class="input-icon">
-                            <i class="bi bi-tags-fill"></i>
-                            <InputSelect class="form-control" @bind-Value="bienDTO.CategoriaId">
+                            <i class="bi bi-tags"></i>
+                            <select class="form-control" @onchange="OnCategoriaChange">
                                 <option value="">Seleccione categoría</option>
-                                @foreach (var cat in categorias)
+                                @foreach (var cat in CategoriasDelTipo())
                                 {
-                                    <option value="@cat.Id">@cat.Nombre</option>
+                                    <option value="@cat.Id" selected="@(bienDTO.CategoriaId == cat.Id)">
+                                        @(string.IsNullOrWhiteSpace(cat.CodigoGrupo) ? cat.Nombre : $"{cat.CodigoGrupo} · {cat.Nombre}")
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                @* ═══ FILA 1B: CGN | Unidad | Cod. barras | Observaciones ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label>Cuenta CGN *</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-clock-history"></i>
+                            <input type="text" class="form-control" disabled value="@_textoCgnVisual" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label>Unidad M</label>
+                        <div class="input-icon">
+                            <i class="bi bi-rulers"></i>
+                            <InputSelect class="form-control" @bind-Value="bienDTO.UnidadMedida">
+                                <option value="">— Seleccione —</option>
+                                @foreach (var u in _unidades)
+                                {
+                                    <option value="@u.Nombre">@u.Nombre</option>
                                 }
                             </InputSelect>
                         </div>
                     </div>
 
-                    <div class="ff-marca">
-                        <label>Marca</label>
+                    <div class="col-md-2">
+                        <label>Código de barras</label>
                         <div class="input-icon">
-                            <i class="bi bi-building"></i>
-                            <InputText class="form-control" @bind-Value="bienDTO.Marca" />
+                            <i class="bi bi-barcode"></i>
+                            <InputText class="form-control" @bind-Value="bienDTO.CodigoBarras" />
                         </div>
                     </div>
 
-                    <div class="ff-modelo">
-                        <label>Modelo</label>
+                    <div class="col-md-4">
+                        <label>Observaciones</label>
                         <div class="input-icon">
-                            <i class="bi bi-cpu"></i>
-                            <InputText class="form-control" @bind-Value="bienDTO.Modelo" />
-                        </div>
-                    </div>
-
-                    <div class="ff-serie">
-                        <label>Serie</label>
-                        <div class="input-icon">
-                            <i class="bi bi-upc"></i>
-                            <InputText class="form-control" @bind-Value="bienDTO.Serie" />
+                            <i class="bi bi-chat-left-text"></i>
+                            <InputText class="form-control" @bind-Value="bienDTO.Observaciones" />
                         </div>
                     </div>
                 </div>
 
-                @* ═══ FILA 2: Valor | Cantidad | Fecha | Vida útil | Residual | Sede ═══ *@
-                <div class="form-fila-2">
+                @* ═══ FILA 2: Serie | Marca | Modelo | Valor unitario | Cantidad | Fecha ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-md-2">
+                        <label>Serie</label>
+                        <div class="input-icon">
+                            <i class="bi bi-upc"></i>
+                            <InputText class="form-control" @bind-Value="bienDTO.Serie" placeholder="N.º de serie" />
+                        </div>
+                    </div>
 
-                    <div class="ff-valor">
-                        <label>Valor Adquisición *</label>
+                    <div class="col-md-2">
+                        <label>Marca</label>
+                        <div class="input-icon">
+                            <i class="bi bi-building"></i>
+                            <InputText class="form-control" @bind-Value="bienDTO.Marca" placeholder="Ej: Haceb" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label>Modelo</label>
+                        <div class="input-icon">
+                            <i class="bi bi-cpu"></i>
+                            <InputText class="form-control" @bind-Value="bienDTO.Modelo" placeholder="Ej: XR-470" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-2">
+                        <label>Valor unitario *</label>
                         <div class="input-icon">
                             <i class="bi bi-currency-dollar"></i>
                             <InputMoneda class="form-control" @bind-Value="bienDTO.ValorAdquisicion" />
                         </div>
-                        <ValidationMessage For="@(() => bienDTO.ValorAdquisicion)" style="color: #dc2626; font-size: 12px;" />
+                        <ValidationMessage For="@(() => bienDTO.ValorAdquisicion)" style="color:#B03A3A; font-size:11px;" />
                     </div>
 
-                    <div class="ff-cantidad">
+                    <div class="col-md-2">
                         <label>Cantidad</label>
                         <div class="input-icon">
                             <i class="bi bi-hash"></i>
@@ -165,87 +203,59 @@
                         </div>
                     </div>
 
-                    <div class="ff-fecha">
-                        <label>Fecha Adquisición</label>
+                    <div class="col-md-2">
+                        <label>Fecha adquisición</label>
                         <div class="input-icon">
                             <i class="bi bi-calendar-check"></i>
                             <InputDate class="form-control" @bind-Value="bienDTO.FechaAdquisicion" />
                         </div>
                     </div>
+                </div>
 
-                    <div class="ff-vida">
-                        <label>Categoría CGN *</label>
-                        <div class="input-icon">
-                            <i class="bi bi-clock-history"></i>
-                            <InputSelect class="form-control" @bind-Value="bienDTO.VidaUtilId">
-                                <option value="">— Sin asignar —</option>
-                                @foreach (var v in vidasUtiles)
-                                {
-                                    <option value="@v.Id">@v.NombreCompletoConVidaUtil</option>
-                                }
-                            </InputSelect>
-                        </div>
-                    </div>
-
-                    <div class="ff-residual">
-                        <label>Valor Residual</label>
-                        <div class="input-icon">
-                            <i class="bi bi-piggy-bank"></i>
-                            <InputMoneda class="form-control" @bind-Value="bienDTO.ValorResidual" />
-                        </div>
-                    </div>
-
-                    @* ⬇️ Sede *@
-                    @if (Sesion.VeTodasLasSedes)
-                    {
-                        <div class="ff-sede">
-                            <label>Sede *</label>
+                @* ═══ FILA 3: Dependencia | Ubicación | Responsable ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-md-5">
+                        <label>Dependencia *</label>
+                        @if (Sesion.VeTodasLasDependencias)
+                        {
                             <div class="input-icon">
-                                <i class="bi bi-geo-alt-fill"></i>
-                                <InputSelect class="form-control" @bind-Value="bienDTO.SedeId">
-                                    <option value="">— Seleccione sede —</option>
-                                    @foreach (var s in _sedes)
+                                <i class="bi bi-diagram-3"></i>
+                                <InputSelect class="form-control" @bind-Value="bienDTO.DependenciaId">
+                                    <option value="">— Seleccione dependencia —</option>
+                                    @foreach (var s in _dependencias)
                                     {
                                         <option value="@s.Id">@s.Nombre</option>
                                     }
                                 </InputSelect>
                             </div>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="ff-sede">
-                            <label>Sede</label>
+                        }
+                        else
+                        {
                             <div class="input-icon input-readonly">
-                                <i class="bi bi-geo-alt-fill"></i>
-                                <input type="text" class="form-control"
-                                       value="@(Sesion.SedeNombre ?? "Sin sede")" disabled />
+                                <i class="bi bi-diagram-3"></i>
+                                <input type="text" class="form-control" value="@(Sesion.DependenciaNombre ?? "Sin dependencia")" disabled />
                             </div>
-                        </div>
-                    }
-                </div>
+                        }
+                    </div>
 
-                @* ═══ FILA 3: Ubicación | Responsable | Estado físico ═══ *@
-                <div class="form-fila-3">
-
-                    <div class="ff-aula">
-                        <label>Ubicación (Aula)</label>
+                    <div class="col-md-4">
+                        <label>Ubicación (oficina / bodega)</label>
                         <div class="input-icon">
-                            <i class="bi bi-geo-alt-fill"></i>
-                            <InputSelect class="form-control" @bind-Value="bienDTO.AulaId">
+                            <i class="bi bi-geo-alt"></i>
+                            <InputSelect class="form-control" @bind-Value="bienDTO.UbicacionId">
                                 <option value="">— Sin asignar —</option>
-                                @foreach (var a in aulas)
+                                @foreach (var u in ubicaciones)
                                 {
-                                    <option value="@a.Id">@a.Nombre</option>
+                                    <option value="@u.Id">@u.Nombre</option>
                                 }
                             </InputSelect>
                         </div>
                     </div>
 
-                    <div class="ff-responsable">
-                        <label>Responsable</label>
+                    <div class="col-md-3">
+                        <label>Responsable (cuentadante)</label>
                         <div class="input-icon">
-                            <i class="bi bi-person-fill"></i>
+                            <i class="bi bi-person"></i>
                             <InputSelect class="form-control" @bind-Value="bienDTO.FuncionarioId">
                                 <option value="">— Sin asignar —</option>
                                 @foreach (var f in funcionarios)
@@ -255,11 +265,14 @@
                             </InputSelect>
                         </div>
                     </div>
+                </div>
 
-                    <div class="ff-estado">
-                        <label>Estado Físico</label>
+                @* ═══ FILA 4: Estado | Residual | Descripción ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-md-2">
+                        <label>Estado físico</label>
                         <div class="input-icon">
-                            <i class="bi bi-heart-pulse-fill"></i>
+                            <i class="bi bi-activity"></i>
                             <InputSelect class="form-control" @bind-Value="bienDTO.EstadoFisico">
                                 <option value="bueno">Bueno</option>
                                 <option value="regular">Regular</option>
@@ -268,34 +281,38 @@
                             </InputSelect>
                         </div>
                     </div>
-                </div>
 
-                @* ═══ FILA 4: Descripción + Activo + Botones ═══ *@
-                <div class="form-fila-4">
-
-                    <div class="ff-descripcion">
-                        <label>Descripción</label>
+                    <div class="col-md-2">
+                        <label>Valor residual</label>
                         <div class="input-icon">
-                            <i class="bi bi-card-text"></i>
-                            <InputText class="form-control" @bind-Value="bienDTO.Descripcion" placeholder="Descripción detallada…" />
+                            <i class="bi bi-piggy-bank"></i>
+                            <InputMoneda class="form-control" @bind-Value="bienDTO.ValorResidual" />
                         </div>
                     </div>
 
-                    <div class="ff-activo">
-                        <label>&nbsp;</label>
-                        <label class="checkbox-inline">
-                            <InputCheckbox @bind-Value="bienDTO.Activo" />
-                            <span>Activo</span>
-                        </label>
+                    <div class="col-md-8">
+                        <label>Descripción</label>
+                        <div class="input-icon">
+                            <i class="bi bi-card-text"></i>
+                            <InputText class="form-control" @bind-Value="bienDTO.Descripcion" placeholder="Descripción detallada del bien…" />
+                        </div>
                     </div>
+                </div>
 
-                    <div class="ff-botones">
+                @* ═══ PIE: Activo + acciones ═══ *@
+                <div class="form-acciones">
+                    <label class="checkbox-inline">
+                        <InputCheckbox @bind-Value="bienDTO.Activo" />
+                        <span>Bien activo</span>
+                    </label>
+
+                    <div class="acciones-botones">
                         <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
                             <i class="bi bi-x-lg"></i> Cerrar
                         </button>
                         <button type="submit" class="btn btn-save">
                             <i class="bi @(editando ? "bi-check-circle-fill" : "bi-save-fill")"></i>
-                            @(editando ? "Actualizar" : "Guardar")
+                            @(editando ? "Actualizar" : "Guardar y nuevo")
                         </button>
                     </div>
                 </div>
@@ -332,8 +349,7 @@
                     }
                 </span>
 
-                <button class="btn-filtros @(_mostrarFiltros ? "active" : "")"
-                        @onclick="ToggleFiltros">
+                <button class="btn-filtros @(_mostrarFiltros ? "active" : "")" @onclick="ToggleFiltros">
                     <i class="bi bi-sliders"></i>
                     <span>Filtros</span>
                     @if (_hayFiltrosAvanzados)
@@ -355,6 +371,14 @@
         {
             <div class="panel-filtros">
                 <div class="filtros-grid">
+                    <div class="filtro-select">
+                        <i class="bi bi-box-seam"></i>
+                        <select @bind="_filtroTipoBien" @bind:after="AplicarFiltrosAvanzados">
+                            <option value="">Consumo y devolutivo</option>
+                            <option value="devolutivo">Solo devolutivos</option>
+                            <option value="consumo">Solo consumo</option>
+                        </select>
+                    </div>
                     <div class="filtro-select">
                         <i class="bi bi-tags"></i>
                         <select @bind="_filtroCategoriaId" @bind:after="AplicarFiltrosAvanzados">
@@ -385,11 +409,11 @@
                     </div>
                     <div class="filtro-select">
                         <i class="bi bi-geo-alt"></i>
-                        <select @bind="_filtroAulaId" @bind:after="AplicarFiltrosAvanzados">
-                            <option value="">Todas las aulas</option>
-                            @foreach (var a in aulas)
+                        <select @bind="_filtroUbicacionId" @bind:after="AplicarFiltrosAvanzados">
+                            <option value="">Todas las ubicaciones</option>
+                            @foreach (var u in ubicaciones)
                             {
-                                <option value="@a.Id">@a.Nombre</option>
+                                <option value="@u.Id">@u.Nombre</option>
                             }
                         </select>
                     </div>
@@ -404,13 +428,13 @@
                         </select>
                     </div>
 
-                    @if (Sesion.VeTodasLasSedes && _sedes.Any())
+                    @if (Sesion.VeTodasLasDependencias && _dependencias.Any())
                     {
                         <div class="filtro-select">
-                            <i class="bi bi-geo-alt-fill"></i>
-                            <select @bind="_filtroSedeId" @bind:after="AplicarFiltrosAvanzados">
-                                <option value="">Todas las sedes</option>
-                                @foreach (var s in _sedes)
+                            <i class="bi bi-building"></i>
+                            <select @bind="_filtroDependenciaId" @bind:after="AplicarFiltrosAvanzados">
+                                <option value="">Todas las dependencias</option>
+                                @foreach (var s in _dependencias)
                                 {
                                     <option value="@s.Id">@s.Nombre</option>
                                 }
@@ -436,7 +460,7 @@
                         <th>Código</th>
                         <th>Bien</th>
                         <th class="text-center">Cant.</th>
-                        <th>Sede</th>
+                        <th>Dependencia</th>
                         <th>Ubicación</th>
                         <th>Responsable</th>
                         <th class="text-center">Estado</th>
@@ -471,10 +495,10 @@
                                     <span class="badge badge-neutral">@bien.Cantidad</span>
                                 </td>
                                 <td>
-                                    @if (!string.IsNullOrEmpty(bien.SedeNombre))
+                                    @if (!string.IsNullOrEmpty(bien.DependenciaNombre))
                                     {
                                         <span class="badge-sede">
-                                            <i class="bi bi-geo-alt-fill"></i> @bien.SedeNombre
+                                            <i class="bi bi-building"></i> @bien.DependenciaNombre
                                         </span>
                                     }
                                     else
@@ -483,9 +507,9 @@
                                     }
                                 </td>
                                 <td>
-                                    @if (!string.IsNullOrEmpty(bien.AulaNombre))
+                                    @if (!string.IsNullOrEmpty(bien.UbicacionNombre))
                                     {
-                                        <span>@bien.AulaNombre</span>
+                                        <span>@bien.UbicacionNombre</span>
                                     }
                                     else
                                     {
@@ -552,10 +576,11 @@
 
     private ResultadoPaginado<Bien>? _pagina;
     private List<Categoria> categorias = new();
-    private List<AulaDTO> aulas = new();
+    private List<UbicacionDTO> ubicaciones = new();
     private List<FuncionarioDTO> funcionarios = new();
     private List<VidaUtilDTO> vidasUtiles = new();
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
+    private List<UnidadMedidaDTO> _unidades = new();
 
     private int _paginaActual = 1;
     private int _tamanoPagina = 25;
@@ -569,29 +594,41 @@
     private bool _exportando = false;
 
     private bool _mostrarFiltros = false;
+    private string? _filtroTipoBien;
     private string? _filtroCategoriaId;
     private string? _filtroEstadoFisico;
     private string? _filtroActivo;
-    private string? _filtroAulaId;
+    private string? _filtroUbicacionId;
     private string? _filtroFuncionarioId;
-    private string? _filtroSedeId;
+    private string? _filtroDependenciaId;
+
+    private string _textoCgnVisual = "Se asigna desde la categoría";
+    private string? _codigoPrevio;
 
     private bool _hayFiltrosActivos =>
         !string.IsNullOrEmpty(_filtroTexto) ||
+        !string.IsNullOrEmpty(_filtroTipoBien) ||
         !string.IsNullOrEmpty(_filtroCategoriaId) ||
         !string.IsNullOrEmpty(_filtroEstadoFisico) ||
         !string.IsNullOrEmpty(_filtroActivo) ||
-        !string.IsNullOrEmpty(_filtroAulaId) ||
+        !string.IsNullOrEmpty(_filtroUbicacionId) ||
         !string.IsNullOrEmpty(_filtroFuncionarioId) ||
-        !string.IsNullOrEmpty(_filtroSedeId);
+        !string.IsNullOrEmpty(_filtroDependenciaId);
 
     private bool _hayFiltrosAvanzados =>
+        !string.IsNullOrEmpty(_filtroTipoBien) ||
         !string.IsNullOrEmpty(_filtroCategoriaId) ||
         !string.IsNullOrEmpty(_filtroEstadoFisico) ||
         !string.IsNullOrEmpty(_filtroActivo) ||
-        !string.IsNullOrEmpty(_filtroAulaId) ||
+        !string.IsNullOrEmpty(_filtroUbicacionId) ||
         !string.IsNullOrEmpty(_filtroFuncionarioId) ||
-        !string.IsNullOrEmpty(_filtroSedeId);
+        !string.IsNullOrEmpty(_filtroDependenciaId);
+
+    private IEnumerable<Categoria> CategoriasDelTipo()
+        => categorias
+            .Where(c => string.Equals(c.TipoBien, bienDTO.TipoBien, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(c => c.CodigoGrupo)
+            .ThenBy(c => c.Nombre);
 
     protected override async Task OnInitializedAsync()
     {
@@ -605,19 +642,21 @@
         puedeEditar = await Seguridad.TienePermisoAsync("bienes.editar");
         puedeEliminar = await Seguridad.TienePermisoAsync("bienes.eliminar");
 
-        var t1 = CategoriaRepository.ObtenerPorTipoBienAsync("devolutivo");
-        var t2 = AulaRepository.ObtenerTodasAsync();
+        var t1 = CategoriaRepository.ObtenerTodosAsync();
+        var t2 = UbicacionRepository.ObtenerTodasAsync();
         var t3 = FuncionarioRepository.ObtenerTodosAsync();
         var t4 = VidaUtilRepo.ObtenerTodosAsync();
-        var t5 = SedeRepo.ObtenerTodasAsync();
+        var t5 = DependenciaRepo.ObtenerTodasAsync();
+        var t6 = UnidadMedidaRepo.ObtenerTodasAsync();
 
-        await Task.WhenAll(t1, t2, t3, t4, t5);
+        await Task.WhenAll(t1, t2, t3, t4, t5, t6);
 
         categorias = (await t1).ToList();
-        aulas = (await t2).ToList();
+        ubicaciones = (await t2).ToList();
         funcionarios = (await t3).ToList();
         vidasUtiles = (await t4).ToList();
-        _sedes = (await t5).ToList();
+        _dependencias = (await t5).ToList();
+        _unidades = (await t6).ToList();
 
         await CargarBienes();
     }
@@ -630,13 +669,16 @@
             TipoBien = "devolutivo",
             EstadoFisico = "bueno",
             Cantidad = 1,
-            SedeId = Sesion.VeTodasLasSedes ? null : Sesion.SedeId
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId,
+            InstitucionId = Sesion.InstitucionId
         };
         editando = false;
         bienEditandoId = 0;
         _bienAntesDeEditar = null;
+        _codigoPrevio = null;
         _mostrarFormulario = true;
         _mostrarFiltros = false;
+        _textoCgnVisual = "Se asigna desde la categoría";
     }
 
     private void CerrarFormulario()
@@ -646,6 +688,8 @@
         editando = false;
         bienEditandoId = 0;
         _bienAntesDeEditar = null;
+        _codigoPrevio = null;
+        _textoCgnVisual = "Se asigna desde la categoría";
         StateHasChanged();
     }
 
@@ -660,40 +704,90 @@
             editando = false;
             bienEditandoId = 0;
             _bienAntesDeEditar = null;
+            _codigoPrevio = null;
         }
+    }
+
+    private void OnTipoChange(ChangeEventArgs e)
+    {
+        bienDTO.TipoBien = e.Value?.ToString() ?? "devolutivo";
+        bienDTO.CategoriaId = null;
+        bienDTO.VidaUtilId = null;
+        _codigoPrevio = null;
+        _textoCgnVisual = "Se asigna desde la categoría";
+        StateHasChanged();
+    }
+
+    private async Task OnCategoriaChange(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int catId) && catId > 0)
+        {
+            bienDTO.CategoriaId = catId;
+            var catSeleccionada = categorias.FirstOrDefault(c => c.Id == catId);
+
+            if (catSeleccionada != null)
+            {
+                if (!string.IsNullOrWhiteSpace(catSeleccionada.TipoBien))
+                    bienDTO.TipoBien = catSeleccionada.TipoBien!;
+
+                if (!string.IsNullOrWhiteSpace(catSeleccionada.CodigoCgn))
+                {
+                    var cgnLimpio = catSeleccionada.CodigoCgn.Trim();
+                    var vidaUtilAsociada = vidasUtiles.FirstOrDefault(v => v.CodigoCgn.Trim() == cgnLimpio);
+
+                    if (vidaUtilAsociada != null)
+                    {
+                        bienDTO.VidaUtilId = vidaUtilAsociada.Id;
+                        _textoCgnVisual = vidaUtilAsociada.NombreCompletoConVidaUtil;
+                    }
+                    else
+                    {
+                        bienDTO.VidaUtilId = null;
+                        _textoCgnVisual = $"CGN {cgnLimpio} (sin vida útil asociada)";
+                    }
+                }
+                else
+                {
+                    bienDTO.VidaUtilId = null;
+                    _textoCgnVisual = "Categoría sin CGN asignado";
+                }
+
+                _codigoPrevio = await BienRepository.GenerarCodigoArticuloAsync(catId);
+            }
+        }
+        else
+        {
+            bienDTO.CategoriaId = null;
+            bienDTO.VidaUtilId = null;
+            _codigoPrevio = null;
+            _textoCgnVisual = "Se asigna desde la categoría";
+        }
+
+        StateHasChanged();
     }
 
     private async Task CargarBienes()
     {
         int? categoriaId = int.TryParse(_filtroCategoriaId, out var c) ? c : null;
-        int? aulaId = int.TryParse(_filtroAulaId, out var a) ? a : null;
+        int? ubicacionId = int.TryParse(_filtroUbicacionId, out var a) ? a : null;
         int? funcionarioId = int.TryParse(_filtroFuncionarioId, out var f) ? f : null;
-        int? sedeFiltroId = int.TryParse(_filtroSedeId, out var s) ? s : null;
+        int? sedeFiltroId = int.TryParse(_filtroDependenciaId, out var s) ? s : null;
         bool? activo = bool.TryParse(_filtroActivo, out var act) ? act : null;
 
-        if (_hayFiltrosAvanzados)
-        {
-            _pagina = await BienRepository.ObtenerPaginadoConFiltrosAsync(
-                new FiltroBienDTO
-                {
-                    CategoriaId = categoriaId,
-                    TipoBien = "devolutivo",
-                    EstadoFisico = _filtroEstadoFisico,
-                    Activo = activo,
-                    AulaId = aulaId,
-                    FuncionarioId = funcionarioId,
-                    SedeId = sedeFiltroId
-                },
-                _paginaActual,
-                _tamanoPagina);
-        }
-        else
-        {
-            _pagina = await BienRepository.ObtenerPaginadoAsync(
-                _paginaActual,
-                _tamanoPagina,
-                string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto);
-        }
+        _pagina = await BienRepository.ObtenerPaginadoConFiltrosAsync(
+            new FiltroBienDTO
+            {
+                Texto = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
+                TipoBien = string.IsNullOrWhiteSpace(_filtroTipoBien) ? null : _filtroTipoBien,
+                CategoriaId = categoriaId,
+                EstadoFisico = _filtroEstadoFisico,
+                Activo = activo,
+                UbicacionId = ubicacionId,
+                FuncionarioId = funcionarioId,
+                DependenciaId = sedeFiltroId
+            },
+            _paginaActual,
+            _tamanoPagina);
     }
 
     private async Task CambioPagina(int nuevaPagina)
@@ -747,12 +841,13 @@
     private async Task LimpiarTodosLosFiltros()
     {
         _filtroTexto = string.Empty;
+        _filtroTipoBien = null;
         _filtroCategoriaId = null;
         _filtroEstadoFisico = null;
         _filtroActivo = null;
-        _filtroAulaId = null;
+        _filtroUbicacionId = null;
         _filtroFuncionarioId = null;
-        _filtroSedeId = null;
+        _filtroDependenciaId = null;
         _paginaActual = 1;
         await CargarBienes();
         StateHasChanged();
@@ -772,7 +867,7 @@
                 Nombre = bienDTO.Nombre,
                 Descripcion = bienDTO.Descripcion,
                 CategoriaId = bienDTO.CategoriaId,
-                TipoBien = "devolutivo",
+                TipoBien = string.IsNullOrWhiteSpace(bienDTO.TipoBien) ? "devolutivo" : bienDTO.TipoBien,
                 Marca = bienDTO.Marca,
                 Modelo = bienDTO.Modelo,
                 Serie = bienDTO.Serie,
@@ -780,16 +875,19 @@
                 FechaAdquisicion = bienDTO.FechaAdquisicion,
                 EstadoFisico = string.IsNullOrWhiteSpace(bienDTO.EstadoFisico) ? "bueno" : bienDTO.EstadoFisico.ToLower(),
                 Activo = bienDTO.Activo,
-                AulaId = bienDTO.AulaId,
+                UbicacionId = bienDTO.UbicacionId,
                 FuncionarioId = bienDTO.FuncionarioId,
-                InstitucionId = bienDTO.InstitucionId,
-                SedeId = bienDTO.SedeId,
+                InstitucionId = Sesion.InstitucionId,
+                DependenciaId = bienDTO.DependenciaId,
                 VidaUtilId = bienDTO.VidaUtilId,
                 CodigoQr = bienDTO.CodigoQr,
                 ValorResidual = bienDTO.ValorResidual,
                 Cantidad = bienDTO.Cantidad > 0 ? bienDTO.Cantidad : 1,
                 Ubicacion = bienDTO.Ubicacion,
-                Responsable = bienDTO.Responsable
+                Responsable = bienDTO.Responsable,
+                UnidadMedida = bienDTO.UnidadMedida,
+                CodigoBarras = bienDTO.CodigoBarras,
+                Observaciones = bienDTO.Observaciones
             };
 
             if (editando)
@@ -799,9 +897,9 @@
                     Nombre = _bienAntesDeEditar?.Nombre,
                     ValorAdquisicion = _bienAntesDeEditar?.ValorAdquisicion,
                     EstadoFisico = _bienAntesDeEditar?.EstadoFisico,
-                    AulaId = _bienAntesDeEditar?.AulaId,
+                    UbicacionId = _bienAntesDeEditar?.UbicacionId,
                     FuncionarioId = _bienAntesDeEditar?.FuncionarioId,
-                    SedeId = _bienAntesDeEditar?.SedeId,
+                    DependenciaId = _bienAntesDeEditar?.DependenciaId,
                     Activo = _bienAntesDeEditar?.Activo,
                     Cantidad = _bienAntesDeEditar?.Cantidad
                 };
@@ -820,9 +918,9 @@
                         Nombre = bien.Nombre,
                         ValorAdquisicion = bien.ValorAdquisicion,
                         EstadoFisico = bien.EstadoFisico,
-                        AulaId = bien.AulaId,
+                        UbicacionId = bien.UbicacionId,
                         FuncionarioId = bien.FuncionarioId,
-                        SedeId = bien.SedeId,
+                        DependenciaId = bien.DependenciaId,
                         Activo = bien.Activo,
                         Cantidad = bien.Cantidad
                     },
@@ -848,31 +946,51 @@
                         bien.ValorAdquisicion,
                         bien.EstadoFisico,
                         bien.Cantidad,
-                        bien.AulaId,
+                        bien.UbicacionId,
                         bien.FuncionarioId,
-                        bien.SedeId
+                        bien.DependenciaId
                     }
                 );
 
-                Toast.Exito($"Bien '{bien.Nombre}' creado con código {bien.Codigo}.");
+                Toast.Exito($"Se generó el código de artículo Nro. {bien.Codigo}.");
 
                 var estadoActual = bienDTO.EstadoFisico;
+                var tipoActual = bienDTO.TipoBien;
                 var categoriaActual = bienDTO.CategoriaId;
-                var aulaActual = bienDTO.AulaId;
+                var ubicacionActual = bienDTO.UbicacionId;
                 var funcionarioActual = bienDTO.FuncionarioId;
-                var sedeActual = bienDTO.SedeId;
+                var sedeActual = bienDTO.DependenciaId;
+                var fechaActual = bienDTO.FechaAdquisicion;
+                var residualActual = bienDTO.ValorResidual;
+                var unidadActual = bienDTO.UnidadMedida;
 
                 bienDTO = new BienDTO
                 {
                     Activo = true,
-                    TipoBien = "devolutivo",
+                    TipoBien = tipoActual,
                     EstadoFisico = estadoActual,
                     Cantidad = 1,
                     CategoriaId = categoriaActual,
-                    AulaId = aulaActual,
+                    UbicacionId = ubicacionActual,
                     FuncionarioId = funcionarioActual,
-                    SedeId = sedeActual
+                    DependenciaId = sedeActual,
+                    FechaAdquisicion = fechaActual,
+                    ValorResidual = residualActual,
+                    UnidadMedida = unidadActual,
+                    InstitucionId = Sesion.InstitucionId
                 };
+
+                bienDTO.VidaUtilId = null;
+
+                if (bienDTO.CategoriaId.HasValue && bienDTO.CategoriaId > 0)
+                {
+                    await OnCategoriaChange(new ChangeEventArgs { Value = bienDTO.CategoriaId.ToString() });
+                }
+                else
+                {
+                    _codigoPrevio = null;
+                    _textoCgnVisual = "Se asigna desde la categoría";
+                }
 
                 await JS.InvokeVoidAsync("eval",
                     "setTimeout(() => { const el = document.querySelector('.card-form input'); if (el) el.focus(); }, 100);");
@@ -910,17 +1028,29 @@
             FechaAdquisicion = bien.FechaAdquisicion,
             EstadoFisico = bien.EstadoFisico,
             Activo = bien.Activo,
-            AulaId = bien.AulaId,
+            UbicacionId = bien.UbicacionId,
             FuncionarioId = bien.FuncionarioId,
             InstitucionId = bien.InstitucionId,
-            SedeId = bien.SedeId,
+            DependenciaId = bien.DependenciaId,
             VidaUtilId = bien.VidaUtilId,
             CodigoQr = bien.CodigoQr,
             ValorResidual = bien.ValorResidual,
             Cantidad = bien.Cantidad,
             Ubicacion = bien.Ubicacion,
-            Responsable = bien.Responsable
+            Responsable = bien.Responsable,
+            UnidadMedida = bien.UnidadMedida,
+            CodigoBarras = bien.CodigoBarras,
+            Observaciones = bien.Observaciones
         };
+
+        if (bienDTO.CategoriaId.HasValue && bienDTO.CategoriaId > 0)
+        {
+            _ = OnCategoriaChange(new ChangeEventArgs { Value = bienDTO.CategoriaId.ToString() });
+        }
+        else
+        {
+            _textoCgnVisual = "Se asigna desde la categoría";
+        }
 
         StateHasChanged();
     }
@@ -973,7 +1103,6 @@
 
         try
         {
-            // ✅ CORREGIDO: Solo exportamos bienes activos para el reporte normativo
             var todos = (await BienRepository.ObtenerTodosAsync())
                 .Where(b => b.TipoBien == "devolutivo" && b.Activo)
                 .ToList();
@@ -985,7 +1114,7 @@
             }
 
             var institucion = await InstRepo.ObtenerPorIdAsync(Sesion.InstitucionId);
-            var nombreInst = institucion?.Nombre ?? "Institución no identificada";
+            var nombreInst = institucion?.Nombre ?? "Alcaldía de Popayán";
 
             var bytes = ExcelService.ExportarInventarioCGN(
                 nombreInst,

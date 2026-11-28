@@ -13,7 +13,7 @@
 
 @inject IKardexRepository KardexRepo
 @inject ICategoriaRepository CategoriaRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject UsuarioSesionService Sesion
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
@@ -35,8 +35,8 @@
             </div>
 
             <div class="header-actions" style="display: flex; gap: 10px;">
-                <button class="btn btn-outline-primary" 
-                        @onclick="IrAKardex" 
+                <button class="btn btn-outline-primary"
+                        @onclick="IrAKardex"
                         style="border: 1px solid #1e40af; color: #1e40af; background: transparent; padding: 8px 16px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px;">
                     <i class="bi bi-journal-text"></i> Kárdex General
                 </button>
@@ -77,7 +77,6 @@
                 <DataAnnotationsValidator />
 
                 <div class="form-fila-1">
-
                     @if (editando)
                     {
                         <div class="ff-code">
@@ -148,7 +147,6 @@
                 </div>
 
                 <div class="form-fila-2">
-
                     <div class="ff-descripcion">
                         <label>Descripción</label>
                         <div class="input-icon">
@@ -158,15 +156,15 @@
                         </div>
                     </div>
 
-                    @if (Sesion.VeTodasLasSedes)
+                    @if (Sesion.VeTodasLasDependencias)
                     {
                         <div class="ff-sede">
                             <label>Sede *</label>
                             <div class="input-icon">
                                 <i class="bi bi-geo-alt-fill"></i>
-                                <InputSelect class="form-select" @bind-Value="bienDTO.SedeId">
+                                <InputSelect class="form-select" @bind-Value="bienDTO.DependenciaId">
                                     <option value="">— Seleccione sede —</option>
-                                    @foreach (var s in _sedes)
+                                    @foreach (var s in _dependencias)
                                     {
                                         <option value="@s.Id">@s.Nombre</option>
                                     }
@@ -181,7 +179,7 @@
                             <div class="input-icon input-readonly">
                                 <i class="bi bi-geo-alt-fill"></i>
                                 <input type="text" class="form-control"
-                                       value="@(Sesion.SedeNombre ?? "Sin sede")" disabled />
+                                       value="@(Sesion.DependenciaNombre ?? "Sin sede")" disabled />
                             </div>
                         </div>
                     }
@@ -208,9 +206,11 @@
         </div>
     }
 
+    <!-- 🛡️ CONTENEDOR FLEXIBLE: Envuelve la tabla y el paginador.
+         Ya NO usamos calc(100vh - px) aquí, el CSS global se encarga del tamaño. -->
     <div class="card-table">
 
-        <div class="consumo-filtros-header">
+        <div class="consumo-filtros-header" style="flex-shrink: 0;">
             <div class="consumo-busqueda">
                 <i class="bi bi-search"></i>
                 <input type="text"
@@ -227,6 +227,14 @@
             </div>
 
             <div class="consumo-filtros-actions">
+                <span class="badge-total">
+                    <i class="bi bi-boxes"></i>
+                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> bienes
+                    @if (HayFiltrosActivos)
+                    {
+                        <span class="filtro-activo-tag">· Filtrado</span>
+                    }
+                </span>
 
                 @if (_bajoStock.Any())
                 {
@@ -258,9 +266,8 @@
 
         @if (_mostrarFiltros)
         {
-            <div class="consumo-filtros-panel">
+            <div class="consumo-filtros-panel" style="flex-shrink: 0;">
                 <div class="consumo-filtros-grid">
-
                     <div class="consumo-filtro-item">
                         <label>Categoría</label>
                         <details class="dropdown-filtro" id="dropdown-cat-cons">
@@ -269,7 +276,6 @@
                                 <span>@(string.IsNullOrEmpty(_categoriaSeleccionadaNombre) ? "Todas las categorías" : _categoriaSeleccionadaNombre)</span>
                                 <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
                             </summary>
-
                             <div class="dropdown-filtro-panel">
                                 <div class="dropdown-filtro-item @(_categoriaSeleccionadaId is null ? "active" : "")"
                                      @onclick="() => SeleccionarCategoria(null)">
@@ -280,9 +286,7 @@
                                         <i class="bi bi-check2 dropdown-filtro-check"></i>
                                     }
                                 </div>
-
                                 <div class="dropdown-filtro-divider"></div>
-
                                 @foreach (var c in categorias)
                                 {
                                     <div class="dropdown-filtro-item @(_categoriaSeleccionadaId == c.Id ? "active" : "")"
@@ -307,7 +311,6 @@
                                 <span>@(_filtroBajoStock switch { true => "Solo bajo stock", false => "Solo stock normal", null => "Todo el stock" })</span>
                                 <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
                             </summary>
-
                             <div class="dropdown-filtro-panel">
                                 <div class="dropdown-filtro-item @(_filtroBajoStock is null ? "active" : "")"
                                      @onclick="() => SeleccionarBajoStock(null)">
@@ -318,9 +321,7 @@
                                         <i class="bi bi-check2 dropdown-filtro-check"></i>
                                     }
                                 </div>
-
                                 <div class="dropdown-filtro-divider"></div>
-
                                 <div class="dropdown-filtro-item @(_filtroBajoStock == true ? "active" : "")"
                                      @onclick="() => SeleccionarBajoStock(true)">
                                     <i class="bi bi-exclamation-triangle-fill"></i>
@@ -330,7 +331,6 @@
                                         <i class="bi bi-check2 dropdown-filtro-check"></i>
                                     }
                                 </div>
-
                                 <div class="dropdown-filtro-item @(_filtroBajoStock == false ? "active" : "")"
                                      @onclick="() => SeleccionarBajoStock(false)">
                                     <i class="bi bi-check-circle"></i>
@@ -345,17 +345,13 @@
                     </div>
 
                     <div class="consumo-filtro-item">
-                        <label>Resultados</label>
+                        <label>Acciones</label>
                         <div class="consumo-filtros-resultados">
-                            <span class="badge-total">
-                                <i class="bi bi-boxes"></i>
-                                <strong>@(_pagina?.TotalRegistros ?? 0)</strong> bienes
-                            </span>
                             @if (HayFiltrosActivos)
                             {
                                 <button class="consumo-btn-limpiar" @onclick="LimpiarTodosLosFiltros" title="Limpiar todos los filtros">
                                     <i class="bi bi-x-circle"></i>
-                                    Limpiar
+                                    Limpiar filtros
                                 </button>
                             }
                         </div>
@@ -364,7 +360,8 @@
             </div>
         }
 
-        <div class="table-responsive">
+        <!-- 🛡️ TABLA CON SCROLL INTERNO -->
+        <div class="table-responsive" style="flex: 1; overflow-y: auto; min-height: 0;">
             <table class="table modern-table">
                 <thead>
                     <tr>
@@ -412,7 +409,7 @@
                                 <td>
                                     <span class="badge badge-neutral">@b.UnidadMedida</span>
                                 </td>
-                                
+
                                 <td class="text-end num"><strong>@b.StockActual.ToString("N2")</strong></td>
                                 <td class="text-end num text-muted">@b.StockMinimo.ToString("N2")</td>
                                 <td class="text-end num">@b.CppActual.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("es-CO"))</td>
@@ -439,7 +436,7 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="action-buttons" style="display: flex; gap: 5px; justify-content: center;">
-                                        <button type="button" class="btn-action" 
+                                        <button type="button" class="btn-action"
                                                 @onclick="() => VerKardex(b)"
                                                 title="Ver movimientos en Kárdex">
                                             <i class="bi bi-clock-history"></i>
@@ -469,12 +466,15 @@
             </table>
         </div>
 
+        <!-- 🛡️ PAGINADOR ANCLADO JUSTO DEBAJO DE LA TABLA -->
         @if (_pagina is not null && _pagina.TotalRegistros > 0)
         {
-            <Paginador T="BienConsumoDTO"
-                       Resultado="_pagina"
-                       OnCambioPagina="CambioPagina"
-                       OnCambioTamano="CambioTamano" />
+            <div style="flex-shrink: 0; padding: 10px 15px; border-top: 1px solid #e5e7eb; background: #fff;">
+                <Paginador T="BienConsumoDTO"
+                           Resultado="_pagina"
+                           OnCambioPagina="CambioPagina"
+                           OnCambioTamano="CambioTamano" />
+            </div>
         }
     </div>
 </div>
@@ -483,7 +483,7 @@
     private ResultadoPaginado<BienConsumoDTO>? _pagina;
     private IEnumerable<Categoria> categorias = [];
     private List<BienConsumoDTO> _bajoStock = new();
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
 
     private BienConsumoDTO bienDTO = new();
     private bool editando = false;
@@ -531,18 +531,17 @@
         puedeEliminar = await Seguridad.TienePermisoAsync("consumo.eliminar");
 
         var t1 = CategoriaRepo.ObtenerTodosAsync();
-        var t2 = SedeRepo.ObtenerTodasAsync();
+        var t2 = DependenciaRepo.ObtenerTodasAsync();
 
         await Task.WhenAll(t1, t2);
 
-        // ✅ BUG 1 CORREGIDO
         var todasLasCategorias = await t1;
-        
-        categorias = todasLasCategorias.Where(c => 
-            c.TipoBien != null && c.TipoBien.ToUpper() == "CONSUMO"
-        ).ToList();
 
-        _sedes = (await t2).ToList();
+        categorias = todasLasCategorias.Where(c =>
+                    c.TipoBien != null && c.TipoBien.ToUpper() == "CONSUMO"
+                ).ToList();
+
+        _dependencias = (await t2).ToList();
 
         await Cargar();
         await CargarBajoStock();
@@ -658,7 +657,6 @@
         StateHasChanged();
     }
 
-    // ✅ BUG 2 CORREGIDO
     private async Task ExportarExcel()
     {
         try
@@ -670,8 +668,8 @@
             }
 
             var sb = new StringBuilder();
-            sb.Append('\uFEFF'); 
-            
+            sb.Append('\uFEFF');
+
             sb.AppendLine("Código;Nombre;Unidad;Stock Actual;Stock Mínimo;CPP;Valor Total;Estado");
 
             foreach (var item in _pagina.Items)
@@ -708,7 +706,7 @@
             Activo = true,
             UnidadMedida = "Unidad",
             StockMinimo = 0,
-            SedeId = Sesion.VeTodasLasSedes ? null : Sesion.SedeId
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId
         };
         editando = false;
         bienEditandoId = 0;
@@ -730,13 +728,12 @@
             return;
         }
 
-        // ✅ LA SOLUCIÓN: Si no ve todas las sedes (es Almacenista), forzamos su sede por código.
-        if (!Sesion.VeTodasLasSedes)
+        if (!Sesion.VeTodasLasDependencias)
         {
-            bienDTO.SedeId = Sesion.SedeId;
+            bienDTO.DependenciaId = Sesion.DependenciaId;
         }
 
-        if (!Sesion.EsSuperAdmin && bienDTO.SedeId == null)
+        if (!Sesion.EsSuperAdmin && bienDTO.DependenciaId == null)
         {
             Toast.Error("La sede es obligatoria. Seleccione una sede.");
             return;
@@ -771,7 +768,7 @@
                         CategoriaId = anterior.CategoriaId,
                         UnidadMedida = anterior.UnidadMedida,
                         StockMinimo = anterior.StockMinimo,
-                        SedeId = anterior.SedeId,
+                        DependenciaId = anterior.DependenciaId,
                         Activo = anterior.Activo
                     },
                     despues: new
@@ -781,7 +778,7 @@
                         CategoriaId = bienDTO.CategoriaId,
                         UnidadMedida = bienDTO.UnidadMedida,
                         StockMinimo = bienDTO.StockMinimo,
-                        SedeId = bienDTO.SedeId,
+                        DependenciaId = bienDTO.DependenciaId,
                         Activo = bienDTO.Activo
                     });
             }
@@ -804,13 +801,13 @@
                         CategoriaId = bienDTO.CategoriaId,
                         UnidadMedida = bienDTO.UnidadMedida,
                         StockMinimo = bienDTO.StockMinimo,
-                        SedeId = bienDTO.SedeId,
+                        DependenciaId = bienDTO.DependenciaId,
                         Activo = bienDTO.Activo
                     });
 
                 var unidadActual = bienDTO.UnidadMedida;
                 var categoriaActual = bienDTO.CategoriaId;
-                var sedeActual = bienDTO.SedeId;
+                var sedeActual = bienDTO.DependenciaId;
 
                 bienDTO = new BienConsumoDTO
                 {
@@ -818,7 +815,7 @@
                     UnidadMedida = unidadActual,
                     CategoriaId = categoriaActual,
                     StockMinimo = 0,
-                    SedeId = sedeActual
+                    DependenciaId = sedeActual
                 };
 
                 try
@@ -856,7 +853,7 @@
         bienDTO.CategoriaId = b.CategoriaId;
         bienDTO.UnidadMedida = b.UnidadMedida;
         bienDTO.StockMinimo = b.StockMinimo;
-        bienDTO.SedeId = b.SedeId;
+        bienDTO.DependenciaId = b.DependenciaId;
         bienDTO.Activo = b.Activo;
 
         _filtroTexto = string.Empty;
@@ -900,7 +897,7 @@
                     UnidadMedida = b.UnidadMedida,
                     StockMinimo = b.StockMinimo,
                     StockActual = b.StockActual,
-                    SedeId = b.SedeId,
+                    DependenciaId = b.DependenciaId,
                     Activo = b.Activo
                 });
 

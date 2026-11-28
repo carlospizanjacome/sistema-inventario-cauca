@@ -363,7 +363,9 @@ public class PlantillaNormativaService
             var x when x.Contains("FECHA ADQUISICION") => b.FechaAdquisicion?.ToString("dd/MM/yyyy") ?? "",
             var x when x.Contains("FECHA ADQ") => b.FechaAdquisicion?.ToString("dd/MM/yyyy") ?? "",
 
-            var x when x.Contains("UBICACION") => b.AulaNombre ?? b.Ubicacion ?? "",
+            // ✅ CAMBIADO: AulaNombre -> UbicacionNombre
+            var x when x.Contains("UBICACION") => b.UbicacionNombre ?? b.Ubicacion ?? "",
+
             var x when x.Contains("RESPONSABLE") => b.FuncionarioNombre ?? b.Responsable ?? "",
             var x when x.Contains("FUNCIONARIO") => b.FuncionarioNombre ?? "",
 
@@ -399,7 +401,8 @@ public class PlantillaNormativaService
             var x when x.Contains("FACTURA") => entrada?.NumeroFactura ?? "",
             var x when x.Contains("PROVEEDOR") => entrada?.ProveedorNombre ?? "",
 
-            var x when x.Contains("UBICACION") => b.AulaNombre ?? b.Ubicacion ?? "",
+            // ✅ CAMBIADO: AulaNombre -> UbicacionNombre
+            var x when x.Contains("UBICACION") => b.UbicacionNombre ?? b.Ubicacion ?? "",
 
             var x when x.Contains("RESPONSABLE") =>
                 b.FuncionarioNombre

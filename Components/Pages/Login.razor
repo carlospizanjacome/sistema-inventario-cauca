@@ -14,7 +14,7 @@
 @inject SeguridadService Seguridad
 @inject ProtectedLocalStorage LocalStorage
 
-<PageTitle>Acceso · AlmacénPro</PageTitle>
+<PageTitle>Acceso · Alcaldía de Popayán</PageTitle>
 
 <div class="login-scene">
 
@@ -33,23 +33,23 @@
 
             <div class="hero-top">
                 <div class="logo-mark">
-                    <i class="bi bi-box-seam-fill"></i>
+                    <i class="bi bi-bank2"></i> <!-- Icono de entidad pública -->
                 </div>
                 <div class="logo-text">
-                    <span class="logo-name">Almacén<span class="logo-accent">Pro</span></span>
-                    <span class="logo-slogan">Inventario Educativo</span>
+                    <span class="logo-name">Alcaldía de <span class="logo-accent">Popayán</span></span>
+                    <span class="logo-slogan">Sistema de Almacén e Inventarios</span>
                 </div>
             </div>
 
             <div class="hero-main">
                 <h1>
-                    Gestiona tu inventario<br />
-                    como un <span class="hero-accent">profesional</span>.
+                    Gestión de Activos<br />
+                    para el <span class="hero-accent">Municipio</span>.
                 </h1>
 
                 <p class="hero-sub">
-                    Control total de tus bienes, depreciación automática,
-                    trazabilidad con QR y reportes listos para auditoría.
+                    Control total de bienes devolutivos y de consumo, depreciación NICSP,
+                    trazabilidad con QR y reportes para entes de control.
                 </p>
 
                 <div class="hero-stats">
@@ -72,7 +72,7 @@
 
             <div class="hero-bottom">
                 <div class="aviso-dot"></div>
-                <span>Sistema activo · V 2.0</span>
+                <span>Sistema activo · V 2.0 Municipal</span>
             </div>
         </div>
 
@@ -101,7 +101,7 @@
                     <InputText id="email"
                                class="ipt"
                                @bind-Value="loginModel.Email"
-                               placeholder="tu@correo.edu.co"
+                               placeholder="usuario@popayan.gov.co"
                                autocomplete="username" />
                     <ValidationMessage For="@(() => loginModel.Email)" class="err" />
                 </div>
@@ -144,7 +144,7 @@
             </EditForm>
 
             <div class="form-footer-mini">
-                <span>© @DateTime.Now.Year AlmacénPro</span>
+                <span>© @DateTime.Now.Year Alcaldía de Popayán</span>
                 <span class="dot-sep"></span>
                 <span>Powered by .NET 9</span>
             </div>
@@ -228,8 +228,8 @@
                 EsSuperAdmin = usuario.EsSuperAdmin,
                 InstitucionNombre = usuario.InstitucionNombre,
                 // ⬇️ NUEVAS — Soporte multi-sede
-                SedeId = usuario.SedeId,
-                SedeNombre = usuario.SedeNombre
+                DependenciaId = usuario.DependenciaId,
+                DependenciaNombre = usuario.DependenciaNombre
             };
 
             Sesion.IniciarSesion(usuarioSesion, Array.Empty<string>());

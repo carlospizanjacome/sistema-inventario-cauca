@@ -7,7 +7,7 @@ public class BloqueDTO
     public int Id { get; set; }
 
     [Required(ErrorMessage = "La sede es obligatoria")]
-    public int SedeId { get; set; }
+    public int DependenciaId { get; set; }
 
     [Required(ErrorMessage = "El nombre es obligatorio")]
     [StringLength(100)]
@@ -21,6 +21,6 @@ public class BloqueDTO
 
     public bool Activo { get; set; } = true;
 
-    public string? SedeNombre { get; set; }
+    public string? DependenciaNombre { get; set; }
     public string? InstitucionNombre { get; set; }
 }

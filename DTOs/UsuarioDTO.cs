@@ -27,10 +27,10 @@ public class UsuarioDTO
     public bool EsSuperAdmin { get; set; }
 
     // ⬇️ NUEVAS — Soporte multi-sede
-    public int? SedeId { get; set; }
+    public int? DependenciaId { get; set; }
 
     // Navegación
     public string? NombreRol { get; set; }
     public string? InstitucionNombre { get; set; }
-    public string? SedeNombre { get; set; }
+    public string? DependenciaNombre { get; set; }
 }

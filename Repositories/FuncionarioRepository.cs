@@ -19,17 +19,18 @@ public class FuncionarioRepository : IFuncionarioRepository
         _sesion = sesion;
     }
 
+    // ✅ CORREGIDO: JOIN con dependencias (no sedes)
     private const string BaseSelect = @"
         SELECT f.id, f.cedula, f.nombre_completo AS NombreCompleto,
                f.cargo, f.tipo_vinculacion AS TipoVinculacion,
-               f.email, f.telefono, f.sede_id AS SedeId, f.usuario_id AS UsuarioId,
+               f.email, f.telefono, f.dependencia_id AS DependenciaId, f.usuario_id AS UsuarioId,
                f.activo, f.created_at AS CreatedAt,
                f.institucion_id AS InstitucionId,
-               s.nombre AS SedeNombre,
+               d.nombre AS DependenciaNombre,
                i.nombre AS InstitucionNombre,
                u.email  AS UsuarioEmail
         FROM funcionarios f
-        LEFT JOIN sedes s ON s.id = f.sede_id
+        LEFT JOIN dependencias d ON d.id = f.dependencia_id
         LEFT JOIN instituciones i ON i.id = f.institucion_id
         LEFT JOIN usuarios u ON u.id = f.usuario_id";
 
@@ -63,10 +64,10 @@ public class FuncionarioRepository : IFuncionarioRepository
         const string sql = @"
             INSERT INTO funcionarios
                 (cedula, nombre_completo, cargo, tipo_vinculacion, email, telefono,
-                 sede_id, usuario_id, activo, institucion_id)
+                 dependencia_id, usuario_id, activo, institucion_id)
             VALUES
                 (@Cedula, @NombreCompleto, @Cargo, @TipoVinculacion, @Email, @Telefono,
-                 @SedeId, @UsuarioId, @Activo, @InstitucionId)
+                 @DependenciaId, @UsuarioId, @Activo, @InstitucionId)
             RETURNING id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -80,7 +81,7 @@ public class FuncionarioRepository : IFuncionarioRepository
             SET cedula = @Cedula, nombre_completo = @NombreCompleto,
                 cargo = @Cargo, tipo_vinculacion = @TipoVinculacion,
                 email = @Email, telefono = @Telefono,
-                sede_id = @SedeId, usuario_id = @UsuarioId,
+                dependencia_id = @DependenciaId, usuario_id = @UsuarioId,
                 activo = @Activo, updated_at = NOW()
             WHERE id = @Id;";
 
@@ -125,7 +126,7 @@ public class FuncionarioRepository : IFuncionarioRepository
         int pagina = 1,
         int tamano = 25,
         string? filtroTexto = null,
-        int? sedeId = null,
+        int? DependenciaId = null,
         bool? activo = null)
     {
         if (pagina < 1) pagina = 1;
@@ -147,10 +148,10 @@ public class FuncionarioRepository : IFuncionarioRepository
             parametros.Add("Buscar", $"%{filtroTexto}%");
         }
 
-        if (sedeId.HasValue && sedeId.Value > 0)
+        if (DependenciaId.HasValue && DependenciaId.Value > 0)
         {
-            condiciones.Add("f.sede_id = @SedeId");
-            parametros.Add("SedeId", sedeId.Value);
+            condiciones.Add("f.dependencia_id = @DependenciaId");
+            parametros.Add("DependenciaId", DependenciaId.Value);
         }
 
         if (activo.HasValue)
@@ -223,14 +224,14 @@ public class FuncionarioRepository : IFuncionarioRepository
                 f.nombre_completo AS NombreCompleto,
                 f.cargo,
                 f.tipo_vinculacion AS TipoVinculacion,
-                s.nombre AS SedeNombre,
+                d.nombre AS DependenciaNombre,
                 COUNT(b.id) AS BienesAsignados,
                 COALESCE(SUM(b.valor_adquisicion), 0) AS ValorTotalBienes
             FROM funcionarios f
             INNER JOIN bienes b ON b.funcionario_id = f.id AND b.activo = TRUE
-            LEFT JOIN sedes s ON s.id = f.sede_id
+            LEFT JOIN dependencias d ON d.id = f.dependencia_id
             WHERE 1=1 {filtroInst} {filtroBusqueda}
-            GROUP BY f.id, f.cedula, f.nombre_completo, f.cargo, f.tipo_vinculacion, s.nombre
+            GROUP BY f.id, f.cedula, f.nombre_completo, f.cargo, f.tipo_vinculacion, d.nombre
             ORDER BY f.nombre_completo
             LIMIT @Tamano OFFSET @Offset;";
 

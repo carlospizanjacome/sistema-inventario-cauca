@@ -30,21 +30,21 @@ public class AsistenteIAService
         return connection;
     }
 
-    private (string Sql, DynamicParameters Parametros) GenerarFiltro(int? sedeIdFiltro)
+    private (string Sql, DynamicParameters Parametros) GenerarFiltro(int? DependenciaIdFiltro)
     {
         var sql = "";
         var p = new DynamicParameters();
         p.Add("InstitucionId", _sesion.InstitucionId);
 
-        if (sedeIdFiltro.HasValue && sedeIdFiltro > 0)
+        if (DependenciaIdFiltro.HasValue && DependenciaIdFiltro > 0)
         {
-            sql = " AND sede_id = @SedeId";
-            p.Add("SedeId", sedeIdFiltro.Value);
+            sql = " AND dependencia_id = @DependenciaId";
+            p.Add("DependenciaId", DependenciaIdFiltro.Value);
         }
-        else if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        else if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            sql = " AND sede_id = @SedeId";
-            p.Add("SedeId", _sesion.SedeId.Value);
+            sql = " AND dependencia_id = @DependenciaId";
+            p.Add("DependenciaId", _sesion.DependenciaId.Value);
         }
 
         return (sql, p);
@@ -67,22 +67,22 @@ public class AsistenteIAService
         };
     }
 
-    public async Task<RespuestaAsistenteDTO> ResolverAsync(string idPregunta, int? sedeIdFiltro = null)
+    public async Task<RespuestaAsistenteDTO> ResolverAsync(string idPregunta, int? DependenciaIdFiltro = null)
     {
         try
         {
             return idPregunta switch
             {
-                "resumen" => await ResumenGeneralAsync(sedeIdFiltro),
-                "stock_critico" => await StockCriticoAsync(sedeIdFiltro),
-                "valor_total" => await ValorTotalAsync(sedeIdFiltro),
-                "top_bienes" => await TopBienesAsync(sedeIdFiltro),
-                "sin_responsable" => await SinResponsableAsync(sedeIdFiltro),
-                "sin_ubicacion" => await SinUbicacionAsync(sedeIdFiltro),
-                "categorias" => await CategoriasAsync(sedeIdFiltro),
-                "anomalias" => await AnomaliasAsync(sedeIdFiltro),
-                "prestamos" => await PrestamosVencidosAsync(sedeIdFiltro),
-                "ranking" => await RankingAsync(sedeIdFiltro),
+                "resumen" => await ResumenGeneralAsync(DependenciaIdFiltro),
+                "stock_critico" => await StockCriticoAsync(DependenciaIdFiltro),
+                "valor_total" => await ValorTotalAsync(DependenciaIdFiltro),
+                "top_bienes" => await TopBienesAsync(DependenciaIdFiltro),
+                "sin_responsable" => await SinResponsableAsync(DependenciaIdFiltro),
+                "sin_ubicacion" => await SinUbicacionAsync(DependenciaIdFiltro),
+                "categorias" => await CategoriasAsync(DependenciaIdFiltro),
+                "anomalias" => await AnomaliasAsync(DependenciaIdFiltro),
+                "prestamos" => await PrestamosVencidosAsync(DependenciaIdFiltro),
+                "ranking" => await RankingAsync(DependenciaIdFiltro),
                 _ => RespuestaNoEncontrada()
             };
         }
@@ -99,9 +99,9 @@ public class AsistenteIAService
         }
     }
 
-    private async Task<RespuestaAsistenteDTO> ResumenGeneralAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> ResumenGeneralAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
 
         // ✅ BUG CORREGIDO: Consultamos la tabla 'bienes' directamente y separamos devolutivos de consumibles
         var sql = $@"
@@ -115,7 +115,7 @@ public class AsistenteIAService
                 COUNT(*) FILTER (WHERE tipo_bien = 'devolutivo' AND activo = TRUE AND funcionario_id IS NULL)::int AS SinResponsable,
                 COUNT(*) FILTER (WHERE tipo_bien = 'devolutivo' AND activo = TRUE AND aula_id IS NULL)::int AS SinUbicacion
             FROM bienes
-            WHERE institucion_id = @InstitucionId {filtro.Replace("sede_id", "sede_id")}";
+            WHERE institucion_id = @InstitucionId {filtro.Replace("dependencia_id", "dependencia_id")}";
 
         await using var db = await CrearConexionAsync();
         var r = await db.QueryFirstOrDefaultAsync<AsistenteResumenDTO>(sql, parametros);
@@ -137,9 +137,9 @@ public class AsistenteIAService
         return new RespuestaAsistenteDTO { Pregunta = "resumen", Respuesta = texto, TipoRespuesta = "info", Sugerencia = "Prueba: ¿Qué se va a agotar primero?" };
     }
 
-    private async Task<RespuestaAsistenteDTO> StockCriticoAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> StockCriticoAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
         var sql = $@"
             SELECT codigo, nombre, stock_actual, stock_minimo, faltante, severidad
             FROM v_alertas_stock
@@ -169,9 +169,9 @@ public class AsistenteIAService
         return new RespuestaAsistenteDTO { Pregunta = "stock_critico", Respuesta = respuesta, TipoRespuesta = "warning", Tabla = new List<RespuestaTablaDTO> { tabla }, Sugerencia = "Ve a INTELIGENCIA → Alertas IA para más detalle" };
     }
 
-    private async Task<RespuestaAsistenteDTO> ValorTotalAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> ValorTotalAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
 
         // ✅ BUG CORREGIDO: Sumamos el valor del stock de los consumibles al total
         var sql = $@"
@@ -198,9 +198,9 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
         return new RespuestaAsistenteDTO { Pregunta = "valor_total", Respuesta = texto, TipoRespuesta = "success" };
     }
 
-    private async Task<RespuestaAsistenteDTO> TopBienesAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> TopBienesAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
         var sql = $@"
             SELECT b.codigo, b.nombre, c.nombre AS categoria, b.valor_adquisicion, b.valor_neto
             FROM bienes b
@@ -208,7 +208,7 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
             WHERE b.institucion_id = @InstitucionId 
               AND b.activo = TRUE 
               AND b.tipo_bien = 'devolutivo'
-              {filtro.Replace("sede_id", "b.sede_id")}
+              {filtro.Replace("dependencia_id", "b.dependencia_id")}
             ORDER BY b.valor_adquisicion DESC
             LIMIT 5";
 
@@ -232,9 +232,9 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
         return new RespuestaAsistenteDTO { Pregunta = "top_bienes", Respuesta = "🏆 **Top 5 bienes más caros del inventario**", TipoRespuesta = "info", Tabla = new List<RespuestaTablaDTO> { tabla } };
     }
 
-    private async Task<RespuestaAsistenteDTO> SinResponsableAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> SinResponsableAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
 
         // ✅ BUG CORREGIDO: Solo consultamos bienes devolutivos (PPE), no consumibles
         var sql = $@"
@@ -246,7 +246,7 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
               AND b.activo = TRUE 
               AND b.tipo_bien = 'devolutivo' 
               AND b.funcionario_id IS NULL 
-            {filtro.Replace("sede_id", "b.sede_id")}
+            {filtro.Replace("dependencia_id", "b.dependencia_id")}
             ORDER BY b.valor_adquisicion DESC LIMIT 10";
 
         await using var db = await CrearConexionAsync();
@@ -268,9 +268,9 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
         return new RespuestaAsistenteDTO { Pregunta = "sin_responsable", Respuesta = respuesta, TipoRespuesta = "warning", Tabla = new List<RespuestaTablaDTO> { tabla } };
     }
 
-    private async Task<RespuestaAsistenteDTO> SinUbicacionAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> SinUbicacionAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
 
         // ✅ BUG CORREGIDO: Solo consultamos bienes devolutivos (PPE), no consumibles
         var sql = $@"
@@ -282,7 +282,7 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
               AND b.activo = TRUE 
               AND b.tipo_bien = 'devolutivo' 
               AND b.aula_id IS NULL
-            {filtro.Replace("sede_id", "b.sede_id")}
+            {filtro.Replace("dependencia_id", "b.dependencia_id")}
             ORDER BY b.valor_adquisicion DESC LIMIT 10";
 
         await using var db = await CrearConexionAsync();
@@ -304,9 +304,9 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
         return new RespuestaAsistenteDTO { Pregunta = "sin_ubicacion", Respuesta = respuesta, TipoRespuesta = "warning", Tabla = new List<RespuestaTablaDTO> { tabla } };
     }
 
-    private async Task<RespuestaAsistenteDTO> CategoriasAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> CategoriasAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
 
         // ✅ MEJORA: Consultamos directo a la tabla de bienes para asegurar que salgan los consumibles
         var sql = $@"
@@ -314,7 +314,7 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
                    SUM(CASE WHEN b.tipo_bien = 'devolutivo' THEN b.valor_adquisicion ELSE (b.stock_actual * b.cpp_actual) END) AS valor_total
             FROM bienes b
             LEFT JOIN categorias c ON c.id = b.categoria_id
-            WHERE b.institucion_id = @InstitucionId AND b.activo = TRUE {filtro.Replace("sede_id", "b.sede_id")}
+            WHERE b.institucion_id = @InstitucionId AND b.activo = TRUE {filtro.Replace("dependencia_id", "b.dependencia_id")}
             GROUP BY c.nombre, c.codigo_cgn, b.tipo_bien
             ORDER BY SUM(CASE WHEN b.tipo_bien = 'devolutivo' THEN b.valor_adquisicion ELSE (b.stock_actual * b.cpp_actual) END) DESC";
 
@@ -337,9 +337,9 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
         return new RespuestaAsistenteDTO { Pregunta = "categorias", Respuesta = respuesta, TipoRespuesta = "info", Tabla = new List<RespuestaTablaDTO> { tabla } };
     }
 
-    private async Task<RespuestaAsistenteDTO> AnomaliasAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> AnomaliasAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
         var sql = $@"
             SELECT codigo, nombre, valor_adquisicion, media, z_score, clasificacion
             FROM v_anomalias_valor
@@ -367,9 +367,9 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
         return new RespuestaAsistenteDTO { Pregunta = "anomalias", Respuesta = respuesta, TipoRespuesta = "warning", Tabla = new List<RespuestaTablaDTO> { tabla } };
     }
 
-    private async Task<RespuestaAsistenteDTO> PrestamosVencidosAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> PrestamosVencidosAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
         var sql = $@"
             SELECT bien_codigo, bien_nombre, funcionario, fecha_devolucion_prevista, dias_retraso, severidad
             FROM v_alertas_prestamos
@@ -396,9 +396,9 @@ El valor neto es lo que vale el inventario hoy después de depreciación.";
         return new RespuestaAsistenteDTO { Pregunta = "prestamos", Respuesta = respuesta, TipoRespuesta = "danger", Tabla = new List<RespuestaTablaDTO> { tabla } };
     }
 
-    private async Task<RespuestaAsistenteDTO> RankingAsync(int? sedeIdFiltro)
+    private async Task<RespuestaAsistenteDTO> RankingAsync(int? DependenciaIdFiltro)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
         var sql = $@"
             SELECT funcionario, cargo, SUM(total_bienes) AS total_bienes, SUM(valor_total) AS valor_total
             FROM v_ranking_responsables

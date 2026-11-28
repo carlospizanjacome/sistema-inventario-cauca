@@ -32,8 +32,8 @@ public class PrestamoDTO
     public int InstitucionId { get; set; }
 
     // ⬇️ NUEVO — Soporte multi-sede
-    public int? SedeId { get; set; }
-    public string? SedeNombre { get; set; }
+    public int? DependenciaId { get; set; }
+    public string? DependenciaNombre { get; set; }
 
     // ── Estado y fechas ──
     public string Estado { get; set; } = "SOLICITADO";

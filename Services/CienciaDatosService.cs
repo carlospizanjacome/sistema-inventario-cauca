@@ -31,20 +31,20 @@ public class CienciaDatosService
     }
 
     // Helper centralizado para generar el filtro de sede
-    private (string Sql, DynamicParameters Parametros) GenerarFiltroSede(int? sedeIdFiltro, string alias = "")
+    private (string Sql, DynamicParameters Parametros) GenerarFiltroSede(int? DependenciaIdFiltro, string alias = "")
     {
         var sql = "";
         var p = new DynamicParameters();
 
-        if (sedeIdFiltro.HasValue && sedeIdFiltro > 0)
+        if (DependenciaIdFiltro.HasValue && DependenciaIdFiltro > 0)
         {
-            sql = $" AND {alias}sede_id = @SedeFiltro";
-            p.Add("SedeFiltro", sedeIdFiltro.Value);
+            sql = $" AND {alias}dependencia_id = @SedeFiltro";
+            p.Add("SedeFiltro", DependenciaIdFiltro.Value);
         }
-        else if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        else if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            sql = $" AND {alias}sede_id = @SedeFiltro";
-            p.Add("SedeFiltro", _sesion.SedeId.Value);
+            sql = $" AND {alias}dependencia_id = @SedeFiltro";
+            p.Add("SedeFiltro", _sesion.DependenciaId.Value);
         }
 
         return (sql, p);
@@ -53,9 +53,9 @@ public class CienciaDatosService
     // ═════════════════════════════════════════════════════════════════
     // 1. ESTADÍSTICAS DE INVENTARIO (Devolutivos + Consumibles)
     // ═════════════════════════════════════════════════════════════════
-    public async Task<List<StatsInventarioDTO>> ObtenerStatsAsync(int? sedeIdFiltro = null)
+    public async Task<List<StatsInventarioDTO>> ObtenerStatsAsync(int? DependenciaIdFiltro = null)
     {
-        var (filtroSede, parametros) = GenerarFiltroSede(sedeIdFiltro, "b.");
+        var (filtroSede, parametros) = GenerarFiltroSede(DependenciaIdFiltro, "b.");
         parametros.Add("InstitucionId", _sesion.InstitucionId);
 
         var sql = $@"
@@ -107,9 +107,9 @@ public class CienciaDatosService
     // ═════════════════════════════════════════════════════════════════
     // 2. DISTRIBUCIÓN POR CATEGORÍA CGN
     // ═════════════════════════════════════════════════════════════════
-    public async Task<List<DistribucionCategoriaDTO>> ObtenerDistribucionAsync(int? sedeIdFiltro = null)
+    public async Task<List<DistribucionCategoriaDTO>> ObtenerDistribucionAsync(int? DependenciaIdFiltro = null)
     {
-        var (filtroSede, parametros) = GenerarFiltroSede(sedeIdFiltro, "b.");
+        var (filtroSede, parametros) = GenerarFiltroSede(DependenciaIdFiltro, "b.");
         parametros.Add("InstitucionId", _sesion.InstitucionId);
 
         var sql = $@"
@@ -158,9 +158,9 @@ public class CienciaDatosService
     // ═════════════════════════════════════════════════════════════════
     // 3. ANOMALÍAS (Solo Devolutivos con Z-Score)
     // ═════════════════════════════════════════════════════════════════
-    public async Task<List<AnomaliaValorDTO>> ObtenerAnomaliasAsync(int? sedeIdFiltro = null, string? filtroClasificacion = null)
+    public async Task<List<AnomaliaValorDTO>> ObtenerAnomaliasAsync(int? DependenciaIdFiltro = null, string? filtroClasificacion = null)
     {
-        var (filtroSede, parametros) = GenerarFiltroSede(sedeIdFiltro, "b.");
+        var (filtroSede, parametros) = GenerarFiltroSede(DependenciaIdFiltro, "b.");
         parametros.Add("InstitucionId", _sesion.InstitucionId);
 
         // ✅ CORRECCIÓN: El CTE "stats" ahora usa el alias "b" para que el filtro de sede no falle
@@ -217,9 +217,9 @@ public class CienciaDatosService
     // ═════════════════════════════════════════════════════════════════
     // 4. TENDENCIAS MENSUALES
     // ═════════════════════════════════════════════════════════════════
-    public async Task<List<TendenciaMensualDTO>> ObtenerTendenciasAsync(int? sedeIdFiltro = null, int meses = 12)
+    public async Task<List<TendenciaMensualDTO>> ObtenerTendenciasAsync(int? DependenciaIdFiltro = null, int meses = 12)
     {
-        var (filtroSede, parametros) = GenerarFiltroSede(sedeIdFiltro, "e.");
+        var (filtroSede, parametros) = GenerarFiltroSede(DependenciaIdFiltro, "e.");
         parametros.Add("InstitucionId", _sesion.InstitucionId);
         parametros.Add("Meses", meses);
 
@@ -245,9 +245,9 @@ public class CienciaDatosService
     // ═════════════════════════════════════════════════════════════════
     // 5. RANKING DE RESPONSABLES
     // ═════════════════════════════════════════════════════════════════
-    public async Task<List<RankingResponsableDTO>> ObtenerRankingResponsablesAsync(int? sedeIdFiltro = null, int top = 10)
+    public async Task<List<RankingResponsableDTO>> ObtenerRankingResponsablesAsync(int? DependenciaIdFiltro = null, int top = 10)
     {
-        var (filtroSede, parametros) = GenerarFiltroSede(sedeIdFiltro, "b.");
+        var (filtroSede, parametros) = GenerarFiltroSede(DependenciaIdFiltro, "b.");
         parametros.Add("InstitucionId", _sesion.InstitucionId);
         parametros.Add("Top", top);
 
@@ -277,9 +277,9 @@ public class CienciaDatosService
     // ═════════════════════════════════════════════════════════════════
     // 6. PROYECCIONES DE STOCK
     // ═════════════════════════════════════════════════════════════════
-    public async Task<List<ProyeccionStockDTO>> ObtenerProyeccionesAsync(int? sedeIdFiltro = null)
+    public async Task<List<ProyeccionStockDTO>> ObtenerProyeccionesAsync(int? DependenciaIdFiltro = null)
     {
-        var (filtroSede, parametros) = GenerarFiltroSede(sedeIdFiltro, "b.");
+        var (filtroSede, parametros) = GenerarFiltroSede(DependenciaIdFiltro, "b.");
         parametros.Add("InstitucionId", _sesion.InstitucionId);
 
         var sql = $@"

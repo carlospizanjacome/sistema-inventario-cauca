@@ -1,6 +1,6 @@
 ﻿// wwwroot/js/mapa-institucional.js
 
-window.inicializarMapaInstitucional = async function (dotnetHelper, sedesData) {
+window.inicializarMapaInstitucional = async function (dotnetHelper, ubicacionesData) {
     if (!window.L) {
         await new Promise((resolve) => {
             const link = document.createElement('link');
@@ -36,67 +36,46 @@ window.inicializarMapaInstitucional = async function (dotnetHelper, sedesData) {
 
     const bounds = [];
 
-    sedesData.forEach(sede => {
-        bounds.push([sede.lat, sede.lng]);
+    ubicacionesData.forEach(ubicacion => {
+        bounds.push([ubicacion.lat, ubicacion.lng]);
 
-        const marker = L.marker([sede.lat, sede.lng]).addTo(mapa);
+        const marker = L.marker([ubicacion.lat, ubicacion.lng]).addTo(mapa);
 
-        marker.bindTooltip(sede.nombre, {
+        marker.bindTooltip(ubicacion.nombre, {
             direction: 'top',
             offset: [0, -35],
             opacity: 0.9,
-            className: 'tooltip-sede'
+            className: 'tooltip-ubicacion'
         });
 
         const formatMoneda = (valor) => new Intl.NumberFormat('es-CO').format(valor || 0);
 
+        // ✅ CORREGIDO: El popup ahora muestra el tipo de la ubicación y la dependencia
         const popupContent = `
             <div style="font-family: 'Segoe UI', sans-serif; min-width: 220px;">
                 <div style="text-align: center; margin-bottom: 6px;">
-                    <strong style="color: #1e3a8a; font-size: 12px;">${sede.nombre}</strong><br>
-                    <span style="color: #64748b; font-size: 10px;">📍 ${sede.direccion || 'Sin dirección'}</span>
+                    <strong style="color: #1e3a8a; font-size: 12px;">${ubicacion.nombre}</strong><br>
+                    <span style="color: #64748b; font-size: 10px;">🏢 ${ubicacion.direccion || 'Sin dependencia'}</span><br>
+                    <span style="color: #64748b; font-size: 10px;">📌 ${ubicacion.tipo || 'Sin tipo'}</span>
                 </div>
                 
                 <hr style="margin: 4px 0; border: 0; border-top: 1px solid #e2e8f0;">
                 
                 <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
                     <span style="font-size: 10px; color: #475569;">Bienes:</span>
-                    <strong style="font-size: 10px; color: #0f172a;">${sede.bienes || 0}</strong>
+                    <strong style="font-size: 10px; color: #0f172a;">${ubicacion.bienes || 0}</strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
                     <span style="font-size: 10px; color: #475569;">Valor PPE:</span>
-                    <strong style="font-size: 10px; color: #059669;">$${formatMoneda(sede.ppe)}</strong>
+                    <strong style="font-size: 10px; color: #059669;">$${formatMoneda(ubicacion.ppe)}</strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
                     <span style="font-size: 10px; color: #475569;">Stock Consumo:</span>
-                    <strong style="font-size: 10px; color: #d97706;">$${formatMoneda(sede.consumo)}</strong>
-                </div>
-                
-                <hr style="margin: 4px 0; border: 0; border-top: 1px dashed #cbd5e1;">
-                
-                <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-                    <span style="font-size: 10px; color: #475569;"><i class="bi bi-box-seam" style="color:#3b82f6;"></i> Entradas PPE:</span>
-                    <strong style="font-size: 10px; color: #3b82f6;">${sede.entradasPpe || 0}</strong>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-                    <span style="font-size: 10px; color: #475569;"><i class="bi bi-cart-fill" style="color:#10b981;"></i> Entradas Consumo:</span>
-                    <strong style="font-size: 10px; color: #10b981;">${sede.entradasConsumo || 0}</strong>
-                </div>
-                
-                <hr style="margin: 4px 0; border: 0; border-top: 1px dashed #cbd5e1;">
-                
-                <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-                    <span style="font-size: 10px; color: #475569;"><i class="bi bi-box-arrow-up" style="color:#ef4444;"></i> Salidas PPE:</span>
-                    <strong style="font-size: 10px; color: #ef4444;">${sede.salidasPpe || 0}</strong>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-                    <span style="font-size: 10px; color: #475569;"><i class="bi bi-box-arrow-up-right" style="color:#f59e0b;"></i> Salidas Consumo:</span>
-                    <strong style="font-size: 10px; color: #f59e0b;">${sede.salidasConsumo || 0}</strong>
+                    <strong style="font-size: 10px; color: #d97706;">$${formatMoneda(ubicacion.consumo)}</strong>
                 </div>
             </div>
         `;
 
-        // La configuración del popup se queda igual (a la derecha y con autoPan)
         marker.bindPopup(popupContent, {
             maxWidth: 280,
             autoPan: true,
@@ -104,9 +83,8 @@ window.inicializarMapaInstitucional = async function (dotnetHelper, sedesData) {
             offset: [120, 0]
         });
 
-        // ✅ SOLO actualizamos el panel derecho. Quitamos el setView para que no descuadre.
         marker.on('click', () => {
-            dotnetHelper.invokeMethodAsync('SeleccionarSedeEnMapa', sede.id);
+            dotnetHelper.invokeMethodAsync('SeleccionarSedeEnMapa', ubicacion.id);
         });
     });
 
@@ -118,7 +96,7 @@ window.inicializarMapaInstitucional = async function (dotnetHelper, sedesData) {
 // Estilos
 const style = document.createElement('style');
 style.innerHTML = `
-    .tooltip-sede {
+    .tooltip-ubicacion {
         background-color: #1e3a8a !important;
         color: white !important;
         border: none !important;
@@ -129,7 +107,7 @@ style.innerHTML = `
         font-size: 11px !important;
         box-shadow: 0 4px 6px rgba(0,0,0,0.2) !important;
     }
-    .tooltip-sede::before {
+    .tooltip-ubicacion::before {
         border-top-color: #1e3a8a !important;
     }
     

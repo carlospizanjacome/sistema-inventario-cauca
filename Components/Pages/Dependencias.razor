@@ -1,19 +1,22 @@
-﻿@page "/sedes"
+﻿@page "/dependencias"
 @rendermode InteractiveServer
 
 @using Almacen.DTOs
 @using Almacen.Interfaces
+@using Almacen.Models
 @using Almacen.Services
+@using Almacen.Repositories
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.JSInterop
 
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject IInstitucionRepository InstRepo
+@inject ITipoRepository TipoRepo
 @inject ToastService Toast
 @inject ConfirmService Confirm
 @inject IJSRuntime JS
 
-<PageTitle>Sedes · Almacén</PageTitle>
+<PageTitle>Dependencias · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud">
 
@@ -21,12 +24,12 @@
     {
         <div class="page-header">
             <div>
-                <h1><i class="bi bi-buildings"></i> Sedes</h1>
-                <p class="subtitle">Administración de sedes por institución educativa</p>
+                <h1><i class="bi bi-buildings"></i> Dependencias</h1>
+                <p class="subtitle">Administración de Secretarías, Despachos y Oficinas Asesoras de la Alcaldía</p>
             </div>
             <div class="header-actions">
                 <button class="btn-nuevo" @onclick="AbrirFormulario">
-                    <i class="bi bi-plus-lg"></i> Nueva Sede
+                    <i class="bi bi-plus-lg"></i> Nueva Dependencia
                 </button>
             </div>
         </div>
@@ -38,13 +41,13 @@
             <div class="form-header">
                 <div class="form-header-left">
                     <i class="bi bi-@(_editando ? "pencil-square" : "plus-circle")"></i>
-                    <span>@(_editando ? "Editar Sede" : "Nueva Sede")</span>
+                    <span>@(_editando ? "Editar Dependencia" : "Nueva Dependencia")</span>
                 </div>
                 <div class="form-header-center">
                     <i class="bi bi-buildings"></i>
                     <div>
-                        <div class="form-header-title">Sedes</div>
-                        <div class="form-header-subtitle">Administración de sedes</div>
+                        <div class="form-header-title">Dependencias</div>
+                        <div class="form-header-subtitle">Administración de dependencias</div>
                     </div>
                 </div>
                 <button class="btn-cerrar-form" @onclick="CerrarFormulario" title="Cerrar">
@@ -57,7 +60,7 @@
 
                 <div class="form-grid">
                     <div class="form-group">
-                        <label>Institución *</label>
+                        <label>Entidad *</label>
                         <div class="input-icon">
                             <i class="bi bi-bank"></i>
                             <InputSelect @bind-Value="_model.InstitucionId" class="form-control">
@@ -72,11 +75,11 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Nombre *</label>
+                        <label>Nombre de la Dependencia *</label>
                         <div class="input-icon">
                             <i class="bi bi-building"></i>
                             <InputText @bind-Value="_model.Nombre" class="form-control"
-                                       placeholder="Ej: Sede Principal" />
+                                       placeholder="Ej: Secretaría de Hacienda" />
                         </div>
                         <ValidationMessage For="() => _model.Nombre" />
                     </div>
@@ -86,10 +89,10 @@
                         <div class="input-icon">
                             <i class="bi bi-tag"></i>
                             <InputSelect @bind-Value="_model.Tipo" class="form-control">
-                                <option value="Principal">Principal</option>
-                                <option value="Anexa">Anexa</option>
-                                <option value="Rural">Rural</option>
-                                <option value="Urbana">Urbana</option>
+                                @foreach (var tipo in _tiposDependencia)
+                                {
+                                    <option value="@tipo">@tipo</option>
+                                }
                             </InputSelect>
                         </div>
                     </div>
@@ -108,24 +111,7 @@
                         <div class="input-icon">
                             <i class="bi bi-telephone"></i>
                             <InputText @bind-Value="_model.Telefono" class="form-control"
-                                       placeholder="Ej: 8201234" />
-                        </div>
-                    </div>
-
-                    <!-- Coordenadas simples (para que el mapa grande las lea) -->
-                    <div class="form-group">
-                        <label>Latitud</label>
-                        <div class="input-icon">
-                            <i class="bi bi-crosshair"></i>
-                            <InputNumber @bind-Value="_model.Latitud" class="form-control" step="0.000001" placeholder="Ej: 2.4448" />
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label>Longitud</label>
-                        <div class="input-icon">
-                            <i class="bi bi-crosshair"></i>
-                            <InputNumber @bind-Value="_model.Longitud" class="form-control" step="0.000001" placeholder="Ej: -76.6065" />
+                                       placeholder="Ej: 602 8244280" />
                         </div>
                     </div>
                 </div>
@@ -142,30 +128,29 @@
             </EditForm>
         </div>
     }
-    
+
     <div class="card-table">
         <div class="table-responsive">
             <table class="table modern-table">
                 <thead>
                     <tr>
-                        <th>Institución</th>
-                        <th>Sede</th>
+                        <th>Entidad</th>
+                        <th>Dependencia</th>
                         <th>Tipo</th>
                         <th>Dirección</th>
                         <th>Teléfono</th>
-                        <th>Ubicación</th>
                         <th>Estado</th>
                         <th class="text-center">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @if (_sedes.Count == 0)
+                    @if (_dependencias.Count == 0)
                     {
-                        <tr><td colspan="8" class="text-center py-3 text-muted">Sin sedes registradas.</td></tr>
+                        <tr><td colspan="7" class="text-center py-3 text-muted">Sin dependencias registradas.</td></tr>
                     }
                     else
                     {
-                        @foreach (var s in _sedes)
+                        @foreach (var s in _dependencias)
                         {
                             <tr class="table-row-hover">
                                 <td>@s.InstitucionNombre</td>
@@ -173,19 +158,6 @@
                                 <td>@s.Tipo</td>
                                 <td>@s.Direccion</td>
                                 <td>@s.Telefono</td>
-                                <td>
-                                    @if (s.Latitud.HasValue && s.Longitud.HasValue)
-                                    {
-                                        <a href="https://www.google.com/maps?q=@s.Latitud,@s.Longitud" 
-                                           target="_blank" class="badge badge-info" style="text-decoration:none;">
-                                            <i class="bi bi-geo-alt-fill"></i> Ver Mapa
-                                        </a>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
                                 <td>
                                     <span class="badge @(s.Activo ? "badge-ok" : "badge-off")">
                                         @(s.Activo ? "Activa" : "Inactiva")
@@ -209,24 +181,30 @@
 </div>
 
 @code {
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
     private List<InstitucionDTO> _instituciones = new();
-    private SedeDTO _model = new();
+    private List<string> _tiposDependencia = new();
+    private DependenciaDTO _model = new();
     private bool _editando = false;
     private bool _mostrarFormulario = false;
 
     protected override async Task OnInitializedAsync()
     {
         _instituciones = (await InstRepo.ObtenerTodasAsync()).ToList();
+        _tiposDependencia = (await TipoRepo.ObtenerTiposDependenciaAsync()).ToList();
         await Cargar();
     }
 
     private async Task Cargar()
-        => _sedes = (await SedeRepo.ObtenerTodasAsync()).ToList();
+        => _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
 
     private void AbrirFormulario()
     {
-        _model = new SedeDTO { Activo = true, Tipo = "Principal" };
+        _model = new DependenciaDTO
+        {
+            Activo = true,
+            Tipo = _tiposDependencia.FirstOrDefault() ?? string.Empty
+        };
         _editando = false;
         _mostrarFormulario = true;
     }
@@ -234,7 +212,7 @@
     private void CerrarFormulario()
     {
         _mostrarFormulario = false;
-        _model = new SedeDTO();
+        _model = new DependenciaDTO();
         _editando = false;
         StateHasChanged();
     }
@@ -243,7 +221,7 @@
     {
         if (_model.InstitucionId <= 0)
         {
-            Toast.Error("Debe seleccionar una institución.");
+            Toast.Error("Debe seleccionar una entidad.");
             return;
         }
 
@@ -251,18 +229,18 @@
         {
             if (_editando)
             {
-                await SedeRepo.ActualizarAsync(_model);
-                Toast.Exito($"Sede '{_model.Nombre}' actualizada.");
+                await DependenciaRepo.ActualizarAsync(_model);
+                Toast.Exito($"Dependencia '{_model.Nombre}' actualizada.");
             }
             else
             {
-                await SedeRepo.CrearAsync(_model);
-                Toast.Exito($"Sede '{_model.Nombre}' creada.");
-                
+                await DependenciaRepo.CrearAsync(_model);
+                Toast.Exito($"Dependencia '{_model.Nombre}' creada.");
+
                 var institucionActual = _model.InstitucionId;
                 var tipoActual = _model.Tipo;
 
-                _model = new SedeDTO
+                _model = new DependenciaDTO
                 {
                     Activo = true,
                     Tipo = tipoActual,
@@ -279,9 +257,9 @@
         }
     }
 
-    private void Editar(SedeDTO s)
+    private void Editar(DependenciaDTO s)
     {
-        _model = new SedeDTO
+        _model = new DependenciaDTO
         {
             Id = s.Id,
             InstitucionId = s.InstitucionId,
@@ -289,30 +267,28 @@
             Direccion = s.Direccion,
             Telefono = s.Telefono,
             Tipo = s.Tipo,
-            Activo = s.Activo,
-            Latitud = s.Latitud,
-            Longitud = s.Longitud
+            Activo = s.Activo
         };
         _editando = true;
         _mostrarFormulario = true;
         StateHasChanged();
     }
 
-    private async Task Eliminar(SedeDTO s)
+    private async Task Eliminar(DependenciaDTO s)
     {
-        var ok = await Confirm.Peligroso($"¿Eliminar la sede '{s.Nombre}'?");
+        var ok = await Confirm.Peligroso($"¿Eliminar la dependencia '{s.Nombre}'?");
         if (!ok) return;
 
-        if (await SedeRepo.TieneBloquesAsync(s.Id))
+        if (await DependenciaRepo.TieneBloquesAsync(s.Id))
         {
-            Toast.Error("No se puede eliminar: la sede tiene bloques asociados.");
+            Toast.Error("No se puede eliminar: la dependencia tiene ubicaciones asociadas.");
             return;
         }
 
         try
         {
-            await SedeRepo.EliminarAsync(s.Id);
-            Toast.Exito("Sede eliminada");
+            await DependenciaRepo.EliminarAsync(s.Id);
+            Toast.Exito("Dependencia eliminada");
             await Cargar();
         }
         catch (Exception ex) { Toast.Error($"Error: {ex.Message}"); }

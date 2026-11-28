@@ -7,7 +7,9 @@ namespace Almacen.Interfaces
     {
         Task<IEnumerable<Categoria>> ObtenerTodosAsync();
 
-        // ✨ NUEVO — filtra por tipo_bien (devolutivo | consumo | ambos)
+        /// <summary>Devuelve el árbol completo con Nivel e Hijas calculados.</summary>
+        Task<IEnumerable<Categoria>> ObtenerArbolAsync();
+
         Task<IEnumerable<Categoria>> ObtenerPorTipoBienAsync(string tipoBien);
 
         Task<ResultadoPaginado<Categoria>> ObtenerPaginadoAsync(
@@ -18,8 +20,14 @@ namespace Almacen.Interfaces
             string? tipoBien = null);
 
         Task<Categoria?> ObtenerPorIdAsync(int id);
+
+        Task<bool> ExisteCodigoGrupoAsync(string codigoGrupo, int? excluirId = null);
+
         Task<int> CrearAsync(Categoria categoria);
+
         Task<bool> ActualizarAsync(Categoria categoria);
+
+        /// <summary>Borrado lógico. Devuelve false si tiene bienes o subcategorías activas.</summary>
         Task<bool> EliminarAsync(int id);
     }
 }

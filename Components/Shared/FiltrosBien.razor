@@ -1,9 +1,9 @@
 ﻿@using Almacen.DTOs
 @using Almacen.Models
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject ICategoriaRepository CategoriaRepo
 @inject IFuncionarioRepository FuncRepo
-@inject IAulaRepository AulaRepo
+@inject IUbicacionRepository UbicacionRepo
 
 <div class="filtros-avanzados @(_expandido ? "expandido" : "")">
     <div class="filtros-header" @onclick="ToggleExpandido">
@@ -34,10 +34,10 @@
                 </div>
 
                 <div class="filtro-field">
-                    <label>Sede</label>
-                    <select value="@Filtro.SedeId" @onchange="CambioSede">
+                    <label>Dependencia</label>
+                    <select value="@Filtro.DependenciaId" @onchange="CambioSede">
                         <option value="">Todas</option>
-                        @foreach (var s in _sedes)
+                        @foreach (var s in _dependencias)
                         {
                             <option value="@s.Id">@s.Nombre</option>
                         }
@@ -45,18 +45,18 @@
                 </div>
 
                 <div class="filtro-field">
-                    <label>Aula</label>
-                    <select value="@Filtro.AulaId" @onchange="CambioAula">
+                    <label>Ubicación</label>
+                    <select value="@Filtro.UbicacionId" @onchange="CambioUbicacion">
                         <option value="">Todas</option>
-                        @foreach (var a in _aulas)
+                        @foreach (var u in _ubicaciones)
                         {
-                            <option value="@a.Id">@a.Nombre</option>
+                            <option value="@u.Id">@u.Nombre</option>
                         }
                     </select>
                 </div>
 
                 <div class="filtro-field">
-                    <label>Cuentandante</label>
+                    <label>Cuentadante</label>
                     <select value="@Filtro.FuncionarioId" @onchange="CambioFuncionario">
                         <option value="">Todos</option>
                         @foreach (var f in _funcionarios)
@@ -126,15 +126,15 @@
     private bool _expandido = false;
 
     private IEnumerable<Categoria> _categorias = [];
-    private IEnumerable<SedeDTO> _sedes = [];
-    private IEnumerable<AulaDTO> _aulas = [];
+    private IEnumerable<DependenciaDTO> _dependencias = [];
+    private IEnumerable<UbicacionDTO> _ubicaciones = [];
     private IEnumerable<FuncionarioDTO> _funcionarios = [];
 
     protected override async Task OnInitializedAsync()
     {
         _categorias = await CategoriaRepo.ObtenerTodosAsync();
-        _sedes = await SedeRepo.ObtenerTodasAsync();
-        _aulas = await AulaRepo.ObtenerTodasAsync();
+        _dependencias = await DependenciaRepo.ObtenerTodasAsync();
+        _ubicaciones = await UbicacionRepo.ObtenerTodasAsync();
         _funcionarios = await FuncRepo.ObtenerTodosAsync();
 
         // Si hay filtros al cargar, mantener expandido
@@ -151,13 +151,13 @@
 
     private async Task CambioSede(ChangeEventArgs e)
     {
-        Filtro.SedeId = ParsearInt(e.Value);
+        Filtro.DependenciaId = ParsearInt(e.Value);
         await OnCambio.InvokeAsync();
     }
 
-    private async Task CambioAula(ChangeEventArgs e)
+    private async Task CambioUbicacion(ChangeEventArgs e)
     {
-        Filtro.AulaId = ParsearInt(e.Value);
+        Filtro.UbicacionId = ParsearInt(e.Value);
         await OnCambio.InvokeAsync();
     }
 
@@ -204,8 +204,8 @@
     {
         Filtro.Texto = null;
         Filtro.CategoriaId = null;
-        Filtro.SedeId = null;
-        Filtro.AulaId = null;
+        Filtro.DependenciaId = null;
+        Filtro.UbicacionId = null;
         Filtro.FuncionarioId = null;
         Filtro.EstadoFisico = null;
         Filtro.TipoBien = null;

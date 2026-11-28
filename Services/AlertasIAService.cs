@@ -1,8 +1,11 @@
 ﻿using Dapper;
 using Almacen.DTOs;
+using Almacen.Helpers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Almacen.Services;
 
@@ -30,30 +33,63 @@ public class AlertasIAService
         return connection;
     }
 
-    private (string Sql, DynamicParameters Parametros) GenerarFiltro(int? sedeIdFiltro)
+    private (string Sql, DynamicParameters Parametros) GenerarFiltro(int? DependenciaIdFiltro)
     {
         var sql = "";
         var p = new DynamicParameters();
         p.Add("InstitucionId", _sesion.InstitucionId);
 
-        if (sedeIdFiltro.HasValue && sedeIdFiltro > 0)
+        if (DependenciaIdFiltro.HasValue && DependenciaIdFiltro > 0)
         {
-            sql = " AND sede_id = @SedeFiltro";
-            p.Add("SedeFiltro", sedeIdFiltro.Value);
+            sql = " AND dependencia_id = @SedeFiltro";
+            p.Add("SedeFiltro", DependenciaIdFiltro.Value);
         }
-        else if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        else if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            sql = " AND sede_id = @SedeFiltro";
-            p.Add("SedeFiltro", _sesion.SedeId.Value);
+            sql = " AND dependencia_id = @SedeFiltro";
+            p.Add("SedeFiltro", _sesion.DependenciaId.Value);
         }
 
         return (sql, p);
     }
 
-    public async Task<List<AlertaStockDTO>> ObtenerAlertasStockAsync(int? sedeIdFiltro = null)
+    // ====================================================================
+    // NUEVO MÉTODO: RESUMEN GLOBAL (Para los contadores de arriba)
+    // ====================================================================
+    public async Task<ResumenAlertasDTO> ObtenerResumenAsync(int? DependenciaIdFiltro = null)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
         var sql = $@"
+            SELECT 
+                (SELECT COUNT(*) FROM v_alertas_stock WHERE institucion_id = @InstitucionId {filtro}) as TotalStock,
+                (SELECT COUNT(*) FROM v_alertas_prestamos WHERE institucion_id = @InstitucionId {filtro}) as TotalPrestamos,
+                (SELECT COUNT(*) FROM v_alertas_sin_responsable WHERE institucion_id = @InstitucionId {filtro}) as TotalSinResponsable,
+                (SELECT COUNT(*) FROM v_alertas_sin_ubicacion WHERE institucion_id = @InstitucionId {filtro}) as TotalSinUbicacion,
+                (SELECT COUNT(*) FROM v_alertas_stock WHERE institucion_id = @InstitucionId {filtro} AND severidad = 'CRITICO') + 
+                (SELECT COUNT(*) FROM v_alertas_prestamos WHERE institucion_id = @InstitucionId {filtro} AND severidad = 'CRITICO') as Criticas,
+                (SELECT COUNT(*) FROM v_alertas_stock WHERE institucion_id = @InstitucionId {filtro} AND severidad = 'ALTO') + 
+                (SELECT COUNT(*) FROM v_alertas_prestamos WHERE institucion_id = @InstitucionId {filtro} AND severidad = 'ALTO') as Altas,
+                (SELECT COUNT(*) FROM v_alertas_stock WHERE institucion_id = @InstitucionId {filtro} AND severidad = 'MEDIO') + 
+                (SELECT COUNT(*) FROM v_alertas_prestamos WHERE institucion_id = @InstitucionId {filtro} AND severidad = 'MEDIO') as Medias
+        ";
+
+        await using var db = await CrearConexionAsync();
+        return await db.QuerySingleAsync<ResumenAlertasDTO>(sql, parametros);
+    }
+
+    // ====================================================================
+    // MÉTODOS MODIFICADOS CON PAGINACIÓN
+    // ====================================================================
+    public async Task<ResultadoPaginado<AlertaStockDTO>> ObtenerAlertasStockAsync(int pagina, int tamano, int? DependenciaIdFiltro = null)
+    {
+        if (pagina < 1) pagina = 1;
+        if (tamano < 1) tamano = 25;
+
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
+
+        var sqlCount = $"SELECT COUNT(*) FROM v_alertas_stock WHERE institucion_id = @InstitucionId {filtro}";
+
+        var sqlData = $@"
             SELECT 
                 bien_id AS BienId,
                 codigo AS Codigo,
@@ -67,17 +103,29 @@ public class AlertasIAService
             WHERE institucion_id = @InstitucionId {filtro}
             ORDER BY 
                 CASE severidad WHEN 'CRITICO' THEN 1 WHEN 'ALTO' THEN 2 ELSE 3 END,
-                faltante DESC";
+                faltante DESC
+            LIMIT @Tamano OFFSET @Offset";
+
+        parametros.Add("Tamano", tamano);
+        parametros.Add("Offset", (pagina - 1) * tamano);
 
         await using var db = await CrearConexionAsync();
-        var result = await db.QueryAsync<AlertaStockDTO>(sql, parametros);
-        return result.ToList();
+        var total = await db.ExecuteScalarAsync<int>(sqlCount, parametros);
+        var items = (await db.QueryAsync<AlertaStockDTO>(sqlData, parametros)).ToList();
+
+        return new ResultadoPaginado<AlertaStockDTO> { Items = items, TotalRegistros = total, PaginaActual = pagina, TamanoPagina = tamano };
     }
 
-    public async Task<List<AlertaPrestamoDTO>> ObtenerAlertasPrestamosAsync(int? sedeIdFiltro = null)
+    public async Task<ResultadoPaginado<AlertaPrestamoDTO>> ObtenerAlertasPrestamosAsync(int pagina, int tamano, int? DependenciaIdFiltro = null)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
-        var sql = $@"
+        if (pagina < 1) pagina = 1;
+        if (tamano < 1) tamano = 25;
+
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
+
+        var sqlCount = $"SELECT COUNT(*) FROM v_alertas_prestamos WHERE institucion_id = @InstitucionId {filtro}";
+
+        var sqlData = $@"
             SELECT 
                 prestamo_id AS PrestamoId,
                 bien_id AS BienId,
@@ -90,17 +138,29 @@ public class AlertasIAService
                 severidad AS Severidad
             FROM v_alertas_prestamos
             WHERE institucion_id = @InstitucionId {filtro}
-            ORDER BY dias_retraso DESC";
+            ORDER BY dias_retraso DESC
+            LIMIT @Tamano OFFSET @Offset";
+
+        parametros.Add("Tamano", tamano);
+        parametros.Add("Offset", (pagina - 1) * tamano);
 
         await using var db = await CrearConexionAsync();
-        var result = await db.QueryAsync<AlertaPrestamoDTO>(sql, parametros);
-        return result.ToList();
+        var total = await db.ExecuteScalarAsync<int>(sqlCount, parametros);
+        var items = (await db.QueryAsync<AlertaPrestamoDTO>(sqlData, parametros)).ToList();
+
+        return new ResultadoPaginado<AlertaPrestamoDTO> { Items = items, TotalRegistros = total, PaginaActual = pagina, TamanoPagina = tamano };
     }
 
-    public async Task<List<AlertaSinResponsableDTO>> ObtenerAlertasSinResponsableAsync(int? sedeIdFiltro = null)
+    public async Task<ResultadoPaginado<AlertaSinResponsableDTO>> ObtenerAlertasSinResponsableAsync(int pagina, int tamano, int? DependenciaIdFiltro = null)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
-        var sql = $@"
+        if (pagina < 1) pagina = 1;
+        if (tamano < 1) tamano = 25;
+
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
+
+        var sqlCount = $"SELECT COUNT(*) FROM v_alertas_sin_responsable WHERE institucion_id = @InstitucionId {filtro}";
+
+        var sqlData = $@"
             SELECT 
                 bien_id AS BienId,
                 codigo AS Codigo,
@@ -110,17 +170,29 @@ public class AlertasIAService
                 aula AS Aula
             FROM v_alertas_sin_responsable
             WHERE institucion_id = @InstitucionId {filtro}
-            ORDER BY valor_adquisicion DESC";
+            ORDER BY valor_adquisicion DESC
+            LIMIT @Tamano OFFSET @Offset";
+
+        parametros.Add("Tamano", tamano);
+        parametros.Add("Offset", (pagina - 1) * tamano);
 
         await using var db = await CrearConexionAsync();
-        var result = await db.QueryAsync<AlertaSinResponsableDTO>(sql, parametros);
-        return result.ToList();
+        var total = await db.ExecuteScalarAsync<int>(sqlCount, parametros);
+        var items = (await db.QueryAsync<AlertaSinResponsableDTO>(sqlData, parametros)).ToList();
+
+        return new ResultadoPaginado<AlertaSinResponsableDTO> { Items = items, TotalRegistros = total, PaginaActual = pagina, TamanoPagina = tamano };
     }
 
-    public async Task<List<AlertaSinUbicacionDTO>> ObtenerAlertasSinUbicacionAsync(int? sedeIdFiltro = null)
+    public async Task<ResultadoPaginado<AlertaSinUbicacionDTO>> ObtenerAlertasSinUbicacionAsync(int pagina, int tamano, int? DependenciaIdFiltro = null)
     {
-        var (filtro, parametros) = GenerarFiltro(sedeIdFiltro);
-        var sql = $@"
+        if (pagina < 1) pagina = 1;
+        if (tamano < 1) tamano = 25;
+
+        var (filtro, parametros) = GenerarFiltro(DependenciaIdFiltro);
+
+        var sqlCount = $"SELECT COUNT(*) FROM v_alertas_sin_ubicacion WHERE institucion_id = @InstitucionId {filtro}";
+
+        var sqlData = $@"
             SELECT 
                 bien_id AS BienId,
                 codigo AS Codigo,
@@ -130,11 +202,17 @@ public class AlertasIAService
                 responsable AS Responsable
             FROM v_alertas_sin_ubicacion
             WHERE institucion_id = @InstitucionId {filtro}
-            ORDER BY valor_adquisicion DESC";
+            ORDER BY valor_adquisicion DESC
+            LIMIT @Tamano OFFSET @Offset";
+
+        parametros.Add("Tamano", tamano);
+        parametros.Add("Offset", (pagina - 1) * tamano);
 
         await using var db = await CrearConexionAsync();
-        var result = await db.QueryAsync<AlertaSinUbicacionDTO>(sql, parametros);
-        return result.ToList();
+        var total = await db.ExecuteScalarAsync<int>(sqlCount, parametros);
+        var items = (await db.QueryAsync<AlertaSinUbicacionDTO>(sqlData, parametros)).ToList();
+
+        return new ResultadoPaginado<AlertaSinUbicacionDTO> { Items = items, TotalRegistros = total, PaginaActual = pagina, TamanoPagina = tamano };
     }
 
     public async Task RefrescarVistasAsync()

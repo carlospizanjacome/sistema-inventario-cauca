@@ -12,9 +12,9 @@
 
 @inject ITrasladoRepository TrasladoRepo
 @inject IBienRepository BienRepo
-@inject IAulaRepository AulaRepo
+@inject IUbicacionRepository UbicacionRepo
 @inject IFuncionarioRepository FuncRepo
-@inject ISedeRepository SedeRepo
+@inject IDependenciaRepository DependenciaRepo
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
@@ -23,7 +23,7 @@
 @inject AuditoriaService Auditoria
 @inject UsuarioSesionService Sesion
 
-<PageTitle>Traslados · Almacén</PageTitle>
+<PageTitle>Traslados · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
 
@@ -32,7 +32,7 @@
         <div class="page-header">
             <div>
                 <h1><i class="bi bi-arrow-left-right"></i> Traslados</h1>
-                <p class="subtitle">Movimientos internos de bienes entre aulas y responsables</p>
+                <p class="subtitle">Movimientos internos de bienes entre oficinas y cuentadantes</p>
             </div>
 
             @if (puedeCrear)
@@ -72,7 +72,7 @@
             {
                 <div class="info-banner">
                     <i class="bi bi-info-circle-fill"></i>
-                    <span>Al cambiar la Sede Destino, el sistema asignará automáticamente la Bodega de esa sede.</span>
+                    <span>Al cambiar la Dependencia Destino, el sistema asignará automáticamente la Bodega de esa dependencia.</span>
                 </div>
             }
 
@@ -123,7 +123,14 @@
                                 @if (_mostrarDropdownBien && !editando)
                                 {
                                     <div class="bien-dropdown" id="traslado-bien-dropdown" @onmousedown:preventDefault="true">
-                                        @if (_bienesFiltrados.Any())
+                                        @if (_buscandoBien)
+                                        {
+                                            <div class="bien-dropdown-header" style="padding: 12px; text-align: center;">
+                                                <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                                                <span>Buscando…</span>
+                                            </div>
+                                        }
+                                        else if (_bienesFiltrados.Any())
                                         {
                                             <div class="bien-dropdown-header">
                                                 <span>@_bienesFiltrados.Count resultado(s)</span>
@@ -170,21 +177,21 @@
                     </div>
 
                     <div class="ff-sede">
-                        <label>Sede Destino *</label>
+                        <label>Dependencia Destino *</label>
                         <div class="input-icon">
-                            <i class="bi bi-geo-alt-fill"></i>
+                            <i class="bi bi-building"></i>
                             <InputSelect class="form-control"
-                                         @bind-Value="trasladoDTO.SedeId"
+                                         @bind-Value="trasladoDTO.DependenciaId"
                                          @bind-Value:after="OnSedeChanged"
                                          disabled="@(editando)">
-                                @if (!Sesion.VeTodasLasSedes)
+                                @if (!Sesion.VeTodasLasDependencias)
                                 {
-                                    <option value="@Sesion.SedeId">@Sesion.SedeNombre</option>
+                                    <option value="@Sesion.DependenciaId">@Sesion.DependenciaNombre</option>
                                 }
                                 else
                                 {
-                                    <option value="">— Seleccione sede —</option>
-                                    @foreach (var s in _sedes)
+                                    <option value="">— Seleccione dependencia —</option>
+                                    @foreach (var s in _dependencias)
                                     {
                                         <option value="@s.Id">@s.Nombre</option>
                                     }
@@ -194,33 +201,33 @@
                     </div>
                 </div>
 
-                @* ═══ FILA 2: Aula Origen | Aula Destino | Func. Anterior ═══ *@
+                @* ═══ FILA 2: Ubicación Origen | Ubicación Destino | Func. Anterior ═══ *@
                 <div class="form-fila-2" style="grid-template-columns: 1fr 1fr 1fr;">
                     <div class="ff-aula-origen">
-                        <label>Aula Origen</label>
-                        <div class="input-icon input-icon-readonly" title="@_aulaOrigenNombre">
+                        <label>Ubicación Origen</label>
+                        <div class="input-icon input-icon-readonly" title="@_ubicacionOrigenNombre">
                             <i class="bi bi-geo-alt-fill"></i>
-                            <span class="readonly-value">@_aulaOrigenNombre</span>
+                            <span class="readonly-value">@_ubicacionOrigenNombre</span>
                         </div>
                     </div>
 
                     <div class="ff-aula-destino">
-                        <label>Aula Destino *</label>
+                        <label>Ubicación Destino *</label>
                         <div class="input-icon">
                             <i class="bi bi-door-open"></i>
-                            <InputSelect class="form-select" @bind-Value="trasladoDTO.AulaDestinoId" disabled="@(editando || EsTrasladoInterSede)">
-                                <option value="0">— Seleccione aula —</option>
-                                @foreach (var a in _aulasFiltradas)
+                            <InputSelect class="form-select" @bind-Value="trasladoDTO.UbicacionDestinoId" disabled="@(editando || EsTrasladoInterSede)">
+                                <option value="0">— Seleccione ubicación —</option>
+                                @foreach (var u in _ubicacionesFiltradas)
                                 {
-                                    <option value="@a.Id">@a.Nombre</option>
+                                    <option value="@u.Id">@u.Nombre</option>
                                 }
                             </InputSelect>
                         </div>
-                        <ValidationMessage For="() => trasladoDTO.AulaDestinoId" class="form-error" />
+                        <ValidationMessage For="() => trasladoDTO.UbicacionDestinoId" class="form-error" />
                     </div>
 
                     <div class="ff-func-anterior">
-                        <label>Funcionario Anterior</label>
+                        <label>Cuentadante Anterior</label>
                         <div class="input-icon input-icon-readonly" title="@_funcionarioAnteriorNombre">
                             <i class="bi bi-person-dash-fill"></i>
                             <span class="readonly-value">@_funcionarioAnteriorNombre</span>
@@ -230,19 +237,16 @@
 
                 @* ═══ FILA 3: Func. Nuevo | Motivo | Botones ═══ *@
                 <div class="form-fila-3" style="display: grid; grid-template-columns: 1.2fr 2fr 0.8fr; gap: 10px; align-items: end; padding-top: 10px; border-top: 1px solid #f1f5f9;">
-                    
                     <div class="ff-func-nuevo">
-                        <label>Funcionario Nuevo</label>
+                        <label>Nuevo Cuentadante</label>
                         <div class="input-icon">
                             @if (EsTrasladoInterSede)
                             {
-                                <!-- Si es Inter-Sede, se bloquea y se muestra un mensaje claro -->
                                 <i class="bi bi-building"></i>
-                                <input type="text" class="form-control" value="Lo recibe Almacén de Sede Destino" disabled style="background: #f1f5f9; color: #64748b; font-size: 0.75rem;" />
+                                <input type="text" class="form-control" value="Lo recibe Almacén de Dependencia Destino" disabled style="background: #f1f5f9; color: #64748b; font-size: 0.75rem;" />
                             }
                             else
                             {
-                                <!-- Si es traslado interno, se deja elegir al funcionario -->
                                 <i class="bi bi-person-check-fill"></i>
                                 <InputSelect class="form-select" @bind-Value="trasladoDTO.FuncionarioNuevoId" disabled="@editando">
                                     <option value="">— Sin asignar —</option>
@@ -261,7 +265,7 @@
                             <i class="bi bi-chat-left-text"></i>
                             <InputText class="form-control" @bind-Value="trasladoDTO.Motivo"
                                        disabled="@editando"
-                                       placeholder="Justifique el motivo (ej: Acta 045 del Rector)" />
+                                       placeholder="Justifique el motivo (ej: Acta 045 de Secretaría)" />
                         </div>
                     </div>
 
@@ -357,10 +361,10 @@
                     <tr>
                         <th>Fecha</th>
                         <th>Bien</th>
-                        <th>Aula Origen</th>
-                        <th>Aula Destino</th>
-                        <th>Func. Anterior</th>
-                        <th>Func. Nuevo</th>
+                        <th>Ubicación Origen</th>
+                        <th>Ubicación Destino</th>
+                        <th>Cuentadante Anterior</th>
+                        <th>Cuentadante Nuevo</th>
                         <th>Motivo</th>
                         <th class="text-center" style="width: 90px;">Acciones</th>
                     </tr>
@@ -386,10 +390,10 @@
                                         <small>@t.BienCodigo</small>
                                     </div>
                                 </td>
-                                <td>@(string.IsNullOrEmpty(t.AulaOrigenNombre) ? "—" : t.AulaOrigenNombre)</td>
+                                <td>@(string.IsNullOrEmpty(t.UbicacionOrigenNombre) ? "—" : t.UbicacionOrigenNombre)</td>
                                 <td>
                                     <span class="badge badge-traslado-destino">
-                                        <i class="bi bi-arrow-right-short"></i> @t.AulaDestinoNombre
+                                        <i class="bi bi-arrow-right-short"></i> @t.UbicacionDestinoNombre
                                     </span>
                                 </td>
                                 <td>@(string.IsNullOrEmpty(t.FuncionarioAnteriorNombre) ? "—" : t.FuncionarioAnteriorNombre)</td>
@@ -452,12 +456,18 @@
                 <div class="det-section">
                     <h4><i class="bi bi-info-circle"></i> Traslado a anular</h4>
                     <dl class="det-dl">
-                        <dt>Bien</dt><dd><code>@t.BienCodigo</code> — @t.BienNombre</dd>
-                        <dt>Aula origen</dt><dd>@(t.AulaOrigenNombre ?? "—")</dd>
-                        <dt>Aula destino</dt><dd>@t.AulaDestinoNombre</dd>
-                        <dt>Funcionario anterior</dt><dd>@(t.FuncionarioAnteriorNombre ?? "—")</dd>
-                        <dt>Funcionario nuevo</dt><dd>@(t.FuncionarioNuevoNombre ?? "—")</dd>
-                        <dt>Fecha</dt><dd>@t.FechaTraslado?.ToString("dd/MM/yyyy")</dd>
+                        <dt>Bien</dt>
+                        <dd><code>@t.BienCodigo</code> — @t.BienNombre</dd>
+                        <dt>Ubicación origen</dt>
+                        <dd>@(t.UbicacionOrigenNombre ?? "—")</dd>
+                        <dt>Ubicación destino</dt>
+                        <dd>@t.UbicacionDestinoNombre</dd>
+                        <dt>Funcionario anterior</dt>
+                        <dd>@(t.FuncionarioAnteriorNombre ?? "—")</dd>
+                        <dt>Funcionario nuevo</dt>
+                        <dd>@(t.FuncionarioNuevoNombre ?? "—")</dd>
+                        <dt>Fecha</dt>
+                        <dd>@t.FechaTraslado?.ToString("dd/MM/yyyy")</dd>
                     </dl>
                 </div>
                 <div class="form-group form-group-full">
@@ -485,12 +495,11 @@
     private static readonly System.Globalization.CultureInfo CulturaCOP = System.Globalization.CultureInfo.GetCultureInfo("es-CO");
 
     private ResultadoPaginado<TrasladoDTO>? _pagina;
-    private List<Bien> bienes = new();
-    private List<AulaDTO> aulas = new();
-    private List<AulaDTO> _aulasFiltradas = new();
+    private List<UbicacionDTO> ubicaciones = new();
+    private List<UbicacionDTO> _ubicacionesFiltradas = new();
     private List<FuncionarioDTO> funcionarios = new();
     private List<FuncionarioDTO> _funcionariosFiltrados = new();
-    private List<SedeDTO> _sedes = new();
+    private List<DependenciaDTO> _dependencias = new();
 
     private TrasladoDTO trasladoDTO = new();
     private bool editando = false;
@@ -498,7 +507,7 @@
     private bool _mostrarFormulario = false;
     private bool _mostrarFiltros = false;
 
-    private string _aulaOrigenNombre = "— Sin ubicación previa —";
+    private string _ubicacionOrigenNombre = "— Sin ubicación previa —";
     private string _funcionarioAnteriorNombre = "— Sin responsable previo —";
 
     private int _paginaActual = 1;
@@ -512,10 +521,13 @@
     private bool puedeEditar;
     private bool puedeAnular;
 
-    private Bien? _bienSeleccionado;
+    // 🚀 Búsqueda de bien server-side con DTO ligero
+    private BienBusquedaDTO? _bienSeleccionado;
     private string _textoBusquedaBien = string.Empty;
     private bool _mostrarDropdownBien = false;
-    private List<Bien> _bienesFiltrados = new();
+    private List<BienBusquedaDTO> _bienesFiltrados = new();
+    private bool _buscandoBien = false;
+    private CancellationTokenSource? _debounceBienCts;
     private bool _bloquearAperturaDropdown = false;
 
     private bool _modalAnulacionAbierto = false;
@@ -524,10 +536,10 @@
 
     private bool _exportando = false;
 
-    // ✅ Propiedad para saber si es un traslado a otra sede
-    private bool EsTrasladoInterSede => 
-        _bienSeleccionado?.SedeId != null && trasladoDTO.SedeId != null && 
-        _bienSeleccionado.SedeId != trasladoDTO.SedeId;
+    // ✅ Saber si es un traslado a otra dependencia
+    private bool EsTrasladoInterSede =>
+        _bienSeleccionado?.DependenciaId != null && trasladoDTO.DependenciaId != null &&
+        _bienSeleccionado.DependenciaId != trasladoDTO.DependenciaId;
 
     private bool _hayFiltrosActivos =>
         !string.IsNullOrEmpty(_filtroTexto) ||
@@ -546,19 +558,25 @@
             return;
         }
 
-        puedeCrear  = await Seguridad.TienePermisoAsync("traslados.crear");
-        puedeEditar = await Seguridad.TienePermisoAsync("traslados.editar");
-        puedeAnular = await Seguridad.TienePermisoAsync("traslados.anular");
+        var tCrear = Seguridad.TienePermisoAsync("traslados.crear");
+        var tEditar = Seguridad.TienePermisoAsync("traslados.editar");
+        var tAnular = Seguridad.TienePermisoAsync("traslados.anular");
+        var tUbicaciones = UbicacionRepo.ObtenerTodasAsync();
+        var tFuncionarios = FuncRepo.ObtenerTodosAsync();
+        var tSedes = DependenciaRepo.ObtenerTodasAsync();
+        var tPagina = TrasladoRepo.ObtenerPaginadoAsync(_paginaActual, _tamanoPagina, null);
 
-        bienes = (await BienRepo.ObtenerTodosAsync()).Where(b => b.Activo).ToList();
-        aulas = (await AulaRepo.ObtenerTodasAsync()).ToList();
-        _aulasFiltradas = aulas.ToList();
-        funcionarios = (await FuncRepo.ObtenerTodosAsync()).ToList();
+        await Task.WhenAll(tCrear, tEditar, tAnular, tUbicaciones, tFuncionarios, tSedes, tPagina);
+
+        puedeCrear = await tCrear;
+        puedeEditar = await tEditar;
+        puedeAnular = await tAnular;
+        ubicaciones = (await tUbicaciones).ToList();
+        _ubicacionesFiltradas = ubicaciones.ToList();
+        funcionarios = (await tFuncionarios).ToList();
         _funcionariosFiltrados = funcionarios.ToList();
-        _sedes = (await SedeRepo.ObtenerTodasAsync()).ToList();
-        _bienesFiltrados = bienes.Take(20).ToList();
-
-        await Cargar();
+        _dependencias = (await tSedes).ToList();
+        _pagina = await tPagina;
     }
 
     private async Task Cargar()
@@ -582,13 +600,14 @@
 
     private void AbrirFormulario()
     {
-        trasladoDTO = new TrasladoDTO { 
+        trasladoDTO = new TrasladoDTO
+        {
             FechaTraslado = DateTime.Today,
-            SedeId = Sesion.VeTodasLasSedes ? null : Sesion.SedeId
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId
         };
         editando = false;
         trasladoEditandoId = 0;
-        _aulaOrigenNombre = "— Sin ubicación previa —";
+        _ubicacionOrigenNombre = "— Sin ubicación previa —";
         _funcionarioAnteriorNombre = "— Sin responsable previo —";
         _mostrarFormulario = true;
         _mostrarFiltros = false;
@@ -597,8 +616,8 @@
         _textoBusquedaBien = string.Empty;
         _mostrarDropdownBien = false;
         _bloquearAperturaDropdown = false;
-        _bienesFiltrados = bienes.Take(20).ToList();
-        _aulasFiltradas = aulas.ToList();
+        _bienesFiltrados.Clear();
+        _ubicacionesFiltradas = ubicaciones.ToList();
         _funcionariosFiltrados = funcionarios.ToList();
     }
 
@@ -608,7 +627,7 @@
         trasladoDTO = new TrasladoDTO { FechaTraslado = DateTime.Today };
         editando = false;
         trasladoEditandoId = 0;
-        _aulaOrigenNombre = "— Sin ubicación previa —";
+        _ubicacionOrigenNombre = "— Sin ubicación previa —";
         _funcionarioAnteriorNombre = "— Sin responsable previo —";
         _filtroTexto = string.Empty;
 
@@ -616,7 +635,7 @@
         _textoBusquedaBien = string.Empty;
         _mostrarDropdownBien = false;
         _bloquearAperturaDropdown = false;
-        _aulasFiltradas = aulas.ToList();
+        _ubicacionesFiltradas = ubicaciones.ToList();
         _funcionariosFiltrados = funcionarios.ToList();
 
         StateHasChanged();
@@ -631,13 +650,13 @@
             trasladoDTO = new TrasladoDTO { FechaTraslado = DateTime.Today };
             editando = false;
             trasladoEditandoId = 0;
-            _aulaOrigenNombre = "— Sin ubicación previa —";
+            _ubicacionOrigenNombre = "— Sin ubicación previa —";
             _funcionarioAnteriorNombre = "— Sin responsable previo —";
             _bienSeleccionado = null;
             _textoBusquedaBien = string.Empty;
             _mostrarDropdownBien = false;
             _bloquearAperturaDropdown = false;
-            _aulasFiltradas = aulas.ToList();
+            _ubicacionesFiltradas = ubicaciones.ToList();
             _funcionariosFiltrados = funcionarios.ToList();
         }
     }
@@ -673,7 +692,10 @@
 
     private async Task LimpiarFiltro() { _filtroTexto = string.Empty; _paginaActual = 1; await Cargar(); StateHasChanged(); }
 
-    private void OnBusquedaBienFocus()
+    // ═══════════════════════════════════════════════════════════════
+    // 🚀 BÚSQUEDA DE BIEN server-side (usa el mismo método de Entradas)
+    // ═══════════════════════════════════════════════════════════════
+    private async Task OnBusquedaBienFocus()
     {
         if (_bloquearAperturaDropdown)
         {
@@ -681,47 +703,70 @@
             return;
         }
         _mostrarDropdownBien = true;
-        if (string.IsNullOrWhiteSpace(_textoBusquedaBien)) _bienesFiltrados = bienes.Take(20).ToList();
-        else FiltrarBienes();
+        await BuscarBienesAsync();
     }
 
-    private void OnBusquedaBienInput(ChangeEventArgs e)
+    private async Task OnBusquedaBienInput(ChangeEventArgs e)
     {
         _textoBusquedaBien = e.Value?.ToString() ?? string.Empty;
         _mostrarDropdownBien = true;
         _bloquearAperturaDropdown = false;
-        if (string.IsNullOrWhiteSpace(_textoBusquedaBien)) _bienesFiltrados = bienes.Take(20).ToList();
-        else FiltrarBienes();
+        await BuscarBienesAsync();
     }
 
-    private void FiltrarBienes()
+    private async Task BuscarBienesAsync()
     {
-        var filtro = _textoBusquedaBien.Trim().ToLowerInvariant();
-        _bienesFiltrados = bienes.Where(b => (b.Codigo?.ToLowerInvariant().Contains(filtro) ?? false) || (b.Nombre?.ToLowerInvariant().Contains(filtro) ?? false)).OrderBy(b => b.Codigo).ToList();
+        _debounceBienCts?.Cancel();
+        _debounceBienCts = new CancellationTokenSource();
+        var token = _debounceBienCts.Token;
+
+        try
+        {
+            _buscandoBien = true;
+            StateHasChanged();
+
+            await Task.Delay(300, token);
+            if (token.IsCancellationRequested) return;
+
+            var resultados = await BienRepo.BuscarParaEntradaAsync(
+                string.IsNullOrWhiteSpace(_textoBusquedaBien) ? null : _textoBusquedaBien,
+                20);
+
+            _bienesFiltrados = resultados.ToList();
+            _buscandoBien = false;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { _buscandoBien = false; }
+        catch { _buscandoBien = false; }
     }
 
     private void OnBusquedaBienKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") { _mostrarDropdownBien = false; return; }
-        if (e.Key == "Enter" && _mostrarDropdownBien && _bienesFiltrados.Count > 0) SeleccionarBienTraslado(_bienesFiltrados[0]);
+        if (e.Key == "Enter" && _mostrarDropdownBien && _bienesFiltrados.Count > 0) _ = SeleccionarBienTraslado(_bienesFiltrados[0]);
     }
 
-    private void LimpiarBusquedaBien() { _textoBusquedaBien = string.Empty; _bienesFiltrados = bienes.Take(20).ToList(); _mostrarDropdownBien = true; }
+    private void LimpiarBusquedaBien()
+    {
+        _textoBusquedaBien = string.Empty;
+        _ = BuscarBienesAsync();
+        _mostrarDropdownBien = true;
+    }
 
-    private async Task SeleccionarBienTraslado(Bien bien)
+    private async Task SeleccionarBienTraslado(BienBusquedaDTO bien)
     {
         _bienSeleccionado = bien;
         trasladoDTO.BienId = bien.Id;
-        trasladoDTO.SedeId = bien.SedeId; 
+        trasladoDTO.DependenciaId = bien.DependenciaId;
 
         _textoBusquedaBien = string.Empty;
-        _bienesFiltrados = new List<Bien>();
+        _bienesFiltrados.Clear();
         _mostrarDropdownBien = false;
         _bloquearAperturaDropdown = false;
-        
+
         await CargarUbicacionActualAsync(bien.Id);
-        
-        ActualizarAulasFiltradas();
+
+        ActualizarUbicacionesFiltradas();
         ActualizarFuncionariosFiltrados();
 
         StateHasChanged();
@@ -731,17 +776,17 @@
     {
         _bienSeleccionado = null;
         trasladoDTO.BienId = 0;
-        trasladoDTO.AulaOrigenId = null;
+        trasladoDTO.UbicacionOrigenId = null;
         trasladoDTO.FuncionarioAnteriorId = null;
-        
-        trasladoDTO.SedeId = Sesion.VeTodasLasSedes ? null : Sesion.SedeId;
-        _aulasFiltradas = aulas.ToList();
+
+        trasladoDTO.DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId;
+        _ubicacionesFiltradas = ubicaciones.ToList();
         _funcionariosFiltrados = funcionarios.ToList();
 
-        _aulaOrigenNombre = "— Sin ubicación previa —";
+        _ubicacionOrigenNombre = "— Sin ubicación previa —";
         _funcionarioAnteriorNombre = "— Sin responsable previo —";
         _textoBusquedaBien = string.Empty;
-        _bienesFiltrados = bienes.Take(20).ToList();
+        _bienesFiltrados.Clear();
         _mostrarDropdownBien = true;
         _bloquearAperturaDropdown = false;
         StateHasChanged();
@@ -750,51 +795,52 @@
     private async Task CargarUbicacionActualAsync(int bienId)
     {
         if (bienId <= 0) return;
-        var (aulaId, funcId) = await TrasladoRepo.ObtenerUbicacionActualAsync(bienId);
-        trasladoDTO.AulaOrigenId = aulaId;
+        var (ubicacionId, funcId) = await TrasladoRepo.ObtenerUbicacionActualAsync(bienId);
+        trasladoDTO.UbicacionOrigenId = ubicacionId;
         trasladoDTO.FuncionarioAnteriorId = funcId;
-        var aula = aulas.FirstOrDefault(a => a.Id == aulaId);
+        var ubicacion = ubicaciones.FirstOrDefault(u => u.Id == ubicacionId);
         var func = funcionarios.FirstOrDefault(f => f.Id == funcId);
-        _aulaOrigenNombre = aula != null ? $"{aula.SedeNombre} / {aula.BloqueNombre} / {aula.Nombre}" : "— Sin ubicación previa —";
+
+        _ubicacionOrigenNombre = ubicacion != null ? $"{ubicacion.DependenciaNombre} / {ubicacion.Nombre}" : "— Sin ubicación previa —";
         _funcionarioAnteriorNombre = func != null ? $"{func.NombreCompleto} ({func.Cedula})" : "— Sin responsable previo —";
     }
 
     private void OnSedeChanged()
     {
-        trasladoDTO.AulaDestinoId = 0;
-        trasladoDTO.FuncionarioNuevoId = null; 
-        
-        ActualizarAulasFiltradas();
+        trasladoDTO.UbicacionDestinoId = 0;
+        trasladoDTO.FuncionarioNuevoId = null;
+
+        ActualizarUbicacionesFiltradas();
         ActualizarFuncionariosFiltrados();
 
         // ✅ Si es traslado inter-sede, seleccionamos automáticamente la Bodega
         if (EsTrasladoInterSede)
         {
-            var bodegaDestino = _aulasFiltradas.FirstOrDefault(a => a.Nombre.ToLower().Contains("bodega"));
+            var bodegaDestino = _ubicacionesFiltradas.FirstOrDefault(u => u.Nombre.ToLower().Contains("bodega"));
             if (bodegaDestino != null)
             {
-                trasladoDTO.AulaDestinoId = bodegaDestino.Id;
+                trasladoDTO.UbicacionDestinoId = bodegaDestino.Id;
             }
         }
     }
 
-    private void ActualizarAulasFiltradas()
+    private void ActualizarUbicacionesFiltradas()
     {
-        if (trasladoDTO.SedeId.HasValue)
+        if (trasladoDTO.DependenciaId.HasValue)
         {
-            var sedeSeleccionada = _sedes.FirstOrDefault(s => s.Id == trasladoDTO.SedeId.Value);
+            var sedeSeleccionada = _dependencias.FirstOrDefault(s => s.Id == trasladoDTO.DependenciaId.Value);
             if (sedeSeleccionada != null)
             {
-                _aulasFiltradas = aulas.Where(a => a.SedeNombre == sedeSeleccionada.Nombre).ToList();
+                _ubicacionesFiltradas = ubicaciones.Where(u => u.DependenciaNombre == sedeSeleccionada.Nombre).ToList();
             }
             else
             {
-                _aulasFiltradas = new List<AulaDTO>();
+                _ubicacionesFiltradas = new List<UbicacionDTO>();
             }
         }
         else
         {
-            _aulasFiltradas = aulas.ToList();
+            _ubicacionesFiltradas = ubicaciones.ToList();
         }
     }
 
@@ -802,9 +848,9 @@
     {
         var query = funcionarios.AsQueryable();
 
-        if (trasladoDTO.SedeId.HasValue)
+        if (trasladoDTO.DependenciaId.HasValue)
         {
-            query = query.Where(f => f.SedeId == trasladoDTO.SedeId.Value);
+            query = query.Where(f => f.DependenciaId == trasladoDTO.DependenciaId.Value);
         }
 
         if (trasladoDTO.FuncionarioAnteriorId.HasValue)
@@ -819,24 +865,22 @@
     {
         if (!puedeCrear) { Toast.Error("No tiene permiso para registrar traslados."); return; }
         if (trasladoDTO.BienId <= 0) { Toast.Error("Debe seleccionar un bien."); return; }
-        if (trasladoDTO.AulaDestinoId <= 0) { Toast.Error("Debe seleccionar un aula destino."); return; }
+        if (trasladoDTO.UbicacionDestinoId <= 0) { Toast.Error("Debe seleccionar una ubicación destino."); return; }
 
-        if (!Sesion.VeTodasLasSedes) trasladoDTO.SedeId = Sesion.SedeId;
-        
-        if (trasladoDTO.SedeId == null) 
-        { 
-            Toast.Error("Debe seleccionar la Sede Destino."); 
-            return; 
-        }
+        if (!Sesion.VeTodasLasDependencias) trasladoDTO.DependenciaId = Sesion.DependenciaId;
 
-        // ✅ VALIDACIÓN: Si es intra-sede, el funcionario es obligatorio. Si es inter-sede, se ignora.
-        if (!EsTrasladoInterSede && (trasladoDTO.FuncionarioNuevoId == null || trasladoDTO.FuncionarioNuevoId == 0))
+        if (trasladoDTO.DependenciaId == null)
         {
-            Toast.Warning("Para traslados dentro de la misma sede, debe asignar el funcionario que recibe.");
+            Toast.Error("Debe seleccionar la Dependencia Destino.");
             return;
         }
 
-        // ✅ Si es inter-sede, forzamos el funcionario a nulo en la BD
+        if (!EsTrasladoInterSede && (trasladoDTO.FuncionarioNuevoId == null || trasladoDTO.FuncionarioNuevoId == 0))
+        {
+            Toast.Warning("Para traslados dentro de la misma dependencia, debe asignar el cuentadante que recibe.");
+            return;
+        }
+
         if (EsTrasladoInterSede)
         {
             trasladoDTO.FuncionarioNuevoId = null;
@@ -848,36 +892,36 @@
             return;
         }
 
-        if (trasladoDTO.AulaOrigenId == trasladoDTO.AulaDestinoId && trasladoDTO.FuncionarioAnteriorId == trasladoDTO.FuncionarioNuevoId)
+        if (trasladoDTO.UbicacionOrigenId == trasladoDTO.UbicacionDestinoId && trasladoDTO.FuncionarioAnteriorId == trasladoDTO.FuncionarioNuevoId)
         {
-            Toast.Error("El aula y funcionario destino son iguales a los actuales.");
+            Toast.Error("La ubicación y funcionario destino son iguales a los actuales.");
             return;
         }
 
         try
         {
             var nuevoId = await TrasladoRepo.CrearAsync(trasladoDTO);
-            await TrasladoRepo.ActualizarUbicacionBienAsync(trasladoDTO.BienId, trasladoDTO.AulaDestinoId, trasladoDTO.FuncionarioNuevoId, trasladoDTO.SedeId);
+            await TrasladoRepo.ActualizarUbicacionBienAsync(trasladoDTO.BienId, trasladoDTO.UbicacionDestinoId, trasladoDTO.FuncionarioNuevoId, trasladoDTO.DependenciaId);
 
             await Auditoria.RegistrarCreacionAsync(
                 modulo: "traslados", objetoTipo: "Traslado", objetoId: nuevoId, objetoCodigo: null, objetoDescripcion: $"Traslado de bien ID {trasladoDTO.BienId}",
-                despues: new { trasladoDTO.BienId, trasladoDTO.AulaOrigenId, trasladoDTO.AulaDestinoId, trasladoDTO.FuncionarioAnteriorId, trasladoDTO.FuncionarioNuevoId, trasladoDTO.FechaTraslado, trasladoDTO.Motivo, trasladoDTO.SedeId }
+                despues: new { trasladoDTO.BienId, trasladoDTO.UbicacionOrigenId, trasladoDTO.UbicacionDestinoId, trasladoDTO.FuncionarioAnteriorId, trasladoDTO.FuncionarioNuevoId, trasladoDTO.FechaTraslado, trasladoDTO.Motivo, trasladoDTO.DependenciaId }
             );
 
             Toast.Exito("Traslado registrado. Puede continuar registrando.");
 
             var fechaActual = trasladoDTO.FechaTraslado;
-            var sedeActual = trasladoDTO.SedeId;
+            var sedeActual = trasladoDTO.DependenciaId;
 
-            trasladoDTO = new TrasladoDTO { FechaTraslado = fechaActual, SedeId = sedeActual };
+            trasladoDTO = new TrasladoDTO { FechaTraslado = fechaActual, DependenciaId = sedeActual };
             _bienSeleccionado = null;
             _textoBusquedaBien = string.Empty;
             _mostrarDropdownBien = false;
             _bloquearAperturaDropdown = true;
-            _bienesFiltrados = bienes.Take(20).ToList();
-            _aulaOrigenNombre = "— Sin ubicación previa —";
+            _bienesFiltrados.Clear();
+            _ubicacionOrigenNombre = "— Sin ubicación previa —";
             _funcionarioAnteriorNombre = "— Sin responsable previo —";
-            _aulasFiltradas = aulas.ToList();
+            _ubicacionesFiltradas = ubicaciones.ToList();
             _funcionariosFiltrados = funcionarios.ToList();
 
             await Cargar();
@@ -927,7 +971,7 @@
             await TrasladoRepo.AnularAsync(_itemAAnular.Id, _motivoAnulacion);
             await Auditoria.RegistrarAnulacionAsync(
                 modulo: "traslados", objetoTipo: "Traslado", objetoId: _itemAAnular.Id, objetoCodigo: _itemAAnular.BienCodigo, objetoDescripcion: $"Anulación de traslado para '{_itemAAnular.BienNombre}'",
-                antes: new { AulaOrigen = _itemAAnular.AulaOrigenNombre, AulaDestino = _itemAAnular.AulaDestinoNombre, FuncionarioAnterior = _itemAAnular.FuncionarioAnteriorNombre, FuncionarioNuevo = _itemAAnular.FuncionarioNuevoNombre, Anulada = false },
+                antes: new { UbicacionOrigen = _itemAAnular.UbicacionOrigenNombre, UbicacionDestino = _itemAAnular.UbicacionDestinoNombre, FuncionarioAnterior = _itemAAnular.FuncionarioAnteriorNombre, FuncionarioNuevo = _itemAAnular.FuncionarioNuevoNombre, Anulada = false },
                 despues: new { Anulada = true, Motivo = _motivoAnulacion, AnuladaPor = Sesion.UsuarioActual?.Id, AnuladaFecha = DateTime.Now }, motivo: _motivoAnulacion
             );
             Toast.Exito("Traslado anulado correctamente.");

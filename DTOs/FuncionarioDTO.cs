@@ -27,11 +27,11 @@ public class FuncionarioDTO
     [StringLength(30)]
     public string? Telefono { get; set; }
 
-    public int? SedeId { get; set; }
+    public int? DependenciaId { get; set; }
     public int? UsuarioId { get; set; }
     public bool Activo { get; set; } = true;
 
-    public string? SedeNombre { get; set; }
+    public string? DependenciaNombre { get; set; }
 
     public int InstitucionId { get; set; }
     public string? InstitucionNombre { get; set; }

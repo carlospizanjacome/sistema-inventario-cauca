@@ -47,9 +47,12 @@ builder.Services.AddScoped<ICategoriaRepository, CategoriaRepository>();
 builder.Services.AddScoped<IBienRepository, BienRepository>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IInstitucionRepository, InstitucionRepository>();
-builder.Services.AddScoped<ISedeRepository, SedeRepository>();
-builder.Services.AddScoped<IBloqueRepository, BloqueRepository>();
-builder.Services.AddScoped<IAulaRepository, AulaRepository>();
+builder.Services.AddScoped<IDependenciaRepository, DependenciaRepository>();
+
+// ❌ ELIMINADO: builder.Services.AddScoped<IBloqueRepository, BloqueRepository>();
+// ✅ REEMPLAZADO: Ahora usamos Ubicaciones
+builder.Services.AddScoped<IUbicacionRepository, UbicacionRepository>();
+
 builder.Services.AddScoped<IFuncionarioRepository, FuncionarioRepository>();
 builder.Services.AddScoped<IEntradaRepository, EntradaRepository>();
 builder.Services.AddScoped<IProveedorRepository, ProveedorRepository>();
@@ -69,6 +72,16 @@ builder.Services.AddScoped<IReporteNormativoRepository, ReporteNormativoReposito
 builder.Services.AddScoped<IImportacionRepository, ImportacionRepository>();
 builder.Services.AddScoped<IConciliacionRepository, ConciliacionRepository>();
 builder.Services.AddScoped<IAuditoriaRepository, AuditoriaRepository>();
+builder.Services.AddScoped<ITipoRepository, TipoRepository>();
+
+builder.Services.AddScoped<IEstructuraArticuloRepository, EstructuraArticuloRepository>();
+builder.Services.AddScoped<IUnidadMedidaRepository, UnidadMedidaRepository>();
+
+builder.Services.AddScoped<ISolicitudRepository, SolicitudRepository>();
+
+builder.Services.AddScoped<IEstadoRepository, EstadoRepository>();
+
+
 
 // ═══ SERVICIOS DE APOYO ═══
 builder.Services.AddScoped<ExcelImportService>();

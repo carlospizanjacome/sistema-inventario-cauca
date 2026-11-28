@@ -1,0 +1,1242 @@
+﻿@page "/solicitudes"
+@rendermode InteractiveServer
+
+@using System.Globalization
+@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+@using Almacen.Helpers
+@using Almacen.Components.Shared
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject ISolicitudRepository SolicitudRepo
+@inject IEstadoRepository EstadoRepo
+@inject IFuncionarioRepository FuncionarioRepo
+@inject IDependenciaRepository DependenciaRepo
+@inject SeguridadService Seguridad
+@inject NavigationManager Navigation
+@inject ToastService Toast
+@inject ConfirmService Confirm
+@inject UsuarioSesionService Sesion
+
+<PageTitle>Solicitud de Bienes · Alcaldía de Popayán</PageTitle>
+
+<div class="sol-page">
+
+    @if (!_mostrarFormulario)
+    {
+        <div class="page-header">
+            <div>
+                <h1><i class="bi bi-file-earmark-text"></i> Solicitud de Bienes</h1>
+                <p class="subtitle">Registro de solicitudes — cabecera y artículos</p>
+            </div>
+
+            <div class="header-actions">
+                @if (puedeCrear)
+                {
+                    <button class="sol-btn-nuevo" @onclick="Nuevo">
+                        <i class="bi bi-plus-lg"></i> Nueva Solicitud
+                    </button>
+                }
+            </div>
+        </div>
+    }
+
+    @if (_mostrarFormulario)
+    {
+        <div class="sol-form-card">
+
+            <div class="sol-form-header">
+                <div class="sol-form-title">
+                    <i class="bi bi-file-earmark-text"></i>
+                    <div>
+                        <h2>
+                            @(_soloLectura
+                                ? $"Solicitud {solicitud.NumeroCompleto}"
+                                : (_editando ? "Editar solicitud" : "Registro de solicitud"))
+                        </h2>
+                        <p>
+                            @(_soloLectura
+                                ? $"Consulta del documento · {EstadoTexto(solicitud.Estado)}"
+                                : "Solicitante, centro de costos y artículos")
+                        </p>
+                    </div>
+                </div>
+
+                <button type="button" class="sol-close" @onclick="CerrarFormulario" title="Cerrar">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="sol-form-body">
+
+                @* ═══ FILA 1: Nro | Fecha | Centro de costos | Usuario ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-md-2">
+                        <label>Registro Nro.</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-hash"></i>
+                            <input type="text" class="form-control" value="@_numeroTexto" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Fecha solicitud *</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-calendar-check"></i>
+                            <InputDate class="form-control" @bind-Value="solicitud.FechaSolicitud" disabled="@_soloLectura" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Centro de costos *</label>
+                        @if (Sesion.VeTodasLasDependencias)
+                        {
+                            <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                                <i class="bi bi-diagram-3"></i>
+                                <select class="form-control"
+                                        @bind="solicitud.DependenciaId"
+                                        @bind:after="OnDependenciaChange"
+                                        disabled="@_soloLectura">
+                                    <option value="">— Seleccione dependencia —</option>
+                                    @foreach (var d in _dependencias)
+                                    {
+                                        <option value="@d.Id">@d.Nombre</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="input-icon input-readonly">
+                                <i class="bi bi-diagram-3"></i>
+                                <input type="text" class="form-control"
+                                       value="@(Sesion.DependenciaNombre ?? "Sin dependencia")" disabled />
+                            </div>
+                        }
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Usuario logueado</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-person-badge"></i>
+                            <input type="text" class="form-control"
+                                   value="@(Sesion.UsuarioActual?.NombreCompleto ?? "—")" disabled />
+                        </div>
+                    </div>
+                </div>
+
+                @* ═══ FILA 2: Solicitante | Cargo | Estado ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label>Solicitante *</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-person"></i>
+                            <select class="form-control"
+                                    @bind="solicitud.FuncionarioId"
+                                    @bind:after="OnFuncionarioChange"
+                                    disabled="@_soloLectura">
+                                <option value="">— Seleccione funcionario —</option>
+                                @foreach (var f in FuncionariosVisibles())
+                                {
+                                    <option value="@f.Id">@f.Cedula · @f.NombreCompleto</option>
+                                }
+                                @if (_soloLectura && solicitud.FuncionarioId is int fid
+                                     && !FuncionariosVisibles().Any(x => x.Id == fid))
+                                {
+                                    <option value="@fid">@solicitud.FuncionarioCedula · @solicitud.FuncionarioNombre</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Cargo</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-briefcase"></i>
+                            <input type="text" class="form-control" value="@solicitud.Cargo" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Estado</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-flag"></i>
+                            <select class="form-control"
+                                    @bind="solicitud.Estado"
+                                    disabled="@(_soloLectura || _guardando)">
+                                @foreach (var e in _estados)
+                                {
+                                    <option value="@e.ValorSolicitud">@e.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                @* ═══ OBSERVACIONES ═══ *@
+                <div class="row g-3 mb-3">
+                    <div class="col-12">
+                        <label>Observaciones</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-chat-left-text"></i>
+                            <textarea class="form-control" rows="2"
+                                      placeholder="Motivo o detalle de la solicitud…"
+                                      @bind="solicitud.Observaciones"
+                                      disabled="@_soloLectura"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                @* ═══ DETALLE ═══ *@
+                <div class="sol-detalle-toolbar">
+                    <h3><i class="bi bi-list-check"></i> Artículos solicitados</h3>
+                    @if (!_soloLectura)
+                    {
+                        <button type="button" class="sol-btn-asignar" @onclick="AbrirModalArticulos">
+                            <i class="bi bi-plus-lg"></i> Asignar artículos
+                        </button>
+                    }
+                </div>
+
+                @if (solicitud.Lineas.Count == 0)
+                {
+                    <div class="sol-detalle-vacio">
+                        <i class="bi bi-inbox"></i>
+                        <div>Aún no hay artículos. Use <strong>Asignar artículos</strong> para agregarlos.</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table modern-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:40px;">#</th>
+                                    <th style="width:120px;">Código</th>
+                                    <th>Nombre artículo</th>
+                                    <th style="width:100px;">Unidad</th>
+                                    <th class="text-center" style="width:110px;">Cant.</th>
+                                    <th class="text-end" style="width:150px;">Vlr. unitario</th>
+                                    <th class="text-end" style="width:140px;">Vlr. total</th>
+                                    @if (!_soloLectura)
+                                    {
+                                        <th class="text-center" style="width:60px;"></th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int i = 0; i < solicitud.Lineas.Count; i++)
+                                {
+                                    var ln = solicitud.Lineas[i];
+                                    <tr @key="ln.BienId">
+                                        <td>@(i + 1)</td>
+                                        <td><code>@ln.Codigo</code></td>
+                                        <td>@ln.Descripcion</td>
+                                        <td>@(string.IsNullOrWhiteSpace(ln.UnidadMedida) ? "—" : ln.UnidadMedida)</td>
+                                        <td class="text-center">
+                                            @if (_soloLectura)
+                                            {
+                                                @CantidadTexto(ln.Cantidad)
+                                            }
+                                            else
+                                            {
+                                                <input type="number" min="1" step="1"
+                                                       class="form-control sol-input-cant"
+                                                       value="@CantidadTexto(ln.Cantidad)"
+                                                       @onchange="e => OnCantidadChange(ln, e)" />
+                                            }
+                                        </td>
+                                        <td class="text-end">@ln.ValorUnitario.ToString("N2")</td>
+                                        <td class="text-end">@((ln.Cantidad * ln.ValorUnitario).ToString("N0"))</td>
+                                        @if (!_soloLectura)
+                                        {
+                                            <td class="text-center">
+                                                <button type="button" class="btn-icon danger"
+                                                        @onclick="() => QuitarLinea(ln)" title="Eliminar artículo">
+                                                    <i class="bi bi-trash-fill"></i>
+                                                </button>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="sol-totales">
+                        <span>Ítems: <strong>@solicitud.Lineas.Count</strong></span>
+                        <span>Unidades: <strong>@solicitud.Lineas.Sum(l => l.Cantidad).ToString("N0")</strong></span>
+                        <span>Total: <strong>@solicitud.Lineas.Sum(l => l.Cantidad * l.ValorUnitario).ToString("N0")</strong></span>
+                    </div>
+                }
+            </div>
+
+            <div class="sol-form-footer">
+                @if (_soloLectura)
+                {
+                    <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
+                        <i class="bi bi-x-lg"></i> Cerrar
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
+                        <i class="bi bi-x-lg"></i> Cancelar
+                    </button>
+                    <button type="button" class="btn btn-save" @onclick="Guardar" disabled="@_guardando">
+                        <i class="bi bi-save-fill"></i>
+                        @(_guardando ? "Guardando…" : "Guardar")
+                    </button>
+                }
+            </div>
+        </div>
+    }
+
+    @if (!_mostrarFormulario)
+    {
+        <div class="card-table">
+
+            <div class="filtros-toolbar">
+                <div class="filtro-busqueda-principal">
+                    <i class="bi bi-search"></i>
+                    <input type="text"
+                           placeholder="Buscar por número, cédula, solicitante o dependencia…"
+                           @bind="_filtroTexto"
+                           @bind:event="oninput"
+                           @bind:after="BuscarConDebounce" />
+                    @if (!string.IsNullOrEmpty(_filtroTexto))
+                    {
+                        <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar búsqueda">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    }
+                </div>
+
+                <div class="filtros-toolbar-actions">
+                    <span class="badge-total">
+                        <i class="bi bi-file-earmark-text"></i>
+                        <strong>@(_pagina?.TotalRegistros ?? 0)</strong> solicitudes
+                        @if (_hayFiltrosAvanzados)
+                        {
+                            <span class="filtro-activo-tag">· Filtrado</span>
+                        }
+                    </span>
+
+                    <button class="btn-filtros @(_mostrarFiltros ? "active" : "")" @onclick="ToggleFiltros">
+                        <i class="bi bi-sliders"></i>
+                        <span>Filtros</span>
+                        @if (_hayFiltrosAvanzados)
+                        {
+                            <span class="filtros-badge"></span>
+                        }
+                        <i class="bi @(_mostrarFiltros ? "bi-chevron-up" : "bi-chevron-down")"></i>
+                    </button>
+                </div>
+            </div>
+
+            @if (_mostrarFiltros)
+            {
+                <div class="panel-filtros">
+                    <div class="filtros-grid">
+                        <div class="filtro-select">
+                            <i class="bi bi-clipboard-check"></i>
+                            <select @bind="_filtroEstado" @bind:after="AplicarFiltrosAvanzados">
+                                <option value="">Todos los estados</option>
+                                @foreach (var e in _estados)
+                                {
+                                    <option value="@e.ValorSolicitud">@e.Nombre</option>
+                                }
+                            </select>
+                        </div>
+
+                        @if (Sesion.VeTodasLasDependencias && _dependencias.Any())
+                        {
+                            <div class="filtro-select">
+                                <i class="bi bi-diagram-3"></i>
+                                <select @bind="_filtroDependenciaId" @bind:after="AplicarFiltrosAvanzados">
+                                    <option value="">Todos los centros de costos</option>
+                                    @foreach (var d in _dependencias)
+                                    {
+                                        <option value="@d.Id">@d.Nombre</option>
+                                    }
+                                </select>
+                            </div>
+                        }
+
+                        <div class="filtro-select">
+                            <i class="bi bi-calendar-event"></i>
+                            <input type="date" @bind="_fechaDesde" @bind:after="AplicarFiltrosAvanzados" />
+                        </div>
+
+                        <div class="filtro-select">
+                            <i class="bi bi-calendar-event"></i>
+                            <input type="date" @bind="_fechaHasta" @bind:after="AplicarFiltrosAvanzados" />
+                        </div>
+
+                        @if (_hayFiltrosAvanzados)
+                        {
+                            <button class="btn-limpiar-filtros" @onclick="LimpiarTodosLosFiltros" title="Limpiar filtros">
+                                <i class="bi bi-arrow-counterclockwise"></i>
+                                Limpiar
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="table-responsive">
+                <table class="table modern-table">
+                    <thead>
+                        <tr>
+                            <th style="width:110px;">Nro.</th>
+                            <th style="width:120px;">Fecha</th>
+                            <th>Centro de costos</th>
+                            <th>Solicitante</th>
+                            <th>Cargo</th>
+                            <th class="text-center" style="width:80px;">Ítems</th>
+                            <th class="text-end" style="width:130px;">Total</th>
+                            <th class="text-center" style="width:110px;">Estado</th>
+                            <th class="text-center" style="width:110px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_pagina is null || _cargando)
+                        {
+                            <tr><td colspan="9" class="text-center py-3 text-muted">Cargando solicitudes…</td></tr>
+                        }
+                        else if (!_pagina.Items.Any())
+                        {
+                            <tr><td colspan="9" class="text-center py-3 text-muted">Sin solicitudes para mostrar.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var s in _pagina.Items)
+                            {
+                                <tr class="table-row-hover" @key="s.Id">
+                                    <td><code>@s.NumeroCompleto</code></td>
+                                    <td>@(s.FechaSolicitud?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                    <td>
+                                        <span class="badge-sede">
+                                            <i class="bi bi-building"></i> @(s.DependenciaNombre ?? "—")
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="table-cell-primary">
+                                            <strong>@s.FuncionarioNombre</strong>
+                                            <small>@s.FuncionarioCedula</small>
+                                        </div>
+                                    </td>
+                                    <td>@(string.IsNullOrWhiteSpace(s.Cargo) ? "—" : s.Cargo)</td>
+                                    <td class="text-center"><span class="badge badge-neutral">@s.TotalLineas</span></td>
+                                    <td class="text-end">@s.TotalValor.ToString("N0")</td>
+                                    <td class="text-center">
+                                        <span class="badge @EstadoClase(s.Estado)">@EstadoTexto(s.Estado)</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <button class="btn-icon me-1" @onclick="() => VerDetalleAsync(s.Id)" title="Ver solicitud">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        @if (puedeEditar && s.EsEditable)
+                                        {
+                                            <button class="btn-icon me-1" @onclick="() => Editar(s.Id)" title="Editar solicitud">
+                                                <i class="bi bi-pencil-fill"></i>
+                                            </button>
+                                        }
+                                        @if (puedeAnular && !EsAnulada(s.Estado))
+                                        {
+                                            <button class="btn-icon danger" @onclick="() => Anular(s)" title="Anular solicitud">
+                                                <i class="bi bi-slash-circle"></i>
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (_pagina is not null && _pagina.TotalRegistros > 0)
+            {
+                <Paginador T="SolicitudDTO"
+                           Resultado="_pagina"
+                           OnCambioPagina="CambioPagina"
+                           OnCambioTamano="CambioTamano" />
+            }
+        </div>
+    }
+</div>
+
+@* ═══ MODAL: SOLICITANTE / ARTÍCULOS ═══ *@
+@if (_mostrarModalArticulos)
+{
+    <div class="sol-modal-backdrop" @onclick="CerrarModalArticulos">
+        <div class="sol-modal" @onclick:stopPropagation="true">
+
+            <div class="sol-modal-header">
+                <div>
+                    <h3><i class="bi bi-box-seam"></i> Artículos de la solicitud</h3>
+                    <small>
+                        @if (solicitud.FuncionarioId is null)
+                        {
+                            <span>Seleccione el solicitante</span>
+                        }
+                        else
+                        {
+                            <span>@FuncionarioSeleccionadoNombre · @solicitud.Cargo · @_seleccionados.Count seleccionados</span>
+                        }
+                    </small>
+                </div>
+                <button class="sol-close" @onclick="CerrarModalArticulos" title="Cerrar">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="sol-tabs">
+                <button type="button"
+                        class="sol-tab @(_modalTab == 0 ? "active" : "")"
+                        @onclick="IrATabSolicitante">
+                    <i class="bi bi-person"></i> Solicitante
+                </button>
+                <button type="button"
+                        class="sol-tab @(_modalTab == 1 ? "active" : "")"
+                        @onclick="IrATabArticulos"
+                        disabled="@(solicitud.FuncionarioId is null)">
+                    <i class="bi bi-box-seam"></i> Artículos
+                    @if (_seleccionados.Count > 0)
+                    {
+                        <span class="sol-tab-count">@_seleccionados.Count</span>
+                    }
+                </button>
+            </div>
+
+            <div class="sol-modal-body">
+
+                @if (_modalTab == 0)
+                {
+                    @* ─── PESTAÑA 1: SOLICITANTE ─── *@
+                    <div class="sol-modal-toolbar">
+                        <div class="sol-buscar">
+                            <i class="bi bi-search"></i>
+                            <input type="text" placeholder="Buscar por cédula o nombre…"
+                                   @bind="_busquedaFuncionario"
+                                   @bind:event="oninput" />
+                        </div>
+                    </div>
+
+                    <table class="sol-tabla">
+                        <thead>
+                            <tr>
+                                <th style="width:120px;">Cédula</th>
+                                <th>Solicitante</th>
+                                <th style="width:200px;">Cargo</th>
+                                <th style="width:220px;">Dependencia</th>
+                                <th class="text-center" style="width:50px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!FuncionariosModal.Any())
+                            {
+                                <tr><td colspan="5" class="text-center py-4 sol-muted">Sin funcionarios que coincidan.</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var f in FuncionariosModal)
+                                {
+                                    <tr @key="f.Id" style="cursor:pointer;"
+                                        @onclick="() => SeleccionarFuncionarioModal(f)">
+                                        <td>@f.Cedula</td>
+                                        <td>@f.NombreCompleto</td>
+                                        <td>@(string.IsNullOrWhiteSpace(f.Cargo) ? "—" : f.Cargo)</td>
+                                        <td>@(DependenciaNombre(f.DependenciaId))</td>
+                                        <td class="text-center"><i class="bi bi-chevron-right"></i></td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    @* ─── PESTAÑA 2: ARTÍCULOS ─── *@
+                    <div class="sol-modal-toolbar">
+                        <div class="sol-buscar">
+                            <i class="bi bi-search"></i>
+                            <input type="text" placeholder="Buscar por código o nombre…"
+                                   @bind="_busquedaArticulo"
+                                   @bind:event="oninput"
+                                   @bind:after="BuscarArticulosDebounce" />
+                        </div>
+                        <select @bind="_tipoArticulo" @bind:after="BuscarArticulosDesdeCero">
+                            <option value="">Consumo y devolutivo</option>
+                            <option value="consumo">Solo consumo</option>
+                            <option value="devolutivo">Solo devolutivos</option>
+                        </select>
+                    </div>
+
+                    <table class="sol-tabla">
+                        <thead>
+                            <tr>
+                                <th style="width:40px;"></th>
+                                <th style="width:110px;">Código</th>
+                                <th>Nombre artículo</th>
+                                <th style="width:90px;">Unidad</th>
+                                <th class="text-center" style="width:80px;">Stock</th>
+                                <th class="text-center" style="width:100px;">Cant.</th>
+                                <th class="text-end" style="width:120px;">Vlr. unitario</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (_paginaArticulos is null || _paginaArticulos.Items.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="7" class="text-center py-4 sol-muted">Sin resultados.</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var a in _paginaArticulos.Items)
+                                {
+                                    <tr @key="a.BienId">
+                                        <td class="text-center">
+                                            <input type="checkbox"
+                                                   checked="@_seleccionados.ContainsKey(a.BienId)"
+                                                   @onchange="e => ToggleSeleccion(a, e)" />
+                                        </td>
+                                        <td><code>@a.Codigo</code></td>
+                                        <td>@a.Descripcion</td>
+                                        <td>@(string.IsNullOrWhiteSpace(a.UnidadMedida) ? "—" : a.UnidadMedida)</td>
+                                        <td class="text-center">@((a.StockActual ?? 0).ToString("N0"))</td>
+                                        <td class="text-center">
+                                            <input type="number" min="1" step="1" class="form-control sol-input-cant"
+                                                   value="@CantidadTexto(CantidadDe(a.BienId))"
+                                                   @onchange="e => SetCantidadModal(a.BienId, e)" />
+                                        </td>
+                                        <td class="text-end">@a.ValorUnitario.ToString("N2")</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+
+            @if (_modalTab == 1)
+            {
+                <div class="sol-modal-pager">
+                    <button type="button" class="sol-pager-btn"
+                            @onclick="() => CambioPaginaArticulos(_paginaArticulosActual - 1)"
+                            disabled="@(_paginaArticulosActual <= 1)">
+                        <i class="bi bi-chevron-left"></i> Anterior
+                    </button>
+                    <span>Página @_paginaArticulosActual de @TotalPaginasArticulos()</span>
+                    <button type="button" class="sol-pager-btn"
+                            @onclick="() => CambioPaginaArticulos(_paginaArticulosActual + 1)"
+                            disabled="@(_paginaArticulosActual >= TotalPaginasArticulos())">
+                        Siguiente <i class="bi bi-chevron-right"></i>
+                    </button>
+                </div>
+            }
+
+            <div class="sol-modal-footer">
+                <button type="button" class="btn btn-cancel me-auto" @onclick="CerrarModalArticulos">Cancelar</button>
+                <button type="button" class="btn btn-save" @onclick="AsignarSeleccionados"
+                        disabled="@(_seleccionados.Count == 0)">
+                    <i class="bi bi-arrow-right-circle"></i> Asignar (@_seleccionados.Count)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _mostrarFormulario;
+    private bool _editando;
+    private bool _soloLectura;
+    private bool _guardando;
+    private bool _cargando;
+
+    private ResultadoPaginado<SolicitudDTO>? _pagina;
+    private SolicitudDTO solicitud = new();
+    private List<FuncionarioDTO> funcionarios = new();
+    private List<DependenciaDTO> _dependencias = new();
+    private List<EstadoDTO> _estados = new();
+
+    private int _paginaActual = 1;
+    private int _tamanoPagina = 25;
+    private string _filtroTexto = string.Empty;
+    private string? _filtroEstado;
+    private string? _filtroDependenciaId;
+    private DateTime? _fechaDesde;
+    private DateTime? _fechaHasta;
+    private CancellationTokenSource? _debounceCts;
+
+    private bool _mostrarFiltros;
+    private string _numeroTexto = "Se asigna al guardar";
+
+    private bool puedeCrear;
+    private bool puedeEditar;
+    private bool puedeAnular;
+
+    private bool _mostrarModalArticulos;
+    private int _modalTab;
+    private string? _busquedaFuncionario;
+    private string? _busquedaArticulo;
+    private string? _tipoArticulo;
+    private ResultadoPaginado<SolicitudDetalleDTO>? _paginaArticulos;
+    private int _paginaArticulosActual = 1;
+    private const int TamanoArticulos = 15;
+    private readonly Dictionary<int, SolicitudDetalleDTO> _seleccionados = new();
+    private readonly Dictionary<int, decimal> _cantidadesModal = new();
+    private CancellationTokenSource? _debounceModal;
+
+    private bool _hayFiltrosAvanzados =>
+        !string.IsNullOrEmpty(_filtroEstado) ||
+        !string.IsNullOrEmpty(_filtroDependenciaId) ||
+        _fechaDesde.HasValue || _fechaHasta.HasValue;
+
+    private static string CantidadTexto(decimal v)
+        => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private static bool TryParseDecimal(string? texto, out decimal valor)
+        => decimal.TryParse(texto, NumberStyles.Any, CultureInfo.InvariantCulture, out valor);
+
+    private static bool CoincideEstado(EstadoDTO e, string estado)
+        => (!string.IsNullOrWhiteSpace(e.ValorSolicitud)
+            && string.Equals(e.ValorSolicitud, estado, StringComparison.OrdinalIgnoreCase))
+        || string.Equals(e.Codigo, estado, StringComparison.OrdinalIgnoreCase);
+
+    private string EstadoTexto(string estado)
+        => _estados.FirstOrDefault(e => CoincideEstado(e, estado))?.Nombre ?? estado;
+
+    private string EstadoClase(string estado)
+        => _estados.FirstOrDefault(e => CoincideEstado(e, estado))?.Clase ?? "badge-neutral";
+
+    private bool EsAnulada(string estado)
+        => _estados.Any(e => e.EsAnulacion && CoincideEstado(e, estado));
+
+    private IEnumerable<FuncionarioDTO> FuncionariosModal
+    {
+        get
+        {
+            var q = FuncionariosVisibles();
+
+            if (!string.IsNullOrWhiteSpace(_busquedaFuncionario))
+            {
+                var t = _busquedaFuncionario.Trim();
+                q = q.Where(f =>
+                    (f.Cedula ?? string.Empty).Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                    (f.NombreCompleto ?? string.Empty).Contains(t, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return q;
+        }
+    }
+
+    private string FuncionarioSeleccionadoNombre
+        => funcionarios.FirstOrDefault(f => f.Id == solicitud.FuncionarioId)?.NombreCompleto
+           ?? solicitud.FuncionarioNombre
+           ?? "—";
+
+    private string DependenciaNombre(int? dependenciaId)
+        => _dependencias.FirstOrDefault(d => d.Id == dependenciaId)?.Nombre ?? "—";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Seguridad.TienePermisoAsync("solicitudes.ver"))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        puedeCrear = await Seguridad.TienePermisoAsync("solicitudes.crear");
+        puedeEditar = await Seguridad.TienePermisoAsync("solicitudes.editar");
+        puedeAnular = await Seguridad.TienePermisoAsync("solicitudes.anular");
+
+        var t1 = FuncionarioRepo.ObtenerTodosAsync();
+        var t2 = DependenciaRepo.ObtenerTodasAsync();
+        var t3 = EstadoRepo.ObtenerTodosAsync();
+
+        await Task.WhenAll(t1, t2, t3);
+
+        funcionarios = (await t1).ToList();
+        _dependencias = (await t2).ToList();
+        _estados = await t3;
+
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        StateHasChanged();
+
+        _pagina = await SolicitudRepo.ObtenerPaginadoConFiltrosAsync(
+            new FiltroSolicitudDTO
+            {
+                Texto = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
+                Estado = string.IsNullOrWhiteSpace(_filtroEstado) ? null : _filtroEstado,
+                DependenciaId = int.TryParse(_filtroDependenciaId, out var dep) ? dep : null,
+                FechaDesde = _fechaDesde,
+                FechaHasta = _fechaHasta
+            },
+            _paginaActual,
+            _tamanoPagina);
+
+        _cargando = false;
+    }
+
+    private void Nuevo()
+    {
+        solicitud = new SolicitudDTO
+        {
+            FechaSolicitud = DateTime.Today,
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId,
+            Estado = _estados.FirstOrDefault()?.ValorSolicitud ?? string.Empty
+        };
+        _editando = false;
+        _soloLectura = false;
+        _numeroTexto = "Se asigna al guardar";
+        _mostrarFormulario = true;
+        _mostrarFiltros = false;
+        StateHasChanged();
+    }
+
+    private async Task Editar(int id)
+    {
+        var dto = await SolicitudRepo.ObtenerPorIdAsync(id);
+        if (dto is null)
+        {
+            Toast.Error("No se encontró la solicitud.");
+            return;
+        }
+
+        solicitud = dto;
+        _editando = true;
+        _soloLectura = false;
+        _numeroTexto = dto.NumeroCompleto;
+        _mostrarFormulario = true;
+        _mostrarFiltros = false;
+        StateHasChanged();
+    }
+
+    /// <summary>Abre la solicitud en el mismo formulario, en modo consulta.</summary>
+    private async Task VerDetalleAsync(int id)
+    {
+        var dto = await SolicitudRepo.ObtenerPorIdAsync(id);
+        if (dto is null)
+        {
+            Toast.Error("No se encontró la solicitud.");
+            return;
+        }
+
+        solicitud = dto;
+        _editando = false;
+        _soloLectura = true;
+        _numeroTexto = dto.NumeroCompleto;
+        _mostrarFormulario = true;
+        _mostrarFiltros = false;
+        StateHasChanged();
+    }
+
+    private void CerrarFormulario()
+    {
+        _mostrarFormulario = false;
+        _editando = false;
+        _soloLectura = false;
+        solicitud = new();
+        _numeroTexto = "Se asigna al guardar";
+        StateHasChanged();
+    }
+
+    private IEnumerable<FuncionarioDTO> FuncionariosVisibles()
+    {
+        IEnumerable<FuncionarioDTO> q = funcionarios;
+
+        if (!Sesion.VeTodasLasDependencias && Sesion.DependenciaId is int propia)
+            q = q.Where(f => f.DependenciaId == propia);
+        else if (solicitud.DependenciaId is int dep)
+            q = q.Where(f => f.DependenciaId == dep);
+
+        return q.OrderBy(f => f.NombreCompleto);
+    }
+
+    private void OnDependenciaChange()
+    {
+        if (_soloLectura) return;
+
+        if (solicitud.FuncionarioId is int fid)
+        {
+            var f = funcionarios.FirstOrDefault(x => x.Id == fid);
+            if (f is not null && solicitud.DependenciaId is int dep && f.DependenciaId != dep)
+            {
+                solicitud.FuncionarioId = null;
+                solicitud.Cargo = null;
+            }
+        }
+        StateHasChanged();
+    }
+
+    private void OnFuncionarioChange()
+    {
+        if (_soloLectura) return;
+
+        var f = funcionarios.FirstOrDefault(x => x.Id == solicitud.FuncionarioId);
+        solicitud.Cargo = f?.Cargo;
+
+        if (solicitud.DependenciaId is null && f?.DependenciaId is not null)
+            solicitud.DependenciaId = f.DependenciaId;
+
+        StateHasChanged();
+    }
+
+    private async Task Guardar()
+    {
+        if (_soloLectura) return;
+        if (!_editando && !puedeCrear) return;
+        if (_editando && !puedeEditar) return;
+
+        if (solicitud.DependenciaId is null)
+        {
+            Toast.Warning("Seleccione el centro de costos.");
+            return;
+        }
+        if (solicitud.FuncionarioId is null)
+        {
+            Toast.Warning("Seleccione el solicitante.");
+            return;
+        }
+        if (solicitud.Lineas.Count == 0)
+        {
+            Toast.Warning("Asigne al menos un artículo a la solicitud.");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(solicitud.Estado))
+        {
+            Toast.Warning("Seleccione el estado de la solicitud.");
+            return;
+        }
+
+        _guardando = true;
+        try
+        {
+            solicitud.Anio = (solicitud.FechaSolicitud ?? DateTime.Today).Year;
+
+            if (_editando)
+            {
+                await SolicitudRepo.ActualizarDocumentoAsync(solicitud);
+                Toast.Exito($"Solicitud {solicitud.NumeroCompleto} actualizada.");
+            }
+            else
+            {
+                await SolicitudRepo.CrearDocumentoAsync(solicitud);
+                Toast.Exito("Solicitud registrada correctamente.");
+            }
+
+            _mostrarFormulario = false;
+            _editando = false;
+            _soloLectura = false;
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _guardando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Anular(SolicitudDTO s)
+    {
+        var ok = await Confirm.Peligroso($"¿Anular la solicitud {s.NumeroCompleto}? Esta acción no se puede deshacer.");
+        if (!ok) return;
+
+        try
+        {
+            await SolicitudRepo.AnularAsync(s.Id, "Anulación manual desde el listado de solicitudes");
+            Toast.Exito("Solicitud anulada.");
+            await Cargar();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+    }
+
+    private async Task RecargarSolicitud()
+    {
+        var dto = await SolicitudRepo.ObtenerPorIdAsync(solicitud.Id);
+        if (dto is not null) solicitud = dto;
+    }
+
+    private async Task OnCantidadChange(SolicitudDetalleDTO linea, ChangeEventArgs e)
+    {
+        if (_soloLectura) return;
+
+        if (!TryParseDecimal(e.Value?.ToString(), out var c) || c <= 0)
+        {
+            Toast.Warning("Cantidad inválida.");
+            return;
+        }
+
+        linea.Cantidad = c;
+        linea.ValorTotal = c * linea.ValorUnitario;
+
+        if (_editando && linea.Id > 0)
+        {
+            await SolicitudRepo.ActualizarCantidadAsync(linea.Id, c);
+            await RecargarSolicitud();
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task QuitarLinea(SolicitudDetalleDTO linea)
+    {
+        if (_soloLectura) return;
+
+        if (_editando && linea.Id > 0)
+        {
+            await SolicitudRepo.EliminarLineaAsync(linea.Id);
+            await RecargarSolicitud();
+        }
+        else
+        {
+            solicitud.Lineas.Remove(linea);
+        }
+        StateHasChanged();
+    }
+
+    private void ToggleFiltros() => _mostrarFiltros = !_mostrarFiltros;
+
+    private async Task AplicarFiltrosAvanzados()
+    {
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task BuscarConDebounce()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new CancellationTokenSource();
+        var token = _debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(350, token);
+            if (token.IsCancellationRequested) return;
+
+            _paginaActual = 1;
+            await Cargar();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task LimpiarFiltro()
+    {
+        _filtroTexto = string.Empty;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task LimpiarTodosLosFiltros()
+    {
+        _filtroTexto = string.Empty;
+        _filtroEstado = null;
+        _filtroDependenciaId = null;
+        _fechaDesde = null;
+        _fechaHasta = null;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task CambioPagina(int nuevaPagina)
+    {
+        _paginaActual = nuevaPagina;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task CambioTamano(int nuevoTamano)
+    {
+        _tamanoPagina = nuevoTamano;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task AbrirModalArticulos()
+    {
+        if (_soloLectura) return;
+
+        _seleccionados.Clear();
+        _cantidadesModal.Clear();
+        _busquedaArticulo = null;
+        _tipoArticulo = null;
+        _paginaArticulosActual = 1;
+        _busquedaFuncionario = null;
+
+        // Si ya hay solicitante, abre directo en Artículos; si no, en Solicitante
+        _modalTab = solicitud.FuncionarioId is null ? 0 : 1;
+
+        _mostrarModalArticulos = true;
+        await BuscarArticulos();
+    }
+
+    private void CerrarModalArticulos()
+    {
+        _mostrarModalArticulos = false;
+        StateHasChanged();
+    }
+
+    private void IrATabSolicitante()
+    {
+        _modalTab = 0;
+        StateHasChanged();
+    }
+
+    private void IrATabArticulos()
+    {
+        if (solicitud.FuncionarioId is null) return;
+        _modalTab = 1;
+        StateHasChanged();
+    }
+
+    private void SeleccionarFuncionarioModal(FuncionarioDTO f)
+    {
+        solicitud.FuncionarioId = f.Id;
+        solicitud.Cargo = f.Cargo;
+
+        if (solicitud.DependenciaId is null && f.DependenciaId is not null)
+            solicitud.DependenciaId = f.DependenciaId;
+
+        _modalTab = 1;
+        StateHasChanged();
+    }
+
+    private async Task BuscarArticulos()
+    {
+        _paginaArticulos = await SolicitudRepo.BuscarArticulosParaSolicitudAsync(
+            _busquedaArticulo, _tipoArticulo, _paginaArticulosActual, TamanoArticulos);
+        StateHasChanged();
+    }
+
+    private async Task BuscarArticulosDesdeCero()
+    {
+        _paginaArticulosActual = 1;
+        await BuscarArticulos();
+    }
+
+    private async Task BuscarArticulosDebounce()
+    {
+        _debounceModal?.Cancel();
+        _debounceModal = new CancellationTokenSource();
+        var token = _debounceModal.Token;
+
+        try
+        {
+            await Task.Delay(300, token);
+            if (token.IsCancellationRequested) return;
+            _paginaArticulosActual = 1;
+            await BuscarArticulos();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task CambioPaginaArticulos(int nueva)
+    {
+        if (nueva < 1) return;
+        if (nueva > TotalPaginasArticulos()) return;
+
+        _paginaArticulosActual = nueva;
+        await BuscarArticulos();
+    }
+
+    private int TotalPaginasArticulos()
+    {
+        var total = _paginaArticulos?.TotalRegistros ?? 0;
+        return total == 0 ? 1 : (int)Math.Ceiling(total / (double)TamanoArticulos);
+    }
+
+    private void ToggleSeleccion(SolicitudDetalleDTO art, ChangeEventArgs e)
+    {
+        if (e.Value is bool b && b) _seleccionados[art.BienId] = art;
+        else _seleccionados.Remove(art.BienId);
+    }
+
+    private decimal CantidadDe(int bienId)
+        => _cantidadesModal.TryGetValue(bienId, out var c) && c > 0 ? c : 1m;
+
+    private void SetCantidadModal(int bienId, ChangeEventArgs e)
+    {
+        _cantidadesModal[bienId] =
+            TryParseDecimal(e.Value?.ToString(), out var c) && c > 0 ? c : 1m;
+    }
+
+    private async Task AsignarSeleccionados()
+    {
+        if (_soloLectura) return;
+
+        try
+        {
+            foreach (var art in _seleccionados.Values)
+            {
+                var cant = CantidadDe(art.BienId);
+
+                if (_editando && solicitud.EsEditable)
+                {
+                    await SolicitudRepo.AgregarLineaAsync(solicitud.Id, new SolicitudDetalleDTO
+                    {
+                        BienId = art.BienId,
+                        Descripcion = art.Descripcion,
+                        UnidadMedida = art.UnidadMedida,
+                        Cantidad = cant,
+                        ValorUnitario = art.ValorUnitario
+                    });
+                }
+                else
+                {
+                    var ex = solicitud.Lineas.FirstOrDefault(l => l.BienId == art.BienId);
+                    if (ex is not null)
+                    {
+                        ex.Cantidad += cant;
+                        ex.ValorTotal = ex.Cantidad * ex.ValorUnitario;
+                    }
+                    else
+                    {
+                        solicitud.Lineas.Add(new SolicitudDetalleDTO
+                        {
+                            BienId = art.BienId,
+                            Codigo = art.Codigo,
+                            Descripcion = art.Descripcion,
+                            UnidadMedida = art.UnidadMedida,
+                            Cantidad = cant,
+                            ValorUnitario = art.ValorUnitario,
+                            ValorTotal = cant * art.ValorUnitario,
+                            StockActual = art.StockActual,
+                            TipoBien = art.TipoBien
+                        });
+                    }
+                }
+            }
+
+            if (_editando) await RecargarSolicitud();
+
+            _mostrarModalArticulos = false;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+    }
+}

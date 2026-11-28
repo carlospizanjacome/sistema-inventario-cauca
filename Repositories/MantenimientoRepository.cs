@@ -19,7 +19,7 @@ public class MantenimientoRepository : IMantenimientoRepository
         _sesion = sesion;
     }
 
-    private bool DebeFiltrarPorSede() => !_sesion.VeTodasLasSedes;
+    private bool DebeFiltrarPorDependencia() => !_sesion.VeTodasLasDependencias;
 
     private (string Sql, DynamicParameters Parametros) ConstruirFiltros(string alias)
     {
@@ -32,10 +32,10 @@ public class MantenimientoRepository : IMantenimientoRepository
             parametros.Add("InstitucionId", _sesion.InstitucionId);
         }
 
-        if (DebeFiltrarPorSede())
+        if (DebeFiltrarPorDependencia())
         {
-            condiciones.Add($"{alias}.sede_id = @SedeId");
-            parametros.Add("SedeId", _sesion.SedeId!.Value);
+            condiciones.Add($"{alias}.dependencia_id = @DependenciaId");
+            parametros.Add("DependenciaId", _sesion.DependenciaId!.Value);
         }
 
         var sql = condiciones.Count > 0 ? " AND " + string.Join(" AND ", condiciones) : string.Empty;
@@ -47,7 +47,7 @@ public class MantenimientoRepository : IMantenimientoRepository
             m.id,
             m.bien_id                    AS BienId,
             m.institucion_id             AS InstitucionId,
-            m.sede_id                    AS SedeId,
+            m.dependencia_id             AS DependenciaId,
             m.tipo,
             m.estado,
             m.fecha_ingreso::timestamp            AS FechaIngreso,
@@ -73,12 +73,12 @@ public class MantenimientoRepository : IMantenimientoRepository
             c.nombre                     AS BienCategoriaNombre,
             p.nombre                     AS ProveedorNombre,
             p.nit                        AS ProveedorNit,
-            sed.nombre                   AS SedeNombre
+            d.nombre                     AS DependenciaNombre
         FROM mantenimientos m
         LEFT JOIN bienes b       ON b.id = m.bien_id
         LEFT JOIN categorias c   ON c.id = b.categoria_id
         LEFT JOIN proveedores p  ON p.id = m.proveedor_id
-        LEFT JOIN sedes sed      ON sed.id = m.sede_id";
+        LEFT JOIN dependencias d ON d.id = m.dependencia_id";
 
     public async Task<ResultadoPaginado<MantenimientoDTO>> ObtenerPaginadoAsync(
         int pagina, int tamano,
@@ -194,22 +194,22 @@ public class MantenimientoRepository : IMantenimientoRepository
         if (!_sesion.EsSuperAdmin)
             dto.InstitucionId = _sesion.InstitucionId;
 
-        if (!_sesion.VeTodasLasSedes)
-            dto.SedeId = _sesion.SedeId;
+        if (!_sesion.VeTodasLasDependencias)
+            dto.DependenciaId = _sesion.DependenciaId;
 
-        if (dto.SedeId == null)
-            throw new InvalidOperationException("La sede es obligatoria para registrar el mantenimiento.");
+        if (dto.DependenciaId == null)
+            throw new InvalidOperationException("La dependencia es obligatoria para registrar el mantenimiento.");
 
         const string sql = @"
             INSERT INTO mantenimientos
-                (bien_id, institucion_id, sede_id, tipo, estado,
+                (bien_id, institucion_id, dependencia_id, tipo, estado,
                  fecha_ingreso, fecha_devolucion_prevista,
                  proveedor_id, tecnico_responsable,
                  diagnostico, costo, estado_bien_ingreso,
                  observaciones, anulada,
                  created_at, updated_at)
             VALUES
-                (@BienId, @InstitucionId, @SedeId, @Tipo, 'ABIERTO',
+                (@BienId, @InstitucionId, @DependenciaId, @Tipo, 'ABIERTO',
                  @FechaIngreso, @FechaDevolucionPrevista,
                  @ProveedorId, @TecnicoResponsable,
                  @Diagnostico, @Costo, @EstadoBienIngreso,
@@ -222,7 +222,7 @@ public class MantenimientoRepository : IMantenimientoRepository
         {
             dto.BienId,
             dto.InstitucionId,
-            dto.SedeId,
+            dto.DependenciaId,
             dto.Tipo,
             FechaIngreso = dto.FechaIngreso.Date,
             FechaDevolucionPrevista = dto.FechaDevolucionPrevista?.Date,

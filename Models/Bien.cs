@@ -14,17 +14,21 @@
         public decimal ValorAdquisicion { get; set; }
         public DateTime? FechaAdquisicion { get; set; }
         public string EstadoFisico { get; set; } = "bueno";
-        public string? Ubicacion { get; set; }
-        public string? Responsable { get; set; }
+
+        public string? Ubicacion { get; set; } // Texto libre legacy
+        public string? Responsable { get; set; } // Texto libre legacy
+
         public bool Activo { get; set; } = true;
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
         public int? InstitucionId { get; set; }
 
-        // ⬇️ NUEVO — Soporte multi-sede
-        public int? SedeId { get; set; }
+        // ⬇️ Soporte multi-dependencia
+        public int? DependenciaId { get; set; }
 
-        public int? AulaId { get; set; }
+        // ✅ CAMBIADO: De AulaId a UbicacionId
+        public int? UbicacionId { get; set; }
+
         public int? FuncionarioId { get; set; }
         public int? VidaUtilId { get; set; }
         public string? CodigoQr { get; set; }
@@ -33,13 +37,20 @@
         public decimal DepreciacionAcumulada { get; set; }
         public decimal ValorNeto { get; set; }
 
+        public string? UnidadMedida { get; set; }
+        public string? CodigoBarras { get; set; }
+        public string? Observaciones { get; set; }
+
+
         // ── Navegación (read-only, vienen de los JOINs) ──
         public string? CategoriaNombre { get; set; }
         public string? CodigoCgn { get; set; }
         public int? VidaUtilMeses { get; set; }
-        public string? AulaNombre { get; set; }
-        public string? BloqueNombre { get; set; }
-        public string? SedeNombre { get; set; }
+
+        // ✅ CAMBIADO: De AulaNombre a UbicacionNombre
+        public string? UbicacionNombre { get; set; }
+
+        public string? DependenciaNombre { get; set; }
         public string? FuncionarioNombre { get; set; }
     }
 }

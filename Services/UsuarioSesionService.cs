@@ -4,16 +4,15 @@ namespace Almacen.Services
 {
     public class UsuarioSesionService
     {
-        private const string ROL_RECTOR_NOMBRE = "Rector";
+        // ❌ ELIMINADO: Ya no existe el rol "Rector" en la Alcaldía.
 
         public UsuarioSesion? UsuarioActual { get; private set; }
 
         private HashSet<string> _permisos = new(StringComparer.OrdinalIgnoreCase);
 
-        // ═══ NUEVO: Variables para el filtro global de sede ═══
-        private int? _sedeFiltroGlobalId;
-        private string? _sedeFiltroGlobalNombre;
-        // ══════════════════════════════════════════════════════
+        // ✅ CAMBIADO: Filtro global de Dependencia (antes Sede)
+        private int? _dependenciaFiltroGlobalId;
+        private string? _dependenciaFiltroGlobalNombre;
 
         public bool EstaAutenticado => UsuarioActual != null;
 
@@ -25,8 +24,8 @@ namespace Almacen.Services
             _permisos = new HashSet<string>(permisos, StringComparer.OrdinalIgnoreCase);
 
             // Al iniciar sesión, reseteamos el filtro global
-            _sedeFiltroGlobalId = null;
-            _sedeFiltroGlobalNombre = null;
+            _dependenciaFiltroGlobalId = null;
+            _dependenciaFiltroGlobalNombre = null;
         }
 
         public bool TienePermiso(string codigoPermiso)
@@ -36,8 +35,8 @@ namespace Almacen.Services
         {
             UsuarioActual = null;
             _permisos.Clear();
-            _sedeFiltroGlobalId = null;
-            _sedeFiltroGlobalNombre = null;
+            _dependenciaFiltroGlobalId = null;
+            _dependenciaFiltroGlobalNombre = null;
         }
 
         public bool EsSuperAdmin => UsuarioActual?.EsSuperAdmin ?? false;
@@ -46,32 +45,29 @@ namespace Almacen.Services
 
         public string? InstitucionNombre => UsuarioActual?.InstitucionNombre;
 
-        // ═══ NUEVO: Lógica del filtro global de sede ═══
-        // La sede real asignada al usuario en la BD
-        public int? UsuarioSedeId => UsuarioActual?.SedeId;
+        // ═══ Lógica del filtro global de Dependencia ═══
 
-        // La sede efectiva a filtrar (si el Rector seleccionó una en el combo, o la del usuario)
-        public int? SedeId => _sedeFiltroGlobalId ?? UsuarioActual?.SedeId;
-        public string? SedeNombre => _sedeFiltroGlobalId.HasValue ? _sedeFiltroGlobalNombre : UsuarioActual?.SedeNombre;
+        // La dependencia real asignada al usuario en la BD
+        public int? UsuarioDependenciaId => UsuarioActual?.DependenciaId;
 
-        // ¿Tiene permiso para usar el combo y ver "Todas"?
-        public bool PuedeVerTodasLasSedes => EsSuperAdmin || EsRector || UsuarioActual?.SedeId == null;
+        // La dependencia efectiva a filtrar (si el SuperAdmin seleccionó una en el combo, o la del usuario)
+        public int? DependenciaId => _dependenciaFiltroGlobalId ?? UsuarioActual?.DependenciaId;
+        public string? DependenciaNombre => _dependenciaFiltroGlobalId.HasValue ? _dependenciaFiltroGlobalNombre : UsuarioActual?.DependenciaNombre;
 
-        // Regla que usan los repositorios: Si el Rector selecciona una sede, esta será 'false' 
-        // y los repos filtrarán automáticamente por el SedeId de arriba.
-        public bool VeTodasLasSedes => PuedeVerTodasLasSedes && _sedeFiltroGlobalId == null;
+        // ¿Tiene permiso para usar el combo y ver "Todas las dependencias"?
+        // Solo el SuperAdmin o un usuario sin dependencia asignada (global) pueden ver todas.
+        public bool PuedeVerTodasLasDependencias => EsSuperAdmin || UsuarioActual?.DependenciaId == null;
 
-        // Método para cambiar la sede desde el MainLayout
-        public void CambiarSedeFiltro(int? sedeId, string? sedeNombre)
+        // Regla que usan los repositorios: Si el SuperAdmin selecciona una dependencia específica, 
+        // esta será 'false' y los repos filtrarán automáticamente por el DependenciaId de arriba.
+        public bool VeTodasLasDependencias => PuedeVerTodasLasDependencias && _dependenciaFiltroGlobalId == null;
+
+        // Método para cambiar la dependencia desde el MainLayout
+        public void CambiarDependenciaFiltro(int? dependenciaId, string? dependenciaNombre)
         {
-            _sedeFiltroGlobalId = sedeId;
-            _sedeFiltroGlobalNombre = sedeNombre;
+            _dependenciaFiltroGlobalId = dependenciaId;
+            _dependenciaFiltroGlobalNombre = dependenciaNombre;
         }
         // ══════════════════════════════════════════════════════
-
-        public bool EsRector
-            => string.Equals(UsuarioActual?.NombreRol?.Trim(),
-                             ROL_RECTOR_NOMBRE,
-                             StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -1,4 +1,4 @@
-﻿@page "/cuentandantes"
+﻿@page "/cuentadantes"
 @rendermode InteractiveServer
 
 @using Almacen.DTOs
@@ -19,13 +19,13 @@
 @inject NavigationManager Navigation
 @inject ToastService Toast
 
-<PageTitle>Cuentandantes · Almacén</PageTitle>
+<PageTitle>Cuentadantes · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud">
 
     <div class="page-header">
         <div>
-            <h1><i class="bi bi-person-check-fill"></i> Cuentandantes</h1>
+            <h1><i class="bi bi-person-check-fill"></i> Cuentadantes</h1>
             <p class="subtitle">Funcionarios con custodia de bienes — genera Acta de Responsabilidad</p>
         </div>
     </div>
@@ -50,7 +50,7 @@
             <div class="filtro-info">
                 <span class="badge-total">
                     <i class="bi bi-person-check"></i>
-                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> cuentandantes
+                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> cuentadantes
                 </span>
             </div>
         </div>
@@ -62,7 +62,7 @@
                         <th>Cédula</th>
                         <th>Funcionario</th>
                         <th>Cargo</th>
-                        <th>Sede</th>
+                        <th>Dependencia</th>
                         <th class="text-center">Bienes asignados</th>
                         <th class="text-end">Valor total</th>
                         <th class="text-center">Acciones</th>
@@ -71,16 +71,20 @@
                 <tbody>
                     @if (_pagina is null)
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">
-                            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
-                            Cargando...
-                        </td></tr>
+                        <tr>
+                            <td colspan="7" class="text-center py-3 text-muted">
+                                <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                                Cargando...
+                            </td>
+                        </tr>
                     }
                     else if (!_pagina.Items.Any())
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">
-                            No hay funcionarios con bienes asignados.
-                        </td></tr>
+                        <tr>
+                            <td colspan="7" class="text-center py-3 text-muted">
+                                No hay funcionarios con bienes asignados.
+                            </td>
+                        </tr>
                     }
                     else
                     {
@@ -90,7 +94,7 @@
                                 <td><code>@f.Cedula</code></td>
                                 <td><strong>@f.NombreCompleto</strong></td>
                                 <td>@f.Cargo</td>
-                                <td>@f.SedeNombre</td>
+                                <td>@f.DependenciaNombre</td>
                                 <td class="text-center">
                                     <span class="badge bg-primary">@f.BienesAsignados</span>
                                 </td>
@@ -165,7 +169,7 @@
                                     <td><code>@b.Codigo</code></td>
                                     <td>@b.Nombre</td>
                                     <td>@b.Marca</td>
-                                    <td>@(b.AulaNombre ?? b.Ubicacion ?? "—")</td>
+                                    <td>@(b.UbicacionNombre ?? b.Ubicacion ?? "—")</td>
                                     <td class="text-end">
                                         @b.ValorAdquisicion.ToString("C0", System.Globalization.CultureInfo.GetCultureInfo("es-CO"))
                                     </td>
@@ -288,15 +292,15 @@
                 NombreCompleto = f.NombreCompleto,
                 Cargo = f.Cargo,
                 TipoVinculacion = f.TipoVinculacion,
-                SedeNombre = f.SedeNombre
+                DependenciaNombre = f.DependenciaNombre
             };
 
             var pdf = ActaService.GenerarActaResponsabilidad(
-                institucion?.Nombre ?? "Institución Educativa",
+                institucion?.Nombre ?? "Alcaldía de Popayán",
                 institucion?.Nit ?? "",
                 funcionarioDTO,
                 bienes,
-                institucion?.Rector ?? "Rector(a)",
+               "Alcalde / Secretario de Despacho", // Asumiendo que el campo rector se usa para el representante legal
                 "Popayán");
 
             var nombreArchivo = $"ActaResponsabilidad_{f.Cedula}_{DateTime.Now:yyyyMMdd}.pdf";

@@ -27,10 +27,10 @@ public class ConciliacionRepository : IConciliacionRepository
 
         var parametros = new DynamicParameters(paramBase);
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            filtroInst += " AND t.sede_id = @SedeId";
-            parametros.Add("SedeId", _sesion.SedeId.Value);
+            filtroInst += " AND t.dependencia_id = @DependenciaId";
+            parametros.Add("DependenciaId", _sesion.DependenciaId.Value);
         }
 
         var sql = $@"
@@ -58,10 +58,10 @@ public class ConciliacionRepository : IConciliacionRepository
         var parametros = new DynamicParameters(paramBase);
         parametros.Add("Id", tomaFisicaId);
 
-        if (!_sesion.VeTodasLasSedes && _sesion.SedeId.HasValue)
+        if (!_sesion.VeTodasLasDependencias && _sesion.DependenciaId.HasValue)
         {
-            filtroInst += " AND t.sede_id = @SedeId";
-            parametros.Add("SedeId", _sesion.SedeId.Value);
+            filtroInst += " AND t.dependencia_id = @DependenciaId";
+            parametros.Add("DependenciaId", _sesion.DependenciaId.Value);
         }
 
         var sql = $@"

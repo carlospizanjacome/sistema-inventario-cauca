@@ -14,7 +14,12 @@ public interface IProveedorRepository
     Task<bool> TieneEntradasAsync(int proveedorId);
 
     Task<ResultadoPaginado<ProveedorDTO>> ObtenerPaginadoAsync(
-    int pagina = 1,
-    int tamano = 25,
-    string? filtroTexto = null);
+        int pagina = 1,
+        int tamano = 25,
+        string? filtroTexto = null);
+
+    // ── Catálogos geográficos para los combos dependientes ──
+    Task<IEnumerable<ItemCatalogoDTO>> ObtenerPaisesAsync();
+    Task<IEnumerable<ItemCatalogoDTO>> ObtenerDepartamentosAsync(int paisId);
+    Task<IEnumerable<ItemCatalogoDTO>> ObtenerCiudadesAsync(int departamentoId);
 }

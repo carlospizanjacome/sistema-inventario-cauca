@@ -46,9 +46,9 @@ public class ExpedienteBienDTO
 
     // ═══ Ubicación ═══
     public string? InstitucionNombre { get; set; }
-    public string? SedeNombre { get; set; }
+    public string? DependenciaNombre { get; set; }
     public string? BloqueNombre { get; set; }
-    public string? AulaNombre { get; set; }
+    public string? UbicacionNombre { get; set; }
     public string? Ubicacion { get; set; }  // Legacy
 
     // ═══ Responsable ═══

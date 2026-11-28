@@ -793,3 +793,215 @@
     color: #64748b;
     cursor: not-allowed;
 }
+
+/* ═══════════════════════════════════════════════════════════
+   PARCHE v9.3 · navy institucional (aditivo · borrable)
+   Si algo no gusta: borrar desde acá hasta el final del archivo.
+   ═══════════════════════════════════════════════════════════ */
+.page-container.page-crud .card-form {
+    max-height: 46vh !important;
+    padding: 12px 16px 0 !important;
+    border: 1px solid #E3E7EC !important;
+    border-radius: 8px !important;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .06) !important;
+}
+
+    .page-container.page-crud .card-form .form-header {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 10 !important;
+        margin: 0 0 10px !important;
+        padding: 8px 0 10px !important;
+        margin-top: -12px !important;
+        background: #fff !important;
+        border-bottom: 1px solid #E3E7EC !important;
+    }
+
+    .page-container.page-crud .card-form .form-header-center {
+        justify-content: flex-start !important;
+        gap: 8px !important;
+    }
+
+        .page-container.page-crud .card-form .form-header-center > i {
+            color: #1B3A5C !important;
+            font-size: 1rem !important;
+        }
+
+    .page-container.page-crud .card-form .form-header-title {
+        font-size: .9rem !important;
+        color: #1B3A5C !important;
+        letter-spacing: -.01em !important;
+    }
+
+    .page-container.page-crud .card-form .form-header-subtitle {
+        font-size: .68rem !important;
+        color: #6B7684 !important;
+    }
+
+    .page-container.page-crud .card-form .btn-cerrar-form {
+        margin-left: auto !important;
+        color: #9AA4B1 !important;
+    }
+
+        .page-container.page-crud .card-form .btn-cerrar-form:hover {
+            background: #FBEDED !important;
+            color: #B03A3A !important;
+        }
+
+    .page-container.page-crud .card-form label {
+        font-size: .6rem !important;
+        font-weight: 600 !important;
+        color: #6B7684 !important;
+        letter-spacing: .04em !important;
+    }
+
+    .page-container.page-crud .card-form .form-control,
+    .page-container.page-crud .card-form .form-select {
+        height: 34px !important;
+        padding: 0 .55rem 0 1.8rem !important;
+        border: 1px solid #CBD3DC !important;
+        border-radius: 6px !important;
+        font-size: .78rem !important;
+        color: #1F2933 !important;
+        background: #fff !important;
+    }
+
+        .page-container.page-crud .card-form .form-control:focus,
+        .page-container.page-crud .card-form .form-select:focus {
+            border-color: #1B3A5C !important;
+            box-shadow: 0 0 0 3px rgba(27, 58, 92, .10) !important;
+            outline: none !important;
+        }
+
+    .page-container.page-crud .card-form .input-icon > i {
+        color: #A3ACB8 !important;
+        font-size: .7rem !important;
+    }
+
+    .page-container.page-crud .card-form .input-readonly .form-control {
+        background: #F7F8FA !important;
+        color: #6B7684 !important;
+    }
+
+    .page-container.page-crud .card-form .auto-codigo-chip {
+        height: 34px !important;
+        justify-content: flex-start !important;
+        padding: 0 .6rem !important;
+        background: #F1F4F8 !important;
+        border: 1px solid #E3E7EC !important;
+        border-radius: 6px !important;
+        color: #1B3A5C !important;
+        font-size: .68rem !important;
+        font-weight: 600 !important;
+    }
+
+    .page-container.page-crud .card-form .checkbox-inline {
+        background: #fff !important;
+        border: 1px solid #CBD3DC !important;
+        border-radius: 6px !important;
+        color: #3A4C63 !important;
+        height: 34px !important;
+    }
+
+        .page-container.page-crud .card-form .checkbox-inline input[type="checkbox"] {
+            accent-color: #1B3A5C !important;
+        }
+
+    /* Pie de acciones del formulario */
+    .page-container.page-crud .card-form .form-acciones {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 12px !important;
+        margin: 0 -16px !important;
+        padding: 10px 16px !important;
+        background: #FCFCFD !important;
+        border-top: 1px solid #E3E7EC !important;
+    }
+
+    .page-container.page-crud .card-form .acciones-botones {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin-left: auto !important;
+    }
+
+        .page-container.page-crud .card-form .acciones-botones .btn {
+            height: 34px !important;
+            padding: 0 14px !important;
+            border-radius: 6px !important;
+            font-size: .76rem !important;
+            font-weight: 500 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+
+        .page-container.page-crud .card-form .acciones-botones .btn-cancel {
+            background: #fff !important;
+            border: 1px solid #CBD3DC !important;
+            color: #1F2933 !important;
+        }
+
+            .page-container.page-crud .card-form .acciones-botones .btn-cancel:hover {
+                background: #F1F4F8 !important;
+                border-color: #1B3A5C !important;
+                color: #1B3A5C !important;
+            }
+
+        .page-container.page-crud .card-form .acciones-botones .btn-save {
+            background: #1B3A5C !important;
+            border: 1px solid #1B3A5C !important;
+            color: #fff !important;
+            box-shadow: none !important;
+            transform: none !important;
+        }
+
+            .page-container.page-crud .card-form .acciones-botones .btn-save:hover {
+                background: #16304C !important;
+                box-shadow: none !important;
+                transform: none !important;
+            }
+
+/* Encabezado de página y botones globales del módulo */
+.page-container.page-crud .btn-nuevo {
+    background: #1B3A5C !important;
+    border: 1px solid #1B3A5C !important;
+    color: #fff !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+    font-weight: 500 !important;
+}
+
+    .page-container.page-crud .btn-nuevo:hover {
+        background: #16304C !important;
+        border-color: #16304C !important;
+    }
+
+.page-container.page-crud .btn-export-cgn {
+    background: #fff !important;
+    border: 1px solid #CBD3DC !important;
+    color: #1F2933 !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+    font-weight: 500 !important;
+}
+
+    .page-container.page-crud .btn-export-cgn:hover {
+        background: #F1F4F8 !important;
+        border-color: #1B3A5C !important;
+        color: #1B3A5C !important;
+    }
+
+/* Chip de dependencia en la tabla */
+.badge-sede {
+    background: #F1F4F8 !important;
+    border: 1px solid #E3E7EC !important;
+    color: #3A4C63 !important;
+    border-radius: 4px !important;
+    font-weight: 500 !important;
+}
+
+    .badge-sede i {
+        color: #7C8899 !important;
+    }

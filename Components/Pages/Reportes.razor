@@ -172,7 +172,7 @@
                                 <tr class="table-row-hover">
                                     <td>
                                         <div class="table-cell-primary">
-                                            <strong>@i.SedeNombre</strong>
+                                            <strong>@i.DependenciaNombre</strong>
                                             <small>NIT: @i.InstitucionNit</small>
                                         </div>
                                     </td>
@@ -299,7 +299,7 @@
             foreach (var i in _instituciones)
             {
                 csv.AppendLine(string.Join(";",
-                    $"\"{i.SedeNombre}\"",
+                    $"\"{i.DependenciaNombre}\"",
                     $"\"{i.InstitucionNit}\"",
                     i.TotalBienes,
                     i.TotalDevolutivos,

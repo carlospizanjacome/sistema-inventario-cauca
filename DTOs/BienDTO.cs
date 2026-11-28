@@ -42,15 +42,13 @@ public class BienDTO
 
     public int? InstitucionId { get; set; }
 
-    [Required(ErrorMessage = "La sede es obligatoria")]
-    public int? SedeId { get; set; }
+    [Required(ErrorMessage = "La dependencia es obligatoria")]
+    public int? DependenciaId { get; set; }
 
-    [Required(ErrorMessage = "Debe seleccionar un Aula (Ubicación)")]
-    public int? AulaId { get; set; }
+    // ✅ CAMBIADO: De AulaId a UbicacionId
+    public int? UbicacionId { get; set; }
 
-    [Required(ErrorMessage = "Debe seleccionar un Responsable")]
     public int? FuncionarioId { get; set; }
-
     public int? VidaUtilId { get; set; }
     public string? CodigoQr { get; set; }
     public decimal ValorResidual { get; set; }
@@ -63,9 +61,16 @@ public class BienDTO
 
     public bool Activo { get; set; } = true;
 
+
+    public string? UnidadMedida { get; set; }
+    public string? CodigoBarras { get; set; }
+    public string? Observaciones { get; set; }
+
+
+    // ── Navegación ──
     public string? CategoriaNombre { get; set; }
-    public string? AulaNombre { get; set; }
-    public string? BloqueNombre { get; set; }
-    public string? SedeNombre { get; set; }
+    // ✅ CAMBIADO: De AulaNombre a UbicacionNombre
+    public string? UbicacionNombre { get; set; }
+    public string? DependenciaNombre { get; set; }
     public string? FuncionarioNombre { get; set; }
 }
