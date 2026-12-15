@@ -1,0 +1,715 @@
+﻿@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject ISaldoInicialRepository SaldoRepo
+@inject IEstadoRepository EstadoRepo
+@inject SaldoInicialImportService ImportService
+@inject ToastService Toast
+
+<div class="page-container page-import">
+
+    <header class="import-header">
+        <div class="import-header-left">
+            <i class="bi bi-file-earmark-excel-fill"></i>
+            <div>
+                <h1>Importar saldo inicial desde Excel</h1>
+                <p>Acta de apertura · archivos .xlsx o .csv</p>
+            </div>
+        </div>
+        <button class="btn-import-cancel" @onclick="Cerrar">
+            <i class="bi bi-x-lg"></i> Cancelar
+        </button>
+    </header>
+
+    <div class="wizard-stepper">
+        @for (int i = 1; i <= 6; i++)
+        {
+            var num = i;
+            var resultadoMostrado = _pasoActual == 5;
+            var clase = (_pasoActual == num && !resultadoMostrado) ? "active" :
+                       (_pasoActual > num || resultadoMostrado) ? "completed" : "pending";
+
+            <div class="step-item @clase">
+                <div class="step-circle">
+                    @if (_pasoActual > num || resultadoMostrado)
+                    {
+                        <i class="bi bi-check-lg"></i>
+                    }
+                    else
+                    {
+                        <span>@num</span>
+                    }
+                </div>
+                <span class="step-label">@GetNombrePaso(num)</span>
+            </div>
+            @if (i < 6)
+            {
+                <div class="step-line @(_pasoActual > num || resultadoMostrado ? "completed" : "")"></div>
+            }
+        }
+    </div>
+
+    @* ═══ PASO 1: CARGAR ═══ *@
+    @if (_pasoActual == 1)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2><i class="bi bi-upload"></i> Cargar archivo</h2>
+                <p>Consumo: CÓDIGO | NOMBRE | UNIDAD | CANTIDAD | COSTO_UNITARIO | VALOR_TOTAL</p>
+                <p>Devolutivo: CÓDIGO | NOMBRE | UNIDAD | PLACA | SERIE | CANTIDAD | COSTO_UNITARIO | VALOR_TOTAL</p>
+            </div>
+
+            @if (_import is null)
+            {
+                <label class="upload-dropzone">
+                    <InputFile OnChange="OnArchivoSeleccionado" accept=".xlsx,.csv" class="input-file-hidden" />
+                    <div class="upload-content">
+                        <div class="upload-icon">
+                            <i class="bi bi-cloud-arrow-up-fill"></i>
+                        </div>
+                        <strong>Arrastra tu archivo aquí o haz clic para seleccionar</strong>
+                        <span>Formatos: .xlsx, .csv (máx. 10 MB)</span>
+                    </div>
+                </label>
+            }
+            else
+            {
+                <div class="file-info-card">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                    <div>
+                        <strong>@_nombreArchivo</strong>
+                        <span>@_import.Lineas.Count línea(s) detectadas</span>
+                    </div>
+                    <button class="btn-icon-danger" @onclick="LimpiarArchivo" title="Quitar archivo">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                @if (_cargando)
+                {
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>Analizando archivo…</p>
+                    </div>
+                }
+                else
+                {
+                    @if (_import.Errores.Count > 0)
+                    {
+                        <div class="alert alert-danger">
+                            <i class="bi bi-exclamation-octagon-fill"></i>
+                            <div>
+                                @foreach (var er in _import.Errores)
+                                {
+                                    <div>@er</div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="preview-table-wrapper">
+                        <h4>Vista previa (primeras 10 líneas):</h4>
+                        <div class="table-responsive">
+                            <table class="table modern-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width:55px;">Fila</th>
+                                        <th style="width:115px;">Código</th>
+                                        <th>Nombre</th>
+                                        <th style="width:90px;">Unidad</th>
+                                        <th style="width:95px;">Placa</th>
+                                        <th style="width:110px;">Serie</th>
+                                        <th style="width:80px;">Cant.</th>
+                                        <th style="width:115px;">Costo unit.</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var f in _filas.Take(10))
+                                    {
+                                        <tr>
+                                            <td>@f.Fila</td>
+                                            <td>@f.Codigo</td>
+                                            <td>@f.Descripcion</td>
+                                            <td>@(string.IsNullOrWhiteSpace(f.Unidad) ? "—" : f.Unidad)</td>
+                                            <td>@(f.Placa ?? "—")</td>
+                                            <td>@(f.Serie ?? "—")</td>
+                                            <td class="text-center">@f.Cantidad.ToString("N2")</td>
+                                            <td class="text-end">@f.Costo.ToString("N2")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="wizard-actions">
+                        <button class="btn-import-next" @onclick="IrAPaso2"
+                                disabled="@(_cargando || _filas.Count == 0)">
+                            Continuar <i class="bi bi-arrow-right"></i>
+                        </button>
+                    </div>
+                }
+            }
+        </div>
+    }
+
+    @* ═══ PASO 2: DESTINO ═══ *@
+    @if (_pasoActual == 2 && _import is not null)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2><i class="bi bi-shuffle"></i> Revisar destino</h2>
+                <p>Acta donde se cargarán los artículos</p>
+            </div>
+
+            <div class="mapeo-info">
+                <i class="bi bi-info-circle-fill"></i>
+                <span>
+                    @if (ActaId > 0)
+                    {
+                        <text>Las líneas se importan al acta <strong>N° @ActaId</strong>. Solo se permite en estado <strong>BORRADOR</strong>.</text>
+                    }
+                    else
+                    {
+                        <text>Las líneas se importan al <strong>acta nueva</strong> que está creando (aún sin guardar).</text>
+                    }
+                </span>
+            </div>
+
+            <div class="preview-table-wrapper">
+                <h4>Destino de la importación</h4>
+                <table class="table modern-table">
+                    <tbody>
+                        <tr><th style="width:240px;">Líneas detectadas</th><td>@_filas.Count</td></tr>
+                        <tr>
+                            <th>Acta destino</th>
+                            <td>
+                                @if (_acta is null)
+                                {
+                                    <span>Nueva acta (sin guardar)</span>
+                                }
+                                else
+                                {
+                                    <span>N° @_acta.NumeroCompleto · @(_acta.BodegaNombre ?? "—")</span>
+                                    <span class="badge @(_actaPermite ? "badge-ok" : "badge-danger") ms-2">@_acta.Estado</span>
+                                }
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            @if (!_actaPermite)
+            {
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-octagon-fill"></i>
+                    <div>El acta no está en estado inicial. No se puede importar.</div>
+                </div>
+            }
+
+            <div class="wizard-actions">
+                <button class="btn-import-back" @onclick="() => _pasoActual = 1">
+                    <i class="bi bi-arrow-left"></i> Atrás
+                </button>
+                <button class="btn-import-next" @onclick="IrAPaso3Async" disabled="@(!_actaPermite)">
+                    Validar datos <i class="bi bi-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+    }
+
+    @* ═══ PASO 3: VALIDAR ═══ *@
+    @if (_pasoActual == 3)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2><i class="bi bi-list-check"></i> Validación y previsualización</h2>
+                <p>Todo artículo debe existir en el catálogo y ser del mismo tipo</p>
+            </div>
+
+            <div class="kpi-validacion-grid">
+                <div class="kpi-val kpi-val-ok">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <div><strong>@_ok</strong><span>OK</span></div>
+                </div>
+                <div class="kpi-val kpi-val-error">
+                    <i class="bi bi-x-circle-fill"></i>
+                    <div><strong>@_errores</strong><span>Con errores</span></div>
+                </div>
+                <div class="kpi-val kpi-val-info">
+                    <i class="bi bi-list-ol"></i>
+                    <div><strong>@_total</strong><span>Total líneas</span></div>
+                </div>
+                <div class="kpi-val kpi-val-warn">
+                    <i class="bi bi-cash-coin"></i>
+                    <div><strong>@_valorCalculado.ToString("N2")</strong><span>Valor calculado</span></div>
+                </div>
+            </div>
+
+            @if (_errores > 0)
+            {
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-octagon-fill"></i>
+                    <div>
+                        <strong>Hay @_errores línea(s) con error.</strong>
+                        <p>Corrija el archivo y vuelva a cargarlo. No se importará nada.</p>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-success">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <div>
+                        <strong>Validación exitosa.</strong>
+                        <p>Se importarán @_ok línea(s).</p>
+                    </div>
+                </div>
+            }
+
+            <div class="preview-table-wrapper">
+                <h4>Detalle de líneas:</h4>
+                <div class="table-responsive">
+                    <table class="table modern-table">
+                        <thead>
+                            <tr>
+                                <th style="width:55px;">Fila</th>
+                                <th style="width:110px;">Código</th>
+                                <th>Nombre</th>
+                                <th style="width:80px;">Unidad</th>
+                                <th style="width:95px;">Tipo</th>
+                                <th style="width:80px;">Cant.</th>
+                                <th style="width:110px;">Costo</th>
+                                <th style="width:95px;">Placa</th>
+                                <th style="width:110px;">Serie</th>
+                                <th style="width:230px;">Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var f in _filas)
+                            {
+                                <tr class="@(f.Ok ? "row-ok" : "row-danger")">
+                                    <td><strong>@f.Fila</strong></td>
+                                    <td>@f.Codigo</td>
+                                    <td>@f.Descripcion</td>
+                                    <td>@(string.IsNullOrWhiteSpace(f.Unidad) ? "—" : f.Unidad)</td>
+                                    <td>@f.Tipo</td>
+                                    <td class="text-center">@f.Cantidad.ToString("N2")</td>
+                                    <td class="text-end">@f.Costo.ToString("N2")</td>
+                                    <td>@(f.Placa ?? "—")</td>
+                                    <td>@(f.Serie ?? "—")</td>
+                                    <td>
+                                        @if (f.Ok)
+                                        {
+                                            <span class="badge badge-ok">OK</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-danger">@f.Error</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="wizard-actions">
+                <button class="btn-import-back" @onclick="() => _pasoActual = 2">
+                    <i class="bi bi-arrow-left"></i> Atrás
+                </button>
+                <button class="btn-import-next" @onclick="IrAPaso4Async" disabled="@(!PuedeImportar)">
+                    <i class="bi bi-play-fill"></i> Importar @_ok línea(s)
+                </button>
+            </div>
+        </div>
+    }
+
+    @* ═══ PASO 4: IMPORTANDO ═══ *@
+    @if (_pasoActual == 4)
+    {
+        <div class="wizard-card wizard-card-importing">
+            <div class="importing-content">
+                <div class="importing-spinner">
+                    <div class="spinner-large"></div>
+                </div>
+                <h2>Importando @_ok línea(s)…</h2>
+                <p>Por favor no cierres esta ventana</p>
+                <div class="progress-bar-large">
+                    <div class="progress-fill" style="width: @_progreso%"></div>
+                </div>
+                <span class="progress-text">@_progreso%</span>
+            </div>
+        </div>
+    }
+
+    @* ═══ PASO 5: RESULTADO ═══ *@
+    @if (_pasoActual == 5)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2 style="color:#16a34a; display:flex; align-items:center; gap:10px; margin:0 0 4px;">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <span>Importación completada</span>
+                </h2>
+                <p>Se cargaron las líneas en el acta.</p>
+            </div>
+
+            <div class="resultado-grid">
+                <div class="resultado-item resultado-ok">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <div>
+                        <strong>@_importadas</strong>
+                        <span>Líneas importadas</span>
+                    </div>
+                </div>
+                <div class="resultado-item resultado-info">
+                    <i class="bi bi-cash-coin"></i>
+                    <div>
+                        <strong>@_valorImportado.ToString("N2")</strong>
+                        <span>Valor importado</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wizard-actions-final">
+                <button class="btn-import-primary" @onclick="Cerrar">
+                    <i class="bi bi-box-arrow-in-down"></i> Volver al acta
+                </button>
+                <button class="btn-import-secondary" @onclick="NuevaImportacion">
+                    <i class="bi bi-plus-lg"></i> Nueva importación
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int ActaId { get; set; }
+    [Parameter] public EventCallback<List<ActaAperturaDetalleDTO>> OnImportado { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private int _pasoActual = 1;
+    private bool _cargando;
+    private int _progreso;
+    private int _importadas;
+    private decimal _valorImportado;
+
+    private ImportacionSaldoInicialDTO? _import;
+    private ActaAperturaDTO? _acta;
+    private string _nombreArchivo = string.Empty;
+    private string _codigoInicial = "BORRADOR";
+    private readonly List<FilaValidada> _filas = new();
+
+    private int _ok => _filas.Count(x => x.Ok);
+    private int _errores => _filas.Count(x => !x.Ok);
+    private int _total => _filas.Count;
+    private decimal _valorCalculado => _filas.Where(x => x.Ok).Sum(x => Math.Round(x.Cantidad * x.Costo, 2));
+
+    private bool _actaPermite =>
+        _acta is null || string.Equals(_acta.Estado, _codigoInicial, StringComparison.OrdinalIgnoreCase);
+
+    private bool PuedeImportar => _import is not null && _ok > 0 && _errores == 0 && _actaPermite;
+
+    private sealed class FilaValidada
+    {
+        public int Fila { get; set; }
+        public string Codigo { get; set; } = string.Empty;
+        public string Descripcion { get; set; } = string.Empty;
+        public string Unidad { get; set; } = string.Empty;
+        public string Tipo { get; set; } = string.Empty;
+        public decimal Cantidad { get; set; }
+        public decimal Costo { get; set; }
+        public string? Placa { get; set; }
+        public string? Serie { get; set; }
+        public int BienId { get; set; }
+        public string? Error { get; set; }
+        public bool Ok => BienId > 0 && string.IsNullOrEmpty(Error);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var estados = await EstadoRepo.ObtenerTodosAsync();
+            _codigoInicial = estados.FirstOrDefault(e => e.EsInicial)?.Codigo ?? "BORRADOR";
+
+            if (ActaId > 0)
+                _acta = await SaldoRepo.ObtenerPorIdAsync(ActaId);
+        }
+        catch (Exception ex)
+        {
+            Toast.Error("No se pudo cargar el acta: " + ex.Message);
+        }
+    }
+
+    private async Task OnArchivoSeleccionado(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null) return;
+
+        if (file.Size > 10 * 1024 * 1024)
+        {
+            Toast.Error("El archivo excede los 10 MB permitidos.");
+            return;
+        }
+
+        _cargando = true;
+        StateHasChanged();
+
+        try
+        {
+            using var origen = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await origen.CopyToAsync(ms);
+            ms.Position = 0;
+
+            _import = await ImportService.LeerAsync(ms, file.Name);
+            _nombreArchivo = file.Name;
+            _filas.Clear();
+
+            int fila = 1;
+            foreach (var l in _import.Lineas)
+            {
+                _filas.Add(new FilaValidada
+                {
+                    Fila = fila++,
+                    Codigo = l.Codigo?.Trim() ?? "",
+                    Cantidad = l.Cantidad,
+                    Costo = l.CostoUnitario,
+                    Placa = string.IsNullOrWhiteSpace(l.Placa) ? null : l.Placa.Trim(),
+                    Serie = string.IsNullOrWhiteSpace(l.Serie) ? null : l.Serie.Trim()
+                });
+            }
+
+            if (_import.Errores.Count > 0)
+                Toast.Warning(_import.Errores[0]);
+            else
+                Toast.Exito($"Archivo leído: {_filas.Count} línea(s).");
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error al leer el archivo: {ex.Message}");
+            _import = null;
+            _filas.Clear();
+        }
+        finally
+        {
+            _cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private void LimpiarArchivo()
+    {
+        _import = null;
+        _filas.Clear();
+        _nombreArchivo = string.Empty;
+        _pasoActual = 1;
+        StateHasChanged();
+    }
+
+    private void IrAPaso2() => _pasoActual = 2;
+
+    private async Task IrAPaso3Async()
+    {
+        _pasoActual = 3;
+        _cargando = true;
+        StateHasChanged();
+
+        try
+        {
+            await ValidarAsync();
+        }
+        finally
+        {
+            _cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ValidarAsync()
+    {
+        var codigos = _filas.Select(f => f.Codigo).Where(c => c.Length > 0).Distinct().ToList();
+        var bienes = await SaldoRepo.BuscarBienesPorCodigosAsync(codigos);
+        var mapa = bienes.ToDictionary(b => b.Codigo.Trim(), b => b, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var f in _filas)
+        {
+            f.Error = null;
+            f.BienId = 0;
+            f.Descripcion = "";
+            f.Unidad = "";
+            f.Tipo = "";
+
+            if (string.IsNullOrWhiteSpace(f.Codigo)) { f.Error = "Código vacío"; continue; }
+            if (f.Cantidad <= 0) { f.Error = "Cantidad inválida"; continue; }
+            if (f.Costo < 0) { f.Error = "Costo inválido"; continue; }
+
+            if (!mapa.TryGetValue(f.Codigo, out var b))
+            {
+                f.Error = "No existe o está inactivo";
+                continue;
+            }
+
+            f.BienId = b.BienId;
+            f.Descripcion = b.Nombre;
+            f.Unidad = b.UnidadMedida ?? "";
+            f.Tipo = b.TipoBien ?? "consumo";
+        }
+
+        var tipos = _filas.Where(x => x.Ok).Select(x => x.Tipo.ToLowerInvariant()).Distinct().ToList();
+
+        if (tipos.Count > 1)
+        {
+            foreach (var f in _filas.Where(x => x.Ok))
+                f.Error = "El archivo mezcla CONSUMO y DEVOLUTIVO";
+            return;
+        }
+
+        if (tipos.Count == 1)
+        {
+            var tipoArchivo = tipos[0];
+
+            if (_acta is not null && _acta.Lineas.Count > 0)
+            {
+                var tipoActa = (_acta.Lineas[0].TipoBien ?? "consumo").ToLowerInvariant();
+                if (!string.Equals(tipoActa, tipoArchivo, StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var f in _filas.Where(x => x.Ok))
+                        f.Error = $"El acta es {tipoActa} y la fila es {tipoArchivo}";
+                    return;
+                }
+            }
+
+            if (tipoArchivo == "devolutivo")
+            {
+                foreach (var f in _filas.Where(x => x.Ok))
+                {
+                    if (string.IsNullOrWhiteSpace(f.Placa) && string.IsNullOrWhiteSpace(f.Serie))
+                        f.Error = "Falta PLACA o SERIE";
+                }
+
+                var repetidos = _filas
+                    .Where(x => x.Ok)
+                    .GroupBy(x => $"{x.Codigo}|{(x.Placa ?? "").ToUpperInvariant()}|{(x.Serie ?? "").ToUpperInvariant()}")
+                    .Where(g => g.Count() > 1);
+
+                foreach (var g in repetidos)
+                    foreach (var f in g)
+                        f.Error = "Placa/serie repetida";
+            }
+        }
+    }
+
+    private async Task IrAPaso4Async()
+    {
+        if (!PuedeImportar) return;
+
+        _pasoActual = 4;
+        _progreso = 20;
+        StateHasChanged();
+
+        try
+        {
+            await Task.Delay(250);
+
+            var tipo = (_filas.First(x => x.Ok).Tipo ?? "consumo").ToLowerInvariant();
+            var lineas = new List<ActaAperturaDetalleDTO>();
+
+            if (tipo == "devolutivo")
+            {
+                foreach (var f in _filas.Where(x => x.Ok))
+                {
+                    lineas.Add(new ActaAperturaDetalleDTO
+                    {
+                        BienId = f.BienId,
+                        BienCodigo = f.Codigo,
+                        BienNombre = f.Descripcion,
+                        UnidadMedida = f.Unidad,
+                        TipoBien = tipo,
+                        Cantidad = f.Cantidad,
+                        CostoUnitario = f.Costo,
+                        Placa = f.Placa,
+                        Serie = f.Serie
+                    });
+                }
+            }
+            else
+            {
+                foreach (var f in _filas.Where(x => x.Ok))
+                {
+                    var ex = lineas.FirstOrDefault(l => l.BienId == f.BienId);
+                    if (ex is not null)
+                    {
+                        ex.Cantidad += f.Cantidad;
+                        ex.CostoUnitario = f.Costo;
+                    }
+                    else
+                    {
+                        lineas.Add(new ActaAperturaDetalleDTO
+                        {
+                            BienId = f.BienId,
+                            BienCodigo = f.Codigo,
+                            BienNombre = f.Descripcion,
+                            UnidadMedida = f.Unidad,
+                            TipoBien = tipo,
+                            Cantidad = f.Cantidad,
+                            CostoUnitario = f.Costo
+                        });
+                    }
+                }
+            }
+
+            _progreso = 80;
+            StateHasChanged();
+            await Task.Delay(150);
+
+            await OnImportado.InvokeAsync(lineas);
+
+            _importadas = lineas.Count;
+            _valorImportado = lineas.Sum(l => l.ValorTotal);
+
+            _progreso = 100;
+            StateHasChanged();
+            await Task.Delay(250);
+
+            _pasoActual = 5;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error al importar: {ex.Message}");
+            _pasoActual = 3;
+            StateHasChanged();
+        }
+    }
+
+    private void NuevaImportacion()
+    {
+        _import = null;
+        _filas.Clear();
+        _nombreArchivo = string.Empty;
+        _importadas = 0;
+        _valorImportado = 0;
+        _progreso = 0;
+        _pasoActual = 1;
+        StateHasChanged();
+    }
+
+    private async Task Cerrar() => await OnCerrar.InvokeAsync();
+
+    private static string GetNombrePaso(int paso) => paso switch
+    {
+        1 => "Cargar",
+        2 => "Mapear",
+        3 => "Validar",
+        4 => "Importar",
+        5 => "Resultado",
+        6 => "Fin",
+        _ => ""
+    };
+}

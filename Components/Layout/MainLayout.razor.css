@@ -115,17 +115,27 @@
         color: var(--brand);
     }
 
-/* ═══ CONTENIDO ═══ */
+/* ═══ CONTENIDO ═══
+   Cada página gestiona su propio scroll (tablas fijas, contenedores internos).
+   Antes esto estaba repartido entre .app-content y una regla `main { ... !important }`;
+   se unificó aquí con el mismo comportamiento efectivo. */
 .app-content {
-    flex: 1;
+    flex: 1 1 0;
+    min-height: 0;
     padding: var(--space-5) var(--space-6);
     background-color: var(--bg-app);
     height: calc(100vh - var(--topbar-height));
-    overflow-y: auto;
-    overflow-x: hidden;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
 }
+
+    /* Páginas que reclaman toda la altura (card-table-fija): sin padding del contenedor */
+    .app-content:has(.card-table-fija) {
+        padding: 0;
+        overflow: hidden;
+    }
+
 /* ═══ BACKDROP MÓVIL ═══ */
 .app-backdrop {
     display: none;
@@ -138,70 +148,8 @@
     transition: opacity var(--t-base);
 }
 
-/* ═══ RESPONSIVE ═══ */
-@media (max-width: 767.98px) {
-    .app-sidebar {
-        position: fixed;
-        left: 0;
-        top: 0;
-        transform: translateX(-100%);
-        transition: transform var(--t-slow);
-        width: var(--sidebar-width) !important;
-        min-width: var(--sidebar-width) !important;
-        box-shadow: var(--shadow-lg);
-    }
-
-    .app-shell.is-mobile-open .app-sidebar {
-        transform: translateX(0);
-    }
-
-    .app-shell.is-mobile-open .app-backdrop {
-        display: block;
-        opacity: 1;
-        pointer-events: auto;
-    }
-
-    .app-content {
-        padding: var(--space-4);
-    }
-
-    .topbar-title-sub {
-        display: none;
-    }
-}
-
 /* ═══════════════════════════════════════════════════════════
-   IMPRESIÓN — ocultar layout, mostrar solo contenido
-   ═══════════════════════════════════════════════════════════ */
-@media print {
-    .app-sidebar,
-    .app-topbar,
-    .app-backdrop {
-        display: none !important;
-    }
-
-    .app-shell {
-        display: block !important;
-    }
-
-    .app-main {
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-
-    .app-content {
-        padding: 0 !important;
-        background: white !important;
-    }
-
-    body {
-        background: white !important;
-    }
-}
-
-/* ═══════════════════════════════════════════════════════════
-   CONTEXTO EN TOPBAR — institución activa + usuario
-   (bloque único, se eliminaron 2 duplicados)
+   CONTEXTO EN TOPBAR — insignia, dependencia y usuario
    ═══════════════════════════════════════════════════════════ */
 .topbar-context {
     display: flex;
@@ -240,6 +188,32 @@
 
     .context-inst i {
         font-size: 0.9rem;
+    }
+
+/* Selector global de dependencia (antes eran estilos en línea) */
+.context-select {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    padding: 0.25rem 0.75rem;
+}
+
+    .context-select i {
+        color: #4f46e5;
+        font-size: 0.9rem;
+    }
+
+    .context-select select {
+        border: none;
+        background: transparent;
+        color: #0f172a;
+        font-size: 0.85rem;
+        font-weight: 600;
+        font-family: inherit;
+        max-width: 210px;
+        text-overflow: ellipsis;
+        outline: none;
+        cursor: pointer;
+        margin-left: 6px;
     }
 
 .context-user {
@@ -287,11 +261,20 @@
     letter-spacing: 0.3px;
 }
 
-@media (max-width: 900px) {
+/* ═══ RESPONSIVE ═══ */
+
+/* Pantallas medianas (p. ej. 1366 px): se libera espacio para el título */
+@media (max-width: 1500px) {
     .context-user-info {
         display: none;
     }
 
+    .topbar-title-sub {
+        display: none;
+    }
+}
+
+@media (max-width: 900px) {
     .context-badge span {
         display: none;
     }
@@ -299,58 +282,66 @@
     .context-badge {
         padding: 0.4rem;
     }
-}
-/* Cuando una página reclama toda la altura, quitar el padding del app-content */
-.app-content:has(.page-container:has(.card-table-fija)) {
-    padding: 0;
+
+    .context-select select {
+        max-width: 120px;
+    }
 }
 
-/* Cuando la página quiere ocupar todo el alto, quitar padding del app-content */
-.app-content:has(.card-table-fija) {
-    padding: 0;
-    overflow: hidden;
-}
+@media (max-width: 767.98px) {
+    .app-sidebar {
+        position: fixed;
+        left: 0;
+        top: 0;
+        transform: translateX(-100%);
+        transition: transform var(--t-slow);
+        width: var(--sidebar-width) !important;
+        min-width: var(--sidebar-width) !important;
+        box-shadow: var(--shadow-lg);
+    }
 
-/* Cuando la página usa card-table-fija y el form está cerrado,
-   quitar el padding del app-content para que no sobre espacio */
-.app-content:has(.card-table-fija) {
-    padding: 0;
-    overflow: hidden;
-}
+    .app-shell.is-mobile-open .app-sidebar {
+        transform: translateX(0);
+    }
 
-/* Cuando la página usa card-table-fija, quitar el padding del app-content */
-.app-content:has(.card-table-fija) {
-    padding: 0;
-    overflow: hidden;
-}
+    .app-shell.is-mobile-open .app-backdrop {
+        display: block;
+        opacity: 1;
+        pointer-events: auto;
+    }
 
-/* Asegurar que el layout principal permita altura fija */
-.page {
-    display: flex !important;
-    flex-direction: column !important;
-    height: calc(100vh - 60px) !important; /* ajustar si el header es más alto */
-    max-height: calc(100vh - 60px) !important;
-    overflow: hidden !important;
-}
-
-main {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-    display: flex !important;
-    flex-direction: column !important;
+    .app-content {
+        padding: var(--space-4);
+    }
 }
 
 /* ═══════════════════════════════════════════════════════════
-   BADGE DE SEDE — Multi-sede
+   IMPRESIÓN — ocultar layout, mostrar solo contenido
    ═══════════════════════════════════════════════════════════ */
-
-.context-sede {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.15), rgba(5, 150, 105, 0.08));
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    color: #065f46;
-}
-
-    .context-sede i {
-        color: #10b981;
+@media print {
+    .app-sidebar,
+    .app-topbar,
+    .app-backdrop {
+        display: none !important;
     }
+
+    .app-shell {
+        display: block !important;
+    }
+
+    .app-main {
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .app-content {
+        padding: 0 !important;
+        background: white !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+
+    body {
+        background: white !important;
+    }
+}

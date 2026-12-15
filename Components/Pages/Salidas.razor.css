@@ -705,3 +705,126 @@
     border-radius: 999px;
 }
 
+/* ═══ Botón Imprimir PDF — estilo institucional discreto ═══ */
+.sol-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.sol-btn-pdf {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    height: 38px;
+    padding: 0 16px 0 10px;
+    background: #FFFFFF;
+    color: #1B3A5C;
+    border: 1px solid #CBD3DC;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: .2px;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(27, 58, 92, .08);
+    transition: background .15s, border-color .15s, color .15s, box-shadow .15s;
+}
+
+    .sol-btn-pdf i {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: #FBEDED;
+        color: #B23B3B;
+        font-size: 13px;
+    }
+
+    .sol-btn-pdf:hover {
+        background: #1B3A5C;
+        border-color: #1B3A5C;
+        color: #FFFFFF;
+        box-shadow: 0 4px 12px rgba(27, 58, 92, .22);
+    }
+
+        .sol-btn-pdf:hover i {
+            background: rgba(255, 255, 255, .16);
+            color: #FFFFFF;
+        }
+
+    .sol-btn-pdf:active {
+        transform: translateY(1px);
+    }
+
+/* ═══ Badges de tipo ═══ */
+.badge-consumo {
+    background: #E7EEF8;
+    color: #1B4B8C;
+}
+
+.badge-devolutivo {
+    background: #E7F1E4;
+    color: #2E5E28;
+}
+
+.sal-tabs {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 2px;
+    background: #eef2f7;
+    border: 1px solid #dde5ef;
+    border-radius: 10px;
+    padding: 4px;
+}
+
+.sal-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-weight: 600;
+    font-size: .875rem;
+    padding: 9px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+    .sal-tab:hover {
+        background: #ffffff;
+        color: #1e293b;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+    }
+
+    .sal-tab:active {
+        transform: translateY(1px);
+    }
+
+.sal-tab-devolutivo:hover {
+    background: #fff7ed;
+    color: #B45309;
+}
+
+@media (max-width: 768px) {
+    .sal-tabs {
+        width: 100%;
+    }
+
+    .sal-tab {
+        flex: 1;
+        justify-content: center;
+        padding: 9px 10px;
+    }
+
+        .sal-tab span {
+            display: none;
+        }
+}
+
+
+

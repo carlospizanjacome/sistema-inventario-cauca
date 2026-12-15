@@ -1,0 +1,1385 @@
+﻿@page "/saldo-inicial"
+@rendermode InteractiveServer
+
+@using System.Globalization
+@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+@using Almacen.Helpers
+@using Almacen.Components.Shared
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject ISaldoInicialRepository SaldoRepo
+@inject IEstadoRepository EstadoRepo
+@inject IDependenciaRepository DependenciaRepo
+@inject IFuncionarioRepository FuncionarioRepo
+@inject SaldoInicialImportService SaldoImport
+@inject SeguridadService Seguridad
+@inject NavigationManager Navigation
+@inject ToastService Toast
+@inject UsuarioSesionService Sesion
+@inject IJSRuntime JS
+
+<PageTitle>Saldo inicial · Almacén</PageTitle>
+
+<div class="sol-page">
+
+    @if (_mostrarImportExcel)
+    {
+        <ImportarSaldoInicialExcel ActaId="_acta.Id"
+                                   OnImportado="RecargarTrasImportAsync"
+                                   OnCerrar="CerrarImportExcel" />
+    }
+
+    @if (!_mostrarFormulario && !_mostrarImportExcel)
+    {
+        <div class="page-header">
+            <div>
+                <h1><i class="bi bi-archive"></i> Saldo inicial</h1>
+                <p class="subtitle">Acta de apertura · inventario existente (sin factura)</p>
+            </div>
+
+            @if (puedeCrear)
+            {
+                <div class="header-actions">
+                    <button class="sol-btn-nuevo" @onclick="AbrirFormulario">
+                        <i class="bi bi-plus-lg"></i> Nueva acta
+                    </button>
+                </div>
+            }
+        </div>
+    }
+
+    @if (_mostrarFormulario && !_mostrarImportExcel)
+    {
+        <div class="sol-form-card">
+            <div class="sol-form-header">
+                <div class="sol-form-title">
+                    <i class="bi bi-archive"></i>
+                    <div>
+                        <h2>@(editando ? "Editar acta de apertura" : "Registro de saldo inicial")</h2>
+                        <p>@(_soloLectura ? "Acta aprobada · solo consulta" : "Cabecera del acta y sus artículos")</p>
+                    </div>
+                </div>
+
+                <div class="sol-form-actions">
+                    @if (!_soloLectura)
+                    {
+                        <button type="button" class="btn-import-xls" @onclick="AbrirImportadorExcel"
+                                title="Importar Excel o CSV">
+                            <svg class="ico-xls" viewBox="0 0 24 24" width="16" height="16" fill="none"
+                                 stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                 stroke-linejoin="round" aria-hidden="true">
+                                <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2-2V8z" />
+                                <path d="M14 3v5h5" />
+                                <path d="M8.5 12.5l4 4M12.5 12.5l-4 4" />
+                            </svg>
+                            <span>Importar XLS / CSV</span>
+                        </button>
+                    }
+
+                    <button type="button" class="sol-close" @onclick="Cancelar" title="Cerrar">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="sol-form-body">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-2">
+                        <label>Registro Nro. *</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-hash"></i>
+                            <input class="form-control"
+                                   value="@(_acta.Id > 0 ? _acta.Numero.ToString() : "Automático")"
+                                   disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Fecha de corte *</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-calendar-check"></i>
+                            <InputDate class="form-control" @bind-Value="_acta.FechaCorte" disabled="@_soloLectura" />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Bodega *</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-box-seam"></i>
+                            <select class="form-control" @bind="_acta.BodegaId" disabled="@_soloLectura">
+                                <option value="">— Seleccione bodega —</option>
+                                @foreach (var b in _bodegas)
+                                {
+                                    <option value="@b.Id">@b.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Dependencia / centro de costos *</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-diagram-3"></i>
+                            <select class="form-control" @bind="_acta.DependenciaId" disabled="@_soloLectura">
+                                <option value="">— Seleccione dependencia —</option>
+                                @foreach (var d in _dependencias)
+                                {
+                                    <option value="@d.Id">@d.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3">
+                        <label>Responsable</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-person-badge"></i>
+                            <select class="form-control" @bind="_acta.ResponsableId" disabled="@_soloLectura">
+                                <option value="">— Sin asignar —</option>
+                                @foreach (var f in _funcionarios)
+                                {
+                                    <option value="@f.Id">@f.NombreCompleto</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Estado</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-flag"></i>
+                            <select class="form-control"
+                                    value="@_acta.Estado"
+                                    disabled="@_acta.Anulada"
+                                    @onchange="CambiarEstado">
+                                @foreach (var est in _estados)
+                                {
+                                    <option value="@est.Codigo">@est.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Usuario logueado</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-person-vcard"></i>
+                            <input class="form-control" value="@(Sesion.UsuarioActual?.NombreCompleto ?? "—")" disabled />
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label>Ítems</label>
+                        <div class="input-icon input-readonly">
+                            <i class="bi bi-list-check"></i>
+                            <input class="form-control" value="@_acta.Lineas.Count" disabled />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-12">
+                        <label>Observaciones</label>
+                        <div class="input-icon @(_soloLectura ? "input-readonly" : "")">
+                            <i class="bi bi-chat-left-text"></i>
+                            <textarea class="form-control" rows="2"
+                                      placeholder="Inventario inicial migración sistema anterior…"
+                                      @bind="_acta.Observaciones"
+                                      disabled="@_soloLectura"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                @* ═══ DETALLE ═══ *@
+                <div class="sol-detalle-toolbar">
+                    <h3><i class="bi bi-list-check"></i> Artículos del acta</h3>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge-total"><strong>@_acta.Lineas.Count</strong> ítems</span>
+                        @if (!_soloLectura)
+                        {
+                            <button type="button" class="sol-btn-asignar" @onclick="AbrirModalArticulos">
+                                <i class="bi bi-plus-lg"></i> Asignar artículo
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                @if (_acta.Lineas.Count == 0)
+                {
+                    <div class="sol-detalle-vacio">
+                        <i class="bi bi-inbox"></i>
+                        <div>Aún no hay ítems. Use <strong>Asignar artículo</strong> o <strong>Importar XLS / CSV</strong>.</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table modern-table tabla-excel">
+                            <thead>
+                                <tr>
+                                    <th style="width:3%;">#</th>
+                                    <th style="width:9%;">Código</th>
+                                    <th style="width:@AnchoNombre;">Nombre</th>
+                                    <th style="width:7%;">Unidad</th>
+
+                                    @if (ActaEsDevolutivo)
+                                    {
+                                        <th style="width:10%;">Placa</th>
+                                        <th style="width:12%;">Serie</th>
+                                    }
+
+                                    <th class="text-center" style="width:@AnchoCant;">Cant.</th>
+                                    <th class="text-end" style="width:@AnchoCosto;">Costo unit.</th>
+                                    <th class="text-end" style="width:@AnchoValor;">Valor total</th>
+                                    <th class="text-center" style="width:@AnchoAccion;"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{
+                                    var inicioDetalle = (_paginaDetalle - 1) * _tamanoDetalle;
+                                    var lineasPagina = LineasPagina;
+                                }
+
+                                @for (int i = 0; i < lineasPagina.Count; i++)
+                                {
+                                    var ln = lineasPagina[i];
+                                    var nro = inicioDetalle + i + 1;
+
+                                    <tr @key="ln">
+                                        <td>@nro</td>
+                                        <td><code>@ln.BienCodigo</code></td>
+                                        <td>@ln.BienNombre</td>
+                                        <td>@(string.IsNullOrWhiteSpace(ln.UnidadMedida) ? "—" : ln.UnidadMedida)</td>
+
+                                        @if (ActaEsDevolutivo)
+                                        {
+                                            <td style="padding:0 4px !important;text-align:left !important;">
+                                                <input type="text" class="form-control"
+                                                       disabled="@_soloLectura"
+                                                       placeholder="Placa"
+                                                       value="@ln.Placa"
+                                                       @onchange="e => CambiarPlaca(ln, e)" />
+                                            </td>
+                                            <td style="padding:0 4px !important;text-align:left !important;">
+                                                <input type="text" class="form-control"
+                                                       disabled="@_soloLectura"
+                                                       placeholder="Serie"
+                                                       value="@ln.Serie"
+                                                       @onchange="e => CambiarSerie(ln, e)" />
+                                            </td>
+                                        }
+
+                                        <td class="text-center">
+                                            <input type="number" min="0" step="0.01"
+                                                   class="form-control sol-input-cant"
+                                                   disabled="@_soloLectura"
+                                                   value="@DecTexto(ln.Cantidad)"
+                                                   @onchange="e => CambiarCantidad(ln, e)" />
+                                        </td>
+                                        <td class="text-end">
+                                            <input type="text" inputmode="decimal"
+                                                   class="form-control sol-input-valor"
+                                                   disabled="@_soloLectura"
+                                                   value="@DecTexto(ln.CostoUnitario)"
+                                                   @onchange="e => CambiarCosto(ln, e)" />
+                                        </td>
+                                        <td class="text-end"
+                                            style="text-align:right !important;padding:0 8px !important;font-weight:700 !important;white-space:nowrap !important;">
+                                            @ln.ValorTotal.ToString("N2")
+                                        </td>
+                                        <td class="text-center"
+                                            style="text-align:center !important;padding:0 !important;">
+                                            @if (!_soloLectura)
+                                            {
+                                                <button type="button" class="btn-icon danger"
+                                                        @onclick="() => QuitarLinea(ln)" title="Eliminar ítem">
+                                                    <i class="bi bi-trash-fill"></i>
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="sol-modal-pager" style="border-top:1px solid #E3E7EC;">
+                        <button type="button" class="sol-pager-btn"
+                                @onclick="() => CambioPaginaDetalle(_paginaDetalle - 1)"
+                                disabled="@(_paginaDetalle <= 1)">
+                            <i class="bi bi-chevron-left"></i> Anterior
+                        </button>
+
+                        <span>Página @_paginaDetalle de @TotalPaginasDetalle · @_acta.Lineas.Count ítems</span>
+
+                        <button type="button" class="sol-pager-btn"
+                                @onclick="() => CambioPaginaDetalle(_paginaDetalle + 1)"
+                                disabled="@(_paginaDetalle >= TotalPaginasDetalle)">
+                            Siguiente <i class="bi bi-chevron-right"></i>
+                        </button>
+                    </div>
+
+                    <div class="sol-totales">
+                        <span>Ítems: <strong>@_acta.Lineas.Count</strong></span>
+                        <span>Total: <strong>@_acta.Lineas.Sum(l => l.ValorTotal).ToString("N2")</strong></span>
+                    </div>
+                }
+            </div>
+
+            <div class="sol-form-footer">
+                <button type="button" class="btn btn-cancel" @onclick="Cancelar">
+                    <i class="bi bi-x-lg"></i> @(_soloLectura ? "Cerrar" : "Cancelar")
+                </button>
+
+                @if (!_soloLectura)
+                {
+                    <button type="button" class="btn btn-save" @onclick="Guardar" disabled="@_guardando">
+                        <i class="bi bi-save-fill"></i>
+                        @(_guardando ? "Guardando…" : "Guardar acta")
+                    </button>
+                }
+            </div>
+        </div>
+    }
+
+    @if (!_mostrarFormulario && !_mostrarImportExcel)
+    {
+        <div class="card-table">
+            <div class="filtros-toolbar">
+                <div class="filtro-busqueda-principal">
+                    <i class="bi bi-search"></i>
+                    <input type="text" placeholder="Buscar por N°, bodega o dependencia…"
+                           @bind="_filtroTexto" @bind:event="oninput" @bind:after="BuscarConDebounce" />
+                    @if (!string.IsNullOrEmpty(_filtroTexto))
+                    {
+                        <button class="filtro-clear" @onclick="LimpiarFiltro"><i class="bi bi-x-lg"></i></button>
+                    }
+                </div>
+
+                <div class="filtros-toolbar-actions">
+                    <span class="badge-total">
+                        <i class="bi bi-archive"></i>
+                        <strong>@(_pagina?.TotalRegistros ?? 0)</strong> actas
+                    </span>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table modern-table">
+                    <thead>
+                        <tr>
+                            <th style="width:100px;">N°</th>
+                            <th style="width:110px;">Fecha corte</th>
+                            <th style="width:140px;">Bodega</th>
+                            <th>Dependencia</th>
+                            <th>Responsable</th>
+                            <th class="text-center" style="width:70px;">Ítems</th>
+                            <th class="text-end" style="width:120px;">Total</th>
+                            <th class="text-center" style="width:100px;">Estado</th>
+                            <th class="text-center" style="width:140px;">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_pagina is null)
+                        {
+                            <tr><td colspan="9" class="text-center py-3 text-muted">Cargando actas…</td></tr>
+                        }
+                        else if (!_pagina.Items.Any())
+                        {
+                            <tr><td colspan="9" class="text-center py-3 text-muted">Sin actas registradas.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var a in _pagina.Items)
+                            {
+                                <tr class="table-row-hover" @key="a.Id">
+                                    <td><code>@a.NumeroCompleto</code></td>
+                                    <td>@a.FechaCorte.ToString("dd/MM/yyyy")</td>
+                                    <td>@(a.BodegaNombre ?? "—")</td>
+                                    <td>@(a.DependenciaNombre ?? "—")</td>
+                                    <td>@(a.ResponsableNombre ?? "—")</td>
+                                    <td class="text-center"><span class="badge badge-neutral">@(a.Lineas?.Count ?? 0)</span></td>
+                                    <td class="text-end">@a.TotalValor.ToString("N2")</td>
+                                    <td class="text-center">
+                                        <span class="badge @(a.Anulada ? "badge-off" : EstadoClase(a.Estado))">
+                                            @(a.Anulada ? "Anulada" : EstadoTexto(a.Estado))
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <button class="btn-icon me-1" @onclick="() => AbrirAsync(a.Id)" title="Ver detalle">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        @if (puedeEditar && !a.Anulada && EsEstado(a.Estado, _codigoInicial))
+                                        {
+                                            <button class="btn-icon me-1" @onclick="() => AbrirAsync(a.Id)" title="Abrir">
+                                                <i class="bi bi-pencil-fill"></i>
+                                            </button>
+                                        }
+                                        @if (puedeAnular && !a.Anulada && !EsEstado(a.Estado, _codigoAnulado))
+                                        {
+                                            <button class="btn-icon danger" @onclick="() => IntentarAnular(a)" title="Anular">
+                                                <i class="bi bi-slash-circle"></i>
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (_pagina is not null && _pagina.TotalRegistros > 0)
+            {
+                <Paginador T="ActaAperturaDTO" Resultado="_pagina"
+                           OnCambioPagina="CambioPagina" OnCambioTamano="CambioTamano" />
+            }
+        </div>
+    }
+</div>
+
+@* ═══ MODAL ARTÍCULOS ═══ *@
+@if (_mostrarModalArticulos)
+{
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal">
+            <div class="sol-modal-header">
+                <div>
+                    <h3><i class="bi bi-box-seam"></i> Asignar artículos</h3>
+                    <small>@(_paginaArticulos?.TotalRegistros ?? 0) artículos · @_seleccionados.Count seleccionados</small>
+                </div>
+                <button class="sol-close" @onclick="CerrarModalArticulos">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="sol-modal-body">
+                <div class="sol-modal-toolbar">
+                    <div class="sol-buscar">
+                        <i class="bi bi-search"></i>
+                        <input type="text" placeholder="Buscar por código o nombre…"
+                               @bind="_busquedaArticulo"
+                               @bind:event="oninput"
+                               @bind:after="BuscarArticulosDebounce" />
+                    </div>
+
+                    <select @bind="_tipoArticulo" @bind:after="BuscarArticulosDesdeCero">
+                        <option value="consumo">Consumo</option>
+                        <option value="devolutivo">Devolutivo</option>
+                    </select>
+                </div>
+
+                <table class="sol-tabla">
+                    <thead>
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th style="width:110px;">Código</th>
+                            <th>Nombre artículo</th>
+                            <th style="width:85px;">Unidad</th>
+                            <th class="text-center" style="width:95px;">Cant.</th>
+                            <th class="text-end" style="width:130px;">Costo unit.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_paginaArticulos is null || _paginaArticulos.Items.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-center py-4 sol-muted">Sin resultados.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var a in _paginaArticulos.Items)
+                            {
+                                <tr @key="a.BienId">
+                                    <td class="text-center">
+                                        <input type="checkbox"
+                                               checked="@_seleccionados.ContainsKey(a.BienId)"
+                                               @onchange="e => ToggleSeleccion(a, e)" />
+                                    </td>
+                                    <td><code>@a.BienCodigo</code></td>
+                                    <td>@a.BienNombre</td>
+                                    <td>@(string.IsNullOrWhiteSpace(a.UnidadMedida) ? "—" : a.UnidadMedida)</td>
+                                    <td class="text-center">
+                                        <input type="number" min="0" step="0.01" class="form-control sol-input-cant"
+                                               value="@DecTexto(CantidadDe(a.BienId))"
+                                               @onchange="e => SetCantidadModal(a.BienId, e)" />
+                                    </td>
+                                    <td class="text-end">
+                                        <input type="text" inputmode="decimal" class="form-control sol-input-valor"
+                                               value="@DecTexto(CostoDe(a))"
+                                               @onchange="e => SetCostoModal(a.BienId, e)" />
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="sol-modal-pager">
+                <button type="button" class="sol-pager-btn"
+                        @onclick="() => CambioPaginaArticulos(_paginaArticulosActual - 1)"
+                        disabled="@(_paginaArticulosActual <= 1)">
+                    <i class="bi bi-chevron-left"></i> Anterior
+                </button>
+                <span>Página @_paginaArticulosActual de @TotalPaginasArticulos()</span>
+                <button type="button" class="sol-pager-btn"
+                        @onclick="() => CambioPaginaArticulos(_paginaArticulosActual + 1)"
+                        disabled="@(_paginaArticulosActual >= TotalPaginasArticulos())">
+                    Siguiente <i class="bi bi-chevron-right"></i>
+                </button>
+            </div>
+
+            <div class="sol-modal-footer">
+                <button type="button" class="btn btn-cancel" @onclick="CerrarModalArticulos">Cancelar</button>
+                <button type="button" class="btn btn-save" @onclick="AsignarSeleccionados"
+                        disabled="@(_seleccionados.Count == 0)">
+                    <i class="bi bi-arrow-right-circle"></i> Asignar (@_seleccionados.Count)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ═══ MODAL ANULACIÓN ═══ *@
+@if (_modalAnulacion && _itemAAnular is not null)
+{
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal" style="max-width:520px;">
+            <div class="sol-modal-header">
+                <h3><i class="bi bi-slash-circle"></i> Anular acta @_itemAAnular.NumeroCompleto</h3>
+                <button class="sol-close" @onclick="CancelarAnulacion"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="sol-modal-body">
+                <label>Motivo de la anulación *</label>
+                <textarea class="form-control" rows="3" @bind="_motivoAnulacion"></textarea>
+                <small class="sol-muted">
+                    @if (EsEstado(_itemAAnular.Estado, _codigoAprobado))
+                    {
+                        <span>Solo las líneas de <strong>consumo</strong> generarán REVERSO en el Kárdex; los devolutivos solo devuelven stock.</span>
+                    }
+                    else
+                    {
+                        <span>El acta está en borrador: solo cambiará a anulada, sin tocar el Kárdex.</span>
+                    }
+                </small>
+            </div>
+            <div class="sol-modal-footer">
+                <button class="btn btn-cancel" @onclick="CancelarAnulacion">Cancelar</button>
+                <button class="btn btn-save" @onclick="ConfirmarAnulacion" disabled="@_guardando">
+                    <i class="bi bi-slash-circle"></i> Anular
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ═══ MODAL APROBACIÓN ═══ *@
+@if (_modalAprobar && _itemAAprobar is not null)
+{
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal" style="max-width:560px;">
+            <div class="sol-modal-header">
+                <h3><i class="bi bi-check2-circle"></i> Aprobar acta @_itemAAprobar.NumeroCompleto</h3>
+                <button type="button" class="sol-close" @onclick="CancelarAprobacion"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="sol-modal-body">
+                <p style="margin:0;">
+                    ¿Pasar el acta <strong>N° @_itemAAprobar.NumeroCompleto</strong> a
+                    <strong>@EstadoTexto(_codigoAprobado)</strong>?
+                </p>
+                <p style="margin:10px 0 0;color:#6B7684;font-size:13px;">
+                    Las líneas de <strong>consumo</strong> registrarán SALDO_INICIAL en el Kárdex.
+                    Las líneas <strong>devolutivas</strong> solo actualizan stock, sin afectar el Kárdex.
+                </p>
+            </div>
+            <div class="sol-modal-footer">
+                <button type="button" class="btn btn-cancel" @onclick="CancelarAprobacion">Cancelar</button>
+                <button type="button" class="btn btn-save" @onclick="ConfirmarAprobacion" disabled="@_guardando">
+                    <i class="bi bi-check2-circle"></i> Sí, aprobar
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ActaAperturaDTO _acta = new();
+    private bool editando;
+    private bool _mostrarFormulario;
+    private bool _mostrarImportExcel;
+    private bool _guardando;
+    private int _siguienteNumero;
+
+    private ResultadoPaginado<ActaAperturaDTO>? _pagina;
+    private List<DependenciaDTO> _dependencias = new();
+    private List<UbicacionDTO> _bodegas = new();
+    private List<FuncionarioDTO> _funcionarios = new();
+    private List<EstadoDTO> _estados = new();
+
+    private string _codigoInicial = "BORRADOR";
+    private string _codigoAprobado = "APROBADO";
+    private string _codigoAnulado = "ANULADO";
+
+    private int _paginaActual = 1;
+    private int _tamanoPagina = 25;
+    private string _filtroTexto = string.Empty;
+    private CancellationTokenSource? _debounceCts;
+
+    private int _paginaDetalle = 1;
+    private int _tamanoDetalle = 15;
+
+    private bool puedeCrear;
+    private bool puedeEditar;
+    private bool puedeAnular;
+
+    private bool _soloLectura => !EsEstado(_acta.Estado, _codigoInicial);
+
+    private bool ActaEsDevolutivo
+        => _acta.Lineas is { Count: > 0 } && EsDevolutivo(_acta.Lineas[0].TipoBien);
+
+    private string AnchoNombre => ActaEsDevolutivo ? "26%" : "43%";
+    private string AnchoCant => ActaEsDevolutivo ? "7%" : "9%";
+    private string AnchoCosto => ActaEsDevolutivo ? "9%" : "11%";
+    private string AnchoValor => ActaEsDevolutivo ? "13%" : "12%";
+    private string AnchoAccion => ActaEsDevolutivo ? "4%" : "6%";
+
+    private int TotalPaginasDetalle
+        => _acta.Lineas.Count == 0
+            ? 1
+            : (int)Math.Ceiling(_acta.Lineas.Count / (double)_tamanoDetalle);
+
+    private List<ActaAperturaDetalleDTO> LineasPagina
+        => _acta.Lineas
+            .Skip((_paginaDetalle - 1) * _tamanoDetalle)
+            .Take(_tamanoDetalle)
+            .ToList();
+
+    private bool _mostrarModalArticulos;
+    private string? _busquedaArticulo;
+    private string? _tipoArticulo = "consumo";
+    private ResultadoPaginado<EntradaDetalleDTO>? _paginaArticulos;
+    private int _paginaArticulosActual = 1;
+    private const int TamanoArticulos = 15;
+    private readonly Dictionary<int, EntradaDetalleDTO> _seleccionados = new();
+    private readonly Dictionary<int, decimal> _cantidadesModal = new();
+    private readonly Dictionary<int, decimal> _costosModal = new();
+    private CancellationTokenSource? _debounceModal;
+
+    private bool _modalAnulacion;
+    private ActaAperturaDTO? _itemAAnular;
+    private string _motivoAnulacion = string.Empty;
+    private bool _modalAprobar;
+    private ActaAperturaDTO? _itemAAprobar;
+
+    private static bool EsEstado(string? estado, string codigo)
+        => string.Equals(estado, codigo, StringComparison.OrdinalIgnoreCase);
+
+    private static bool EsDevolutivo(string? tipo)
+        => string.Equals(tipo, "devolutivo", StringComparison.OrdinalIgnoreCase);
+
+    private string EstadoTexto(string? estado)
+        => _estados.FirstOrDefault(e =>
+               string.Equals(e.Codigo, estado, StringComparison.OrdinalIgnoreCase))?.Nombre
+           ?? (string.IsNullOrWhiteSpace(estado) ? "—" : estado);
+
+    private string EstadoClase(string? estado)
+        => _estados.FirstOrDefault(e =>
+               string.Equals(e.Codigo, estado, StringComparison.OrdinalIgnoreCase))?.Clase
+           ?? "badge-neutral";
+
+    private static string DecTexto(decimal v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static decimal ParseDec(ChangeEventArgs e)
+    {
+        var s = (e.Value?.ToString() ?? "").Trim().Replace("$", "").Replace(" ", "");
+        if (s.Length == 0) return 0m;
+
+        bool coma = s.Contains(',');
+        bool punto = s.Contains('.');
+
+        if (coma && punto)
+            s = s.Replace(".", "").Replace(',', '.');
+        else if (punto && s.Count(c => c == '.') > 1)
+            s = s.Replace(".", "");
+        else if (coma)
+            s = s.Replace(',', '.');
+
+        return decimal.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!await Seguridad.TienePermisoAsync("kardex.ver"))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        puedeCrear = true;
+        puedeEditar = true;
+        puedeAnular = true;
+
+        var tEstados = EstadoRepo.ObtenerTodosAsync();
+        var tDep = DependenciaRepo.ObtenerTodasAsync();
+        var tBod = SaldoRepo.ListarBodegasAsync();
+        var tFun = FuncionarioRepo.ObtenerTodosAsync();
+
+        await Task.WhenAll(tEstados, tDep, tBod, tFun);
+
+        _estados = await tEstados;
+        _dependencias = (await tDep).ToList();
+        _bodegas = (await tBod).ToList();
+        _funcionarios = (await tFun).ToList();
+
+        _codigoInicial = _estados.FirstOrDefault(e => e.EsInicial)?.Codigo ?? "BORRADOR";
+        _codigoAprobado = _estados
+            .FirstOrDefault(e => string.Equals(e.ValorSolicitud, "aprobada", StringComparison.OrdinalIgnoreCase))?.Codigo
+            ?? _estados.FirstOrDefault(e => !e.EsInicial && !e.EsAnulacion)?.Codigo
+            ?? "APROBADO";
+        _codigoAnulado = _estados.FirstOrDefault(e => e.EsAnulacion)?.Codigo ?? "ANULADO";
+
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        _pagina = await SaldoRepo.ListarAsync(
+            _paginaActual,
+            _tamanoPagina,
+            string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto);
+    }
+
+    private async Task AbrirFormulario()
+    {
+        var anio = DateTime.Today.Year;
+
+        _acta = new ActaAperturaDTO
+        {
+            Anio = anio,
+            FechaCorte = DateTime.Today,
+            Estado = _codigoInicial,
+            DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId
+        };
+
+        editando = false;
+        _paginaDetalle = 1;
+        _mostrarFormulario = true;
+        LimpiarSeleccionArticulos();
+
+        try { _siguienteNumero = await SaldoRepo.ObtenerSiguienteNumeroAsync(anio); }
+        catch { _siguienteNumero = 0; }
+
+        _acta.Numero = _siguienteNumero;
+        StateHasChanged();
+    }
+
+    private void Cancelar()
+    {
+        _mostrarFormulario = false;
+        _guardando = false;
+        _paginaDetalle = 1;
+        _acta = new ActaAperturaDTO { FechaCorte = DateTime.Today, Estado = _codigoInicial };
+        editando = false;
+        LimpiarSeleccionArticulos();
+        StateHasChanged();
+    }
+
+    private async Task AbrirAsync(int id)
+    {
+        try
+        {
+            var full = await SaldoRepo.ObtenerPorIdAsync(id);
+            if (full is null) { Toast.Error("No se encontró el acta."); return; }
+
+            _acta = full;
+            _acta.Lineas ??= new();
+
+            editando = EsEstado(full.Estado, _codigoInicial);
+            _paginaDetalle = 1;
+            _mostrarFormulario = true;
+            LimpiarSeleccionArticulos();
+            StateHasChanged();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private void AbrirImportadorExcel()
+    {
+        if (_soloLectura)
+        {
+            Toast.Warning("El acta no admite cambios.");
+            return;
+        }
+
+        _mostrarImportExcel = true;
+        StateHasChanged();
+    }
+
+    private void CerrarImportExcel()
+    {
+        _mostrarImportExcel = false;
+        StateHasChanged();
+    }
+
+    private Task RecargarTrasImportAsync(List<ActaAperturaDetalleDTO> lineas)
+    {
+        foreach (var ln in lineas)
+        {
+            if (EsDevolutivo(ln.TipoBien))
+            {
+                ln.Orden = _acta.Lineas.Count + 1;
+                _acta.Lineas.Add(ln);
+            }
+            else
+            {
+                var ex = _acta.Lineas.FirstOrDefault(x => x.BienId == ln.BienId);
+
+                if (ex is not null)
+                {
+                    ex.Cantidad += ln.Cantidad;
+                    ex.CostoUnitario = ln.CostoUnitario;
+                }
+                else
+                {
+                    ln.Orden = _acta.Lineas.Count + 1;
+                    _acta.Lineas.Add(ln);
+                }
+            }
+        }
+
+        _paginaDetalle = 1;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task CambiarEstado(ChangeEventArgs e)
+    {
+        var nuevo = (e.Value?.ToString() ?? _codigoInicial).ToUpperInvariant();
+
+        if (EsEstado(nuevo, _acta.Estado)) { StateHasChanged(); return; }
+
+        if (EsEstado(nuevo, _codigoAnulado))
+        {
+            if (_acta.Id <= 0)
+            {
+                Toast.Error("Primero guarde el acta; luego puede anularla.");
+                StateHasChanged();
+                return;
+            }
+
+            _itemAAnular = _acta;
+            _motivoAnulacion = string.Empty;
+            _modalAnulacion = true;
+            StateHasChanged();
+            return;
+        }
+
+        if (!EsEstado(nuevo, _codigoAprobado) || !EsEstado(_acta.Estado, _codigoInicial))
+        {
+            StateHasChanged();
+            return;
+        }
+
+        if (_acta.Id <= 0)
+        {
+            Toast.Error("Primero guarde el acta en borrador; luego cámbiela a Aprobada.");
+            StateHasChanged();
+            return;
+        }
+
+        if (_acta.Lineas.Count == 0)
+        {
+            Toast.Error("Agregue al menos un ítem antes de aprobar.");
+            StateHasChanged();
+            return;
+        }
+
+        if (_acta.BodegaId is null or <= 0)
+        {
+            Toast.Error("Falta la bodega.");
+            StateHasChanged();
+            return;
+        }
+
+        if (_acta.DependenciaId is null or <= 0)
+        {
+            Toast.Error("Falta la dependencia.");
+            StateHasChanged();
+            return;
+        }
+
+        _itemAAprobar = _acta;
+        _modalAprobar = true;
+        StateHasChanged();
+    }
+
+    private void CancelarAprobacion()
+    {
+        _modalAprobar = false;
+        _itemAAprobar = null;
+        StateHasChanged();
+    }
+
+    private async Task ConfirmarAprobacion()
+    {
+        if (_itemAAprobar is null) return;
+
+        var id = _itemAAprobar.Id;
+        _guardando = true;
+
+        try
+        {
+            await SaldoRepo.AprobarAsync(id);
+
+            var full = await SaldoRepo.ObtenerPorIdAsync(id);
+            if (full is not null)
+            {
+                _acta = full;
+                _acta.Lineas ??= new();
+            }
+
+            Toast.Exito("Acta aprobada. Consumo cargado en el Kárdex; devolutivos solo actualizaron stock.");
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(ex.Message);
+        }
+        finally
+        {
+            _guardando = false;
+            _modalAprobar = false;
+            _itemAAprobar = null;
+            StateHasChanged();
+        }
+    }
+
+    private void IntentarAnular(ActaAperturaDTO a)
+    {
+        if (!puedeAnular) { Toast.Error("No tiene permiso."); return; }
+        _itemAAnular = a;
+        _motivoAnulacion = string.Empty;
+        _modalAnulacion = true;
+        StateHasChanged();
+    }
+
+    private void CancelarAnulacion()
+    {
+        _modalAnulacion = false;
+        _itemAAnular = null;
+        _motivoAnulacion = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task ConfirmarAnulacion()
+    {
+        if (_itemAAnular is null) return;
+
+        if (string.IsNullOrWhiteSpace(_motivoAnulacion))
+        {
+            Toast.Warning("Digite el motivo de la anulación.");
+            return;
+        }
+
+        _guardando = true;
+
+        try
+        {
+            var idAnulada = _itemAAnular.Id;
+
+            await SaldoRepo.AnularAsync(idAnulada, _motivoAnulacion.Trim());
+            Toast.Exito("Acta anulada.");
+            CancelarAnulacion();
+
+            if (_mostrarFormulario && _acta.Id == idAnulada)
+            {
+                var full = await SaldoRepo.ObtenerPorIdAsync(idAnulada);
+                if (full is not null)
+                {
+                    _acta = full;
+                    _acta.Lineas ??= new();
+                }
+            }
+            else
+            {
+                await Cargar();
+            }
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        finally
+        {
+            _guardando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AbrirModalArticulos()
+    {
+        if (_soloLectura) return;
+
+        LimpiarSeleccionArticulos();
+
+        _tipoArticulo = _acta.Lineas.Count > 0 && EsDevolutivo(_acta.Lineas[0].TipoBien)
+            ? "devolutivo"
+            : "consumo";
+
+        _mostrarModalArticulos = true;
+        await BuscarArticulos();
+    }
+
+    private void CerrarModalArticulos()
+    {
+        _mostrarModalArticulos = false;
+        StateHasChanged();
+    }
+
+    private void LimpiarSeleccionArticulos()
+    {
+        _seleccionados.Clear();
+        _cantidadesModal.Clear();
+        _costosModal.Clear();
+        _busquedaArticulo = null;
+        _tipoArticulo = "consumo";
+        _paginaArticulosActual = 1;
+        _paginaArticulos = null;
+    }
+
+    private async Task BuscarArticulos()
+    {
+        _paginaArticulos = await SaldoRepo.BuscarArticulosAsync(
+            _busquedaArticulo, _tipoArticulo, _paginaArticulosActual, TamanoArticulos);
+        StateHasChanged();
+    }
+
+    private async Task BuscarArticulosDesdeCero()
+    {
+        _seleccionados.Clear();
+        _cantidadesModal.Clear();
+        _costosModal.Clear();
+        _paginaArticulosActual = 1;
+        await BuscarArticulos();
+    }
+
+    private async Task BuscarArticulosDebounce()
+    {
+        _debounceModal?.Cancel();
+        _debounceModal = new CancellationTokenSource();
+        var token = _debounceModal.Token;
+
+        try
+        {
+            await Task.Delay(300, token);
+            if (token.IsCancellationRequested) return;
+            _paginaArticulosActual = 1;
+            await BuscarArticulos();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task CambioPaginaArticulos(int nueva)
+    {
+        if (nueva < 1) return;
+        if (nueva > TotalPaginasArticulos()) return;
+
+        _paginaArticulosActual = nueva;
+        await BuscarArticulos();
+    }
+
+    private int TotalPaginasArticulos()
+    {
+        var total = _paginaArticulos?.TotalRegistros ?? 0;
+        return total == 0 ? 1 : (int)Math.Ceiling(total / (double)TamanoArticulos);
+    }
+
+    private void ToggleSeleccion(EntradaDetalleDTO art, ChangeEventArgs e)
+    {
+        if (e.Value is bool b && b) _seleccionados[art.BienId] = art;
+        else _seleccionados.Remove(art.BienId);
+    }
+
+    private decimal CantidadDe(int bienId)
+        => _cantidadesModal.TryGetValue(bienId, out var c) && c > 0 ? c : 1m;
+
+    private void SetCantidadModal(int bienId, ChangeEventArgs e)
+    {
+        var v = ParseDec(e);
+        _cantidadesModal[bienId] = v > 0 ? v : 1m;
+    }
+
+    private decimal CostoDe(EntradaDetalleDTO art)
+        => _costosModal.TryGetValue(art.BienId, out var c) ? c : art.ValorUnitario;
+
+    private void SetCostoModal(int bienId, ChangeEventArgs e)
+    {
+        var v = ParseDec(e);
+        _costosModal[bienId] = v >= 0 ? v : 0m;
+    }
+
+    private void CambioPaginaDetalle(int nueva)
+    {
+        if (nueva < 1) nueva = 1;
+        if (nueva > TotalPaginasDetalle) nueva = TotalPaginasDetalle;
+
+        _paginaDetalle = nueva;
+        StateHasChanged();
+    }
+
+    private void AsignarSeleccionados()
+    {
+        if (_soloLectura) return;
+
+        if (_acta.Lineas.Count > 0)
+        {
+            var tipoActa = (_acta.Lineas[0].TipoBien ?? "consumo").ToLowerInvariant();
+            var tipoNuevo = (_tipoArticulo ?? "consumo").ToLowerInvariant();
+
+            if (tipoActa != tipoNuevo)
+            {
+                Toast.Error("El acta no puede mezclar consumo y devolutivo. Cree un acta aparte para el otro tipo.");
+                return;
+            }
+        }
+
+        foreach (var art in _seleccionados.Values)
+        {
+            var cant = CantidadDe(art.BienId);
+            var costo = CostoDe(art);
+
+            var ex = _acta.Lineas.FirstOrDefault(l => l.BienId == art.BienId);
+            if (ex is not null)
+            {
+                ex.Cantidad += cant;
+                if (costo > 0) ex.CostoUnitario = costo;
+            }
+            else
+            {
+                _acta.Lineas.Add(new ActaAperturaDetalleDTO
+                {
+                    ActaId = _acta.Id,
+                    BienId = art.BienId,
+                    BienCodigo = art.BienCodigo,
+                    BienNombre = art.BienNombre,
+                    UnidadMedida = art.UnidadMedida,
+                    TipoBien = art.TipoBien ?? "consumo",
+                    Cantidad = cant,
+                    CostoUnitario = costo,
+                    Orden = _acta.Lineas.Count + 1
+                });
+            }
+        }
+
+        _seleccionados.Clear();
+        _cantidadesModal.Clear();
+        _costosModal.Clear();
+        _mostrarModalArticulos = false;
+        _paginaDetalle = 1;
+        StateHasChanged();
+    }
+
+    private void QuitarLinea(ActaAperturaDetalleDTO linea)
+    {
+        if (_soloLectura) return;
+
+        _acta.Lineas.Remove(linea);
+
+        var orden = 0;
+        foreach (var l in _acta.Lineas) l.Orden = ++orden;
+
+        if (_paginaDetalle > TotalPaginasDetalle)
+            _paginaDetalle = TotalPaginasDetalle;
+
+        StateHasChanged();
+    }
+
+    private void CambiarCantidad(ActaAperturaDetalleDTO linea, ChangeEventArgs e)
+    {
+        if (_soloLectura) return;
+        var v = ParseDec(e);
+        if (v > 0) linea.Cantidad = v;
+        StateHasChanged();
+    }
+
+    private void CambiarCosto(ActaAperturaDetalleDTO linea, ChangeEventArgs e)
+    {
+        if (_soloLectura) return;
+        var v = ParseDec(e);
+        if (v >= 0) linea.CostoUnitario = v;
+        StateHasChanged();
+    }
+
+    private void CambiarPlaca(ActaAperturaDetalleDTO linea, ChangeEventArgs e)
+    {
+        if (_soloLectura || !EsDevolutivo(linea.TipoBien)) return;
+        linea.Placa = e.Value?.ToString()?.Trim();
+        StateHasChanged();
+    }
+
+    private void CambiarSerie(ActaAperturaDetalleDTO linea, ChangeEventArgs e)
+    {
+        if (_soloLectura || !EsDevolutivo(linea.TipoBien)) return;
+        linea.Serie = e.Value?.ToString()?.Trim();
+        StateHasChanged();
+    }
+
+    private async Task Guardar()
+    {
+        if (_soloLectura) return;
+        if (_guardando) return;
+
+        if (_acta.FechaCorte == default)
+        {
+            Toast.Error("Ingrese la fecha de corte.");
+            return;
+        }
+
+        if (_acta.BodegaId is null or <= 0)
+        {
+            Toast.Error("Seleccione la bodega.");
+            return;
+        }
+
+        if (_acta.DependenciaId is null or <= 0)
+        {
+            Toast.Error("Seleccione la dependencia.");
+            return;
+        }
+
+        if (_acta.ResponsableId is null or <= 0)
+        {
+            Toast.Error("Seleccione el responsable.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_acta.Estado))
+        {
+            Toast.Error("El estado del acta es obligatorio.");
+            return;
+        }
+
+        var devSinDatos = _acta.Lineas
+            .Where(l => EsDevolutivo(l.TipoBien)
+                        && string.IsNullOrWhiteSpace(l.Placa)
+                        && string.IsNullOrWhiteSpace(l.Serie))
+            .ToList();
+
+        if (devSinDatos.Count > 0)
+        {
+            Toast.Error("Los artículos devolutivos deben tener al menos placa o serie.");
+            return;
+        }
+
+        var codigosActa = _acta.Lineas
+            .Select(l => (l.BienCodigo ?? "").Trim())
+            .Where(c => c.Length > 0)
+            .Distinct()
+            .ToList();
+
+        var catalogo = await SaldoRepo.BuscarBienesPorCodigosAsync(codigosActa);
+
+        var mapaCatalogo = catalogo
+            .GroupBy(b => b.Codigo.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        var faltantes = new List<string>();
+        var tipoIncorrecto = new List<string>();
+
+        foreach (var ln in _acta.Lineas)
+        {
+            var cod = (ln.BienCodigo ?? "").Trim();
+
+            if (!mapaCatalogo.TryGetValue(cod, out var bien))
+            {
+                faltantes.Add(cod);
+                continue;
+            }
+
+            if (!string.Equals(bien.TipoBien ?? "consumo",
+                               ln.TipoBien ?? "consumo",
+                               StringComparison.OrdinalIgnoreCase))
+            {
+                tipoIncorrecto.Add(cod);
+            }
+        }
+
+        if (faltantes.Count > 0)
+        {
+            Toast.Error("Estos artículos no existen o están inactivos en Artículos: "
+                        + string.Join(", ", faltantes.Distinct()));
+            return;
+        }
+
+        if (tipoIncorrecto.Count > 0)
+        {
+            Toast.Error("El tipo del artículo cambió en Artículos: "
+                        + string.Join(", ", tipoIncorrecto.Distinct()));
+            return;
+        }
+
+        _guardando = true;
+
+        try
+        {
+            if (editando || _acta.Id > 0)
+            {
+                await SaldoRepo.ActualizarAsync(_acta);
+                Toast.Exito("Acta actualizada.");
+            }
+            else
+            {
+                _acta.Anio = _acta.FechaCorte.Year;
+                _acta.Numero = await SaldoRepo.ObtenerSiguienteNumeroAsync(_acta.Anio);
+                _acta.Estado = _codigoInicial;
+
+                await SaldoRepo.CrearAsync(_acta);
+                Toast.Exito("Acta N° " + _siguienteNumero + " registrada en BORRADOR con " + _acta.Lineas.Count + " ítems.");
+            }
+
+            _mostrarFormulario = false;
+            _acta = new ActaAperturaDTO { FechaCorte = DateTime.Today, Estado = _codigoInicial };
+            editando = false;
+            _paginaDetalle = 1;
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(ex.Message);
+        }
+        finally
+        {
+            _guardando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task BuscarConDebounce()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new CancellationTokenSource();
+        var token = _debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(350, token);
+            if (token.IsCancellationRequested) return;
+            _paginaActual = 1;
+            await Cargar();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task LimpiarFiltro()
+    {
+        _filtroTexto = string.Empty;
+        _paginaActual = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task CambioPagina(int p) { _paginaActual = p; await Cargar(); StateHasChanged(); }
+    private async Task CambioTamano(int t) { _tamanoPagina = t; _paginaActual = 1; await Cargar(); StateHasChanged(); }
+}

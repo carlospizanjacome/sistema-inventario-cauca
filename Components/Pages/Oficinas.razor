@@ -1,0 +1,416 @@
+﻿@page "/oficinas"
+@rendermode InteractiveServer
+
+@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+
+@inject IOficinaRepository OficinaRepo
+@inject ToastService Toast
+@inject ConfirmService Confirm
+
+<PageTitle>Oficinas · Alcaldía de Popayán</PageTitle>
+
+<div class="page-container page-crud">
+
+    @if (!_mostrarFormulario)
+    {
+        <div class="page-header">
+            <div>
+                <h1><i class="bi bi-door-open"></i> Oficinas</h1>
+                <p class="subtitle">Oficinas por centro de costos</p>
+            </div>
+
+            <div class="header-actions">
+                <button class="btn-nuevo" @onclick="AbrirFormulario">
+                    <i class="bi bi-plus-lg"></i> Nueva Oficina
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (_mostrarFormulario)
+    {
+        <div class="card-form">
+            <div class="form-header">
+                <div class="form-header-left">
+                    <i class="bi bi-@(_editando ? "pencil-square" : "plus-circle")"></i>
+                    <span>@(_editando ? "Editar Oficina" : "Nueva Oficina")</span>
+                </div>
+
+                <div class="form-header-center">
+                    <i class="bi bi-door-open"></i>
+                    <div>
+                        <div class="form-header-title">Oficinas</div>
+                        <div class="form-header-subtitle">Registro de oficinas por centro de costos</div>
+                    </div>
+                </div>
+
+                <button class="btn-cerrar-form" @onclick="CerrarFormulario" title="Cerrar">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>Dependencia *</label>
+                    <div class="input-icon">
+                        <i class="bi bi-building"></i>
+                        <select class="form-control" @bind="_model.DependenciaId">
+                            <option value="">— Seleccione —</option>
+                            @foreach (var d in _dependencias)
+                            {
+                                <option value="@d.Id">@d.Nombre</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Nombre de la Oficina *</label>
+                    <div class="input-icon">
+                        <i class="bi bi-door-open"></i>
+                        <input class="form-control" maxlength="150"
+                               placeholder="Ej: Contabilidad"
+                               @bind="_model.Nombre" />
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Capacidad (Opcional)</label>
+                    <div class="input-icon">
+                        <i class="bi bi-people"></i>
+                        <input type="number" min="0" class="form-control" @bind="_model.Capacidad" />
+                    </div>
+                </div>
+
+                <div class="form-group checkbox-group">
+                    <label>
+                        <input type="checkbox" @bind="_model.Activo" />
+                        Activa
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
+                    <i class="bi bi-x-lg"></i> Cerrar
+                </button>
+                <button type="button" class="btn btn-save" @onclick="Guardar">
+                    <i class="bi @(_editando ? "bi-check-circle-fill" : "bi-save-fill")"></i>
+                    @(_editando ? "Actualizar" : "Guardar")
+                </button>
+            </div>
+        </div>
+    }
+
+    <div class="card-table">
+        <div class="filtros-tabla">
+            <div class="filtro-busqueda">
+                <i class="bi bi-search"></i>
+                <input type="text"
+                       placeholder="Buscar oficina por nombre…"
+                       @bind="_filtroTexto"
+                       @bind:event="oninput"
+                       @bind:after="BuscarConDebounce" />
+                @if (!string.IsNullOrEmpty(_filtroTexto))
+                {
+                    <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                }
+            </div>
+            <div class="filtro-info">
+                <span class="badge-total">
+                    <i class="bi bi-door-open"></i>
+                    <strong>@_total</strong> oficinas
+                </span>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table modern-table">
+                <thead>
+                    <tr>
+                        <th>Dependencia</th>
+                        <th>Oficina</th>
+                        <th style="width:130px;">Capacidad</th>
+                        <th style="width:120px;">Estado</th>
+                        <th class="text-center" style="width:130px;">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (_cargando)
+                    {
+                        <tr><td colspan="5" class="text-center py-3 text-muted">Cargando...</td></tr>
+                    }
+                    else if (_items.Count == 0)
+                    {
+                        <tr><td colspan="5" class="text-center py-3 text-muted">Sin oficinas para mostrar.</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var o in _items)
+                        {
+                            <tr class="table-row-hover" @key="o.Id">
+                                <td>@o.DependenciaNombre</td>
+                                <td>
+                                    <div class="table-cell-primary">
+                                        <strong>@o.Nombre</strong>
+                                    </div>
+                                </td>
+                                <td>@(o.Capacidad?.ToString() ?? "—")</td>
+                                <td>
+                                    <span class="badge @(o.Activo ? "badge-ok" : "badge-off")">
+                                        @(o.Activo ? "Activa" : "Inactiva")
+                                    </span>
+                                </td>
+                                <td class="text-center">
+                                    <div class="action-buttons">
+                                        <button class="btn-action btn-action-edit" @onclick="() => Editar(o)" title="Editar">
+                                            <i class="bi bi-pencil-fill"></i>
+                                        </button>
+                                        <button class="btn-action btn-action-delete"
+                                                @onclick="() => PedirCambioEstado(o)"
+                                                title="@(o.Activo ? "Inactivar" : "Activar")">
+                                            <i class="bi @(o.Activo ? "bi-slash-circle" : "bi-check-circle")"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (_total > 0)
+        {
+            <div class="paginador-container">
+                <div class="paginador-info">
+                    Mostrando
+                    <strong>@(((_pagina - 1) * _tamanoPagina) + 1)</strong>
+                    -
+                    <strong>@Math.Min(_pagina * _tamanoPagina, _total)</strong>
+                    de <strong>@_total</strong> registros
+                </div>
+
+                <div class="paginador-controles">
+                    <button class="pg-btn" @onclick="() => IrAPagina(1)" disabled="@(_pagina <= 1)" title="Primera">
+                        <i class="bi bi-chevron-double-left"></i>
+                    </button>
+                    <button class="pg-btn" @onclick="() => IrAPagina(_pagina - 1)" disabled="@(_pagina <= 1)" title="Anterior">
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <span class="pg-page">
+                        Página <strong>@_pagina</strong> de <strong>@TotalPaginas</strong>
+                    </span>
+                    <button class="pg-btn" @onclick="() => IrAPagina(_pagina + 1)" disabled="@(_pagina >= TotalPaginas)" title="Siguiente">
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                    <button class="pg-btn" @onclick="() => IrAPagina(TotalPaginas)" disabled="@(_pagina >= TotalPaginas)" title="Última">
+                        <i class="bi bi-chevron-double-right"></i>
+                    </button>
+                </div>
+
+                <div class="paginador-size">
+                    <label>Mostrar:</label>
+                    <select value="@_tamanoPagina" @onchange="CambioTamano">
+                        <option value="10">10</option>
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<OficinaDTO> _items = new();
+    private List<DependenciaComboDTO> _dependencias = new();
+
+    private string _filtroTexto = string.Empty;
+    private int _pagina = 1;
+    private int _tamanoPagina = 25;
+    private int _total;
+    private bool _cargando;
+    private CancellationTokenSource? _debounceCts;
+
+    private bool _mostrarFormulario;
+    private bool _editando;
+    private OficinaDTO _model = new();
+
+    private int TotalPaginas => _total <= 0 ? 1 : (int)Math.Ceiling(_total / (double)_tamanoPagina);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _dependencias = await OficinaRepo.ObtenerDependenciasAsync();
+        await Cargar();
+    }
+
+    private async Task Cargar()
+    {
+        _cargando = true;
+        try
+        {
+            var r = await OficinaRepo.ObtenerTodasAsync(new FiltroOficinaDTO
+            {
+                Busqueda = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
+                Pagina = _pagina,
+                TamanoPagina = _tamanoPagina
+            });
+
+            _items = r.Items.ToList();
+            _total = r.TotalRegistros;
+        }
+        catch (Exception ex)
+        {
+            Toast.Error("Error al cargar: " + ex.Message);
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+
+    private async Task BuscarConDebounce()
+    {
+        _debounceCts?.Cancel();
+        _debounceCts = new CancellationTokenSource();
+        var token = _debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(350, token);
+            if (token.IsCancellationRequested) return;
+
+            _pagina = 1;
+            await Cargar();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task LimpiarFiltro()
+    {
+        _filtroTexto = string.Empty;
+        _pagina = 1;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task IrAPagina(int nueva)
+    {
+        if (nueva < 1 || nueva > TotalPaginas) return;
+        _pagina = nueva;
+        await Cargar();
+        StateHasChanged();
+    }
+
+    private async Task CambioTamano(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var t) && t > 0)
+        {
+            _tamanoPagina = t;
+            _pagina = 1;
+            await Cargar();
+            StateHasChanged();
+        }
+    }
+
+    private void AbrirFormulario()
+    {
+        _editando = false;
+        _model = new OficinaDTO { Activo = true };
+        _mostrarFormulario = true;
+    }
+
+    private void Editar(OficinaDTO o)
+    {
+        _editando = true;
+        _model = new OficinaDTO
+        {
+            Id = o.Id,
+            DependenciaId = o.DependenciaId,
+            Nombre = o.Nombre,
+            Capacidad = o.Capacidad,
+            Activo = o.Activo
+        };
+        _mostrarFormulario = true;
+    }
+
+    private void CerrarFormulario()
+    {
+        _mostrarFormulario = false;
+        _model = new OficinaDTO();
+        StateHasChanged();
+    }
+
+    private async Task Guardar()
+    {
+        if (_model.DependenciaId is null or 0)
+        {
+            Toast.Warning("Seleccione el centro de costos.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_model.Nombre))
+        {
+            Toast.Warning("Escriba el nombre de la oficina.");
+            return;
+        }
+
+        var duplicado = await OficinaRepo.ExisteNombreAsync(
+            _model.DependenciaId!.Value,
+            _model.Nombre,
+            _editando ? _model.Id : null);
+
+        if (duplicado)
+        {
+            Toast.Warning("Ya existe una oficina con ese nombre en el centro de costos seleccionado.");
+            return;
+        }
+
+        try
+        {
+            if (_editando)
+            {
+                await OficinaRepo.ActualizarAsync(_model);
+                Toast.Exito("Oficina actualizada.");
+            }
+            else
+            {
+                await OficinaRepo.CrearAsync(_model);
+                Toast.Exito("Oficina creada.");
+            }
+
+            CerrarFormulario();
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error("Error: " + ex.Message);
+        }
+    }
+
+    private async Task PedirCambioEstado(OficinaDTO o)
+    {
+        var ok = await Confirm.Peligroso(o.Activo
+            ? $"¿Inactivar la oficina '{o.Nombre}'?"
+            : $"¿Activar la oficina '{o.Nombre}'?");
+        if (!ok) return;
+
+        try
+        {
+            await OficinaRepo.CambiarEstadoAsync(o.Id, !o.Activo);
+            Toast.Exito(o.Activo ? "Oficina inactivada." : "Oficina activada.");
+            await Cargar();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error("Error: " + ex.Message);
+        }
+    }
+}

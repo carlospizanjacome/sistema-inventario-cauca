@@ -26,11 +26,16 @@ public interface IKardexRepository
         int tamano = 25,
         string? filtroTexto = null,
         int? bienId = null,
-        string? tipoMovimiento = null); // 🆕 Nuevo filtro
+        string? tipoMovimiento = null,
+        DateTime? fechaDesde = null,
+        DateTime? fechaHasta = null);
 
     Task<IEnumerable<MovimientoConsumoDTO>> ObtenerMovimientosAsync(int? bienId = null);
     Task<IEnumerable<MovimientoConsumoDTO>> ObtenerKardexAsync(int bienId);
     Task<int> RegistrarMovimientoAsync(MovimientoConsumoDTO dto);
+
+    // ── Reporte mensual de Kárdex ──
+    Task<List<KardexReporteDTO>> ObtenerReporteAsync(DateTime desde, DateTime hasta, int? bienId = null);
 
     // ── Alertas ──
     Task<IEnumerable<BienConsumoDTO>> ObtenerBajoStockMinimoAsync();

@@ -610,3 +610,172 @@
         -moz-appearance: textfield !important;
         appearance: textfield !important;
     }
+
+/* ─── Pestañas del modal Artículos / Proveedor ─── */
+.sol-modal-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 20px;
+    border-bottom: 1px solid #E3E7EC;
+}
+
+    .sol-modal-tabs .sol-tab {
+        border: none;
+        background: none;
+        padding: 10px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #6B7684;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+        .sol-modal-tabs .sol-tab:hover {
+            color: #1B3A5C;
+        }
+
+        .sol-modal-tabs .sol-tab.active {
+            color: #1B3A5C;
+            border-bottom-color: #1B3A5C;
+        }
+
+.sol-prov-wrap {
+    position: relative;
+}
+
+.sol-prov-dropdown {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: #fff;
+    border: 1px solid #E3E7EC;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(27,58,92,.14);
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.sol-prov-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 12px;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid #F1F4F8;
+    text-align: left;
+    font-size: 13px;
+    color: #1F2933;
+    cursor: pointer;
+}
+
+    .sol-prov-item:last-child {
+        border-bottom: 0;
+    }
+
+    .sol-prov-item:hover {
+        background: #EEF2F7;
+    }
+
+.sol-prov-nombre {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sol-prov-nit {
+    color: #6B7684;
+    white-space: nowrap;
+}
+
+/* ─── Botón Imprimir PDF ─── */
+.sol-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.sol-btn-pdf {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #B03A2E;
+    color: #fff;
+    border: 1px solid #B03A2E;
+    border-radius: 9px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(176, 58, 46, .20);
+    transition: background .15s, box-shadow .15s, transform .05s;
+}
+
+    .sol-btn-pdf:hover:not(:disabled) {
+        background: #94312A;
+        border-color: #94312A;
+        box-shadow: 0 4px 12px rgba(176, 58, 46, .28);
+    }
+
+    .sol-btn-pdf:active:not(:disabled) {
+        transform: translateY(1px);
+    }
+
+    .sol-btn-pdf:disabled {
+        background: #E9EDF2;
+        border-color: #E3E7EC;
+        color: #9AA5B1;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+
+    .sol-btn-pdf i {
+        font-size: 15px;
+    }
+
+/* Botón Importar XLS / CSV — estilo institucional sobrio */
+.btn-import-xls {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    height: 38px;
+    padding: 0 1rem;
+    border: 1px solid #1f7a4d;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1f7a4d;
+    font-family: inherit;
+    font-size: .86rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+
+    .btn-import-xls .ico-xls {
+        flex: 0 0 auto;
+    }
+
+    .btn-import-xls:hover {
+        background: #1f7a4d;
+        color: #ffffff;
+        box-shadow: 0 3px 10px rgba(31, 122, 77, .22);
+    }
+
+    .btn-import-xls:active {
+        transform: translateY(1px);
+    }
+
+    .btn-import-xls:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(31, 122, 77, .25);
+    }

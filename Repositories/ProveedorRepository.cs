@@ -15,34 +15,18 @@ public class ProveedorRepository : IProveedorRepository
             ?? throw new InvalidOperationException("Falta DefaultConnection.");
 
     private const string BaseSelect = @"
-        SELECT p.id, p.codigo, p.nit, p.dv, p.nombre,
-               p.tipo_identificacion AS TipoIdentificacion, p.tipo_persona AS TipoPersona,
-               p.apellido1 AS Apellido1, p.apellido2 AS Apellido2,
-               p.nombre1 AS Nombre1, p.nombre2 AS Nombre2, p.nombres AS Nombres,
-               p.direccion, p.telefono, p.email, p.contacto, p.observaciones, p.activo,
-               p.fax AS Fax, p.celular AS Celular, p.web AS Web,
-               p.aeropuerto AS Aeropuerto, p.actividad_economica AS ActividadEconomica,
-               p.cargo_contacto AS CargoContacto,
-               p.pais_id AS PaisId, p.departamento_id AS DepartamentoId, p.ciudad_id AS CiudadId,
-               p.dependencia_id AS DependenciaId,
-               pa.nombre AS PaisNombre, de.nombre AS DepartamentoNombre, ci.nombre AS CiudadNombre,
-               dp.nombre AS DependenciaNombre,
-               p.tipo_tercero AS TipoTercero,
-               p.responsable_iva AS ResponsableIva,
-               p.autorretenedor_renta AS AutorretenedorRenta,
-               p.autorretenedor_ica AS AutorretenedorIca,
-               p.autorretenedor_iva AS AutorretenedorIva,
-               p.gran_contribuyente AS GranContribuyente,
-               p.retiene_ica AS RetieneIca,
-               p.numero_autorretenedor AS NumeroAutorretenedor,
-               p.tipo_vinculo AS TipoVinculo, p.tipo_regimen AS TipoRegimen,
-               p.codigo_contraloria AS CodigoContraloria,
-               p.clasificacion_proveedor AS ClasificacionProveedor
-        FROM proveedores p
-        LEFT JOIN paises        pa ON pa.id = p.pais_id
-        LEFT JOIN departamentos de ON de.id = p.departamento_id
-        LEFT JOIN ciudades      ci ON ci.id = p.ciudad_id
-        LEFT JOIN dependencias  dp ON dp.id = p.dependencia_id";
+        SELECT p.id, p.codigo,
+               p.tipo_identificacion AS TipoIdentificacion,
+               p.nit, p.dv, p.nombre,
+               p.fecha_constitucion AS FechaConstitucion,
+               p.representante_legal AS RepresentanteLegal,
+               p.direccion, p.telefono, p.ciudad, p.web, p.email,
+               p.forma_pago AS FormaPago,
+               p.banco,
+               p.cuenta_bancaria AS CuentaBancaria,
+               p.contacto, p.activo,
+               p.created_at AS CreatedAt, p.updated_at AS UpdatedAt
+        FROM proveedores p";
 
     public async Task<IEnumerable<ProveedorDTO>> ObtenerTodosAsync()
     {
@@ -61,25 +45,13 @@ public class ProveedorRepository : IProveedorRepository
     {
         const string sql = @"
             INSERT INTO proveedores
-                (codigo, nit, dv, nombre, tipo_identificacion, tipo_persona,
-                 apellido1, apellido2, nombre1, nombre2, nombres,
-                 pais_id, departamento_id, ciudad_id, direccion, aeropuerto,
-                 telefono, fax, celular, email, web, contacto, cargo_contacto,
-                 actividad_economica, dependencia_id, tipo_tercero,
-                 responsable_iva, autorretenedor_renta, autorretenedor_ica, autorretenedor_iva,
-                 gran_contribuyente, retiene_ica, numero_autorretenedor,
-                 tipo_vinculo, tipo_regimen, codigo_contraloria, clasificacion_proveedor,
-                 observaciones, activo)
+                (codigo, tipo_identificacion, nit, dv, nombre, fecha_constitucion,
+                 representante_legal, direccion, telefono, ciudad, web, email,
+                 forma_pago, banco, cuenta_bancaria, contacto, activo)
             VALUES
-                (@Codigo, @Nit, @Dv, @Nombre, @TipoIdentificacion, @TipoPersona,
-                 @Apellido1, @Apellido2, @Nombre1, @Nombre2, @Nombres,
-                 @PaisId, @DepartamentoId, @CiudadId, @Direccion, @Aeropuerto,
-                 @Telefono, @Fax, @Celular, @Email, @Web, @Contacto, @CargoContacto,
-                 @ActividadEconomica, @DependenciaId, @TipoTercero,
-                 @ResponsableIva, @AutorretenedorRenta, @AutorretenedorIca, @AutorretenedorIva,
-                 @GranContribuyente, @RetieneIca, @NumeroAutorretenedor,
-                 @TipoVinculo, @TipoRegimen, @CodigoContraloria, @ClasificacionProveedor,
-                 @Observaciones, @Activo)
+                (@Codigo, @TipoIdentificacion, @Nit, @Dv, @Nombre, @FechaConstitucion,
+                 @RepresentanteLegal, @Direccion, @Telefono, @Ciudad, @Web, @Email,
+                 @FormaPago, @Banco, @CuentaBancaria, @Contacto, @Activo)
             RETURNING id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -90,24 +62,16 @@ public class ProveedorRepository : IProveedorRepository
     {
         const string sql = @"
             UPDATE proveedores SET
-                codigo = @Codigo, nit = @Nit, dv = @Dv, nombre = @Nombre,
-                tipo_identificacion = @TipoIdentificacion, tipo_persona = @TipoPersona,
-                apellido1 = @Apellido1, apellido2 = @Apellido2,
-                nombre1 = @Nombre1, nombre2 = @Nombre2, nombres = @Nombres,
-                pais_id = @PaisId, departamento_id = @DepartamentoId, ciudad_id = @CiudadId,
-                direccion = @Direccion, aeropuerto = @Aeropuerto,
-                telefono = @Telefono, fax = @Fax, celular = @Celular, email = @Email, web = @Web,
-                contacto = @Contacto, cargo_contacto = @CargoContacto,
-                actividad_economica = @ActividadEconomica, dependencia_id = @DependenciaId,
-                tipo_tercero = @TipoTercero,
-                responsable_iva = @ResponsableIva, autorretenedor_renta = @AutorretenedorRenta,
-                autorretenedor_ica = @AutorretenedorIca, autorretenedor_iva = @AutorretenedorIva,
-                gran_contribuyente = @GranContribuyente, retiene_ica = @RetieneIca,
-                numero_autorretenedor = @NumeroAutorretenedor,
-                tipo_vinculo = @TipoVinculo, tipo_regimen = @TipoRegimen,
-                codigo_contraloria = @CodigoContraloria,
-                clasificacion_proveedor = @ClasificacionProveedor,
-                observaciones = @Observaciones, activo = @Activo, updated_at = NOW()
+                codigo = @Codigo,
+                tipo_identificacion = @TipoIdentificacion,
+                nit = @Nit, dv = @Dv, nombre = @Nombre,
+                fecha_constitucion = @FechaConstitucion,
+                representante_legal = @RepresentanteLegal,
+                direccion = @Direccion, telefono = @Telefono,
+                ciudad = @Ciudad, web = @Web, email = @Email,
+                forma_pago = @FormaPago, banco = @Banco,
+                cuenta_bancaria = @CuentaBancaria, contacto = @Contacto,
+                activo = @Activo, updated_at = NOW()
             WHERE id = @Id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -157,7 +121,8 @@ public class ProveedorRepository : IProveedorRepository
         if (!string.IsNullOrWhiteSpace(filtroTexto))
         {
             where = @" WHERE (p.nit ILIKE @Buscar OR p.nombre ILIKE @Buscar
-                              OR p.email ILIKE @Buscar OR p.contacto ILIKE @Buscar)";
+                              OR p.email ILIKE @Buscar OR p.contacto ILIKE @Buscar
+                              OR p.ciudad ILIKE @Buscar)";
         }
 
         var sqlCount = "SELECT COUNT(*) FROM proveedores p" + where + ";";
@@ -183,28 +148,19 @@ public class ProveedorRepository : IProveedorRepository
         };
     }
 
-    public async Task<IEnumerable<ItemCatalogoDTO>> ObtenerPaisesAsync()
+    // ── Catálogo de ciudades ──
+    public async Task<IEnumerable<ItemCatalogoDTO>> ObtenerTodasLasCiudadesAsync()
     {
-        using var cn = new NpgsqlConnection(_cs);
-        return await cn.QueryAsync<ItemCatalogoDTO>(
-            "SELECT id, nombre, codigo FROM paises WHERE activo = TRUE ORDER BY nombre;");
-    }
+        const string sql = @"
+            SELECT MIN(id)     AS id,
+                   nombre,
+                   MIN(codigo) AS codigo
+            FROM ciudades
+            WHERE activo = TRUE
+            GROUP BY nombre
+            ORDER BY nombre;";
 
-    public async Task<IEnumerable<ItemCatalogoDTO>> ObtenerDepartamentosAsync(int paisId)
-    {
         using var cn = new NpgsqlConnection(_cs);
-        return await cn.QueryAsync<ItemCatalogoDTO>(
-            "SELECT id, nombre, codigo, pais_id AS PadreId FROM departamentos " +
-            "WHERE pais_id = @PaisId AND activo = TRUE ORDER BY nombre;",
-            new { PaisId = paisId });
-    }
-
-    public async Task<IEnumerable<ItemCatalogoDTO>> ObtenerCiudadesAsync(int departamentoId)
-    {
-        using var cn = new NpgsqlConnection(_cs);
-        return await cn.QueryAsync<ItemCatalogoDTO>(
-            "SELECT id, nombre, codigo, departamento_id AS PadreId FROM ciudades " +
-            "WHERE departamento_id = @DepartamentoId AND activo = TRUE ORDER BY nombre;",
-            new { DepartamentoId = departamentoId });
+        return await cn.QueryAsync<ItemCatalogoDTO>(sql);
     }
 }

@@ -1,0 +1,64 @@
+/* CSS for Proveedores component */
+.pv-form-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 16px;
+    align-items: start;
+}
+
+    .pv-form-grid .form-group {
+        margin-bottom: 0;
+        min-width: 0;
+    }
+
+        .pv-form-grid .form-group > label {
+            display: block;
+            font-size: .78rem;
+            font-weight: 600;
+            color: #4A5563;
+            margin-bottom: 6px;
+        }
+
+    .pv-form-grid .input-icon {
+        width: 100%;
+    }
+
+.pv-span-1 {
+    grid-column: span 1;
+}
+
+.pv-span-2 {
+    grid-column: span 2;
+}
+
+.pv-span-3 {
+    grid-column: span 3;
+}
+
+.pv-span-4 {
+    grid-column: span 4;
+}
+
+@media (max-width: 1200px) {
+    .pv-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pv-span-3,
+    .pv-span-4 {
+        grid-column: span 2;
+    }
+}
+
+@media (max-width: 700px) {
+    .pv-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .pv-span-1,
+    .pv-span-2,
+    .pv-span-3,
+    .pv-span-4 {
+        grid-column: span 1;
+    }
+}

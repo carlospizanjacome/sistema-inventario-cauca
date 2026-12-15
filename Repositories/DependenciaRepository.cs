@@ -19,9 +19,9 @@ public class DependenciaRepository : IDependenciaRepository
         _sesion = sesion;
     }
 
-    // ✅ CORREGIDO: Sin latitud, sin longitud, con tabla dependencias
+    // ✅ Incluye codigo (varchar(10))
     private const string BaseSelect = @"
-        SELECT s.id, s.institucion_id AS InstitucionId, s.nombre, s.direccion, s.telefono,
+        SELECT s.id, s.codigo, s.institucion_id AS InstitucionId, s.nombre, s.direccion, s.telefono,
                s.tipo, s.activo,
                s.created_at AS CreatedAt,
                i.nombre AS InstitucionNombre
@@ -74,7 +74,7 @@ public class DependenciaRepository : IDependenciaRepository
         return await cn.QueryFirstOrDefaultAsync<DependenciaDTO>(sql, parametros);
     }
 
-    // ✅ CORREGIDO: Tabla dependencias, sin lat/long
+    // ✅ Incluye codigo
     public async Task<int> CrearAsync(DependenciaDTO dto)
     {
         if (!_sesion.VeTodasLasDependencias)
@@ -88,15 +88,15 @@ public class DependenciaRepository : IDependenciaRepository
         }
 
         const string sql = @"
-            INSERT INTO dependencias (institucion_id, nombre, direccion, telefono, tipo, activo)
-            VALUES (@InstitucionId, @Nombre, @Direccion, @Telefono, @Tipo, @Activo)
+            INSERT INTO dependencias (codigo, institucion_id, nombre, direccion, telefono, tipo, activo)
+            VALUES (@Codigo, @InstitucionId, @Nombre, @Direccion, @Telefono, @Tipo, @Activo)
             RETURNING id;";
 
         using var cn = new NpgsqlConnection(_cs);
         return await cn.ExecuteScalarAsync<int>(sql, dto);
     }
 
-    // ✅ CORREGIDO: Tabla dependencias, sin lat/long
+    // ✅ Incluye codigo
     public async Task<bool> ActualizarAsync(DependenciaDTO dto)
     {
         if (!_sesion.VeTodasLasDependencias)
@@ -111,7 +111,8 @@ public class DependenciaRepository : IDependenciaRepository
 
         const string sql = @"
             UPDATE dependencias
-            SET institucion_id = @InstitucionId,
+            SET codigo         = @Codigo,
+                institucion_id = @InstitucionId,
                 nombre         = @Nombre,
                 direccion      = @Direccion,
                 telefono       = @Telefono,
@@ -124,6 +125,7 @@ public class DependenciaRepository : IDependenciaRepository
         return await cn.ExecuteAsync(sql, new
         {
             dto.Id,
+            dto.Codigo,
             dto.InstitucionId,
             dto.Nombre,
             dto.Direccion,
@@ -133,8 +135,6 @@ public class DependenciaRepository : IDependenciaRepository
             EsSuperAdmin = _sesion.EsSuperAdmin
         }) > 0;
     }
-
-    // ❌ ELIMINADO: ActualizarCoordenadasAsync ya no existe (las coordenadas son solo para ubicaciones)
 
     // ✅ CORREGIDO: Tabla dependencias
     public async Task<bool> EliminarAsync(int id)

@@ -23,10 +23,10 @@ public class ArchivoAdjuntoDTO
 }
 
 /// <summary>
-/// Gestiona archivos adjuntos (PDFs, imágenes) en el sistema de archivos
-/// y su metadata en la tabla archivos_adjuntos.
-/// AHORA usa las columnas FK reales (entrada_id, salida_id, traslado_id, etc.)
-/// en lugar del patrón polimórfico viejo (entidad_tipo, entidad_id).
+/// Gestiona archivos adjuntos (PDFs, imágenes).
+/// Guarda el contenido en la BD (columna bytea `contenido`) para que no dependa
+/// del disco del servidor al publicar. Mantiene compatibilidad de lectura con
+/// archivos viejos guardados en disco (ruta_almacen).
 /// </summary>
 public class ArchivoService
 {
@@ -67,8 +67,9 @@ public class ArchivoService
         "prestamo" => "prestamo_id",
         "garantia" => "garantia_id",
         "toma_fisica" => "toma_fisica_id",
+        "solicitud" => "solicitud_id",
         _ => throw new ArgumentException($"Tipo de entidad no soportado: '{entidadTipo}'. " +
-            "Los válidos son: entrada, salida, traslado, mantenimiento, prestamo, garantia, toma_fisica.")
+            "Los válidos son: entrada, salida, traslado, mantenimiento, prestamo, garantia, toma_fisica, solicitud.")
     };
 
     /// <summary>
@@ -80,7 +81,7 @@ public class ArchivoService
             return (false, "El archivo está vacío.");
 
         if (tamano > TamanoMaximoBytes)
-            return (false, $"El archivo excede el tamaño máximo de 10 MB.");
+            return (false, "El archivo excede el tamaño máximo de 10 MB.");
 
         if (!string.IsNullOrWhiteSpace(mimeType) && !MimesPermitidos.Contains(mimeType))
             return (false, "Solo se permiten archivos PDF, JPG o PNG.");
@@ -96,7 +97,7 @@ public class ArchivoService
     }
 
     /// <summary>
-    /// Guarda un archivo físico + metadata en BD.
+    /// Guarda el archivo en la BD (bytea) + metadata.
     /// </summary>
     public async Task<int> GuardarAsync(
         Stream contenido,
@@ -105,52 +106,40 @@ public class ArchivoService
         string entidadTipo,
         int entidadId)
     {
-        // Validar tipo de entidad
         var columnaFk = MapearColumnaFk(entidadTipo);
 
-        // Generar nombre único
-        var extension = Path.GetExtension(nombreOriginal);
-        var nombreUnico = $"{Guid.NewGuid():N}{extension}";
-
-        // Subcarpeta por entidad_tipo (ej: entrada, salida)
-        var subCarpeta = Path.Combine(_carpetaBase, entidadTipo);
-        if (!Directory.Exists(subCarpeta))
-            Directory.CreateDirectory(subCarpeta);
-
-        var rutaFisica = Path.Combine(subCarpeta, nombreUnico);
-        var rutaRelativa = $"/uploads/{entidadTipo}/{nombreUnico}";
-
-        // Guardar archivo físico
-        using (var fs = new FileStream(rutaFisica, FileMode.Create))
+        byte[] bytes;
+        await using (var ms = new MemoryStream())
         {
-            await contenido.CopyToAsync(fs);
+            await contenido.CopyToAsync(ms);
+            bytes = ms.ToArray();
         }
 
-        var info = new FileInfo(rutaFisica);
+        if (bytes.LongLength > TamanoMaximoBytes)
+            throw new InvalidOperationException("El archivo excede el tamaño máximo de 10 MB.");
 
-        // Guardar metadata en BD usando la columna FK correcta
-        using var cn = _factory.CrearConexion();
         var sql = $@"
             INSERT INTO archivos_adjuntos
                 ({columnaFk}, nombre_original, ruta_almacen,
-                 mime_type, tamano_bytes)
+                 mime_type, tamano_bytes, contenido)
             VALUES
-                (@EntidadId, @NombreOriginal, @Ruta,
-                 @MimeType, @TamanoBytes)
+                (@EntidadId, @NombreOriginal, NULL,
+                 @MimeType, @TamanoBytes, @Contenido)
             RETURNING id;";
 
+        using var cn = _factory.CrearConexion();
         return await cn.ExecuteScalarAsync<int>(sql, new
         {
             EntidadId = entidadId,
             NombreOriginal = nombreOriginal,
-            Ruta = rutaRelativa,
             MimeType = mimeType,
-            TamanoBytes = info.Length
+            TamanoBytes = bytes.LongLength,
+            Contenido = bytes
         });
     }
 
     /// <summary>
-    /// Lista los adjuntos de una entidad.
+    /// Lista los adjuntos de una entidad (solo metadata, nunca el bytea).
     /// </summary>
     public async Task<IEnumerable<ArchivoAdjuntoDTO>> ObtenerAsync(
         string entidadTipo, int entidadId)
@@ -158,12 +147,12 @@ public class ArchivoService
         var columnaFk = MapearColumnaFk(entidadTipo);
 
         var sql = $@"
-            SELECT id, 
-                   @EntidadTipo AS EntidadTipo, 
+            SELECT id,
+                   @EntidadTipo AS EntidadTipo,
                    {columnaFk} AS EntidadId,
-                   nombre_original AS NombreOriginal, 
-                   ruta_almacen AS RutaAlmacen,
-                   mime_type AS MimeType, 
+                   nombre_original AS NombreOriginal,
+                   COALESCE(ruta_almacen, '') AS RutaAlmacen,
+                   mime_type AS MimeType,
                    tamano_bytes AS TamanoBytes,
                    created_at AS CreatedAt
             FROM archivos_adjuntos
@@ -176,54 +165,71 @@ public class ArchivoService
     }
 
     /// <summary>
-    /// Elimina un adjunto (físico + BD).
+    /// Elimina un adjunto (BD + archivo físico si venía del modo viejo).
     /// </summary>
     public async Task<bool> EliminarAsync(int id)
     {
-        // Buscar
-        const string sqlGet = @"SELECT ruta_almacen FROM archivos_adjuntos WHERE id = @Id;";
         using var cn = _factory.CrearConexion();
+
+        const string sqlGet = @"SELECT ruta_almacen FROM archivos_adjuntos WHERE id = @Id;";
         var rutaRelativa = await cn.ExecuteScalarAsync<string?>(sqlGet, new { Id = id });
-        if (rutaRelativa is null) return false;
 
-        // Borrar archivo físico
-        var rutaFisica = Path.Combine(_carpetaBase,
-            rutaRelativa.Replace("/uploads/", "").Replace("/", Path.DirectorySeparatorChar.ToString()));
-
-        if (File.Exists(rutaFisica))
+        if (!string.IsNullOrEmpty(rutaRelativa))
         {
-            try { File.Delete(rutaFisica); }
-            catch { /* ignorar si está en uso */ }
+            var rutaFisica = Path.Combine(_carpetaBase,
+                rutaRelativa.Replace("/uploads/", "")
+                            .Replace("/", Path.DirectorySeparatorChar.ToString()));
+
+            if (File.Exists(rutaFisica))
+            {
+                try { File.Delete(rutaFisica); }
+                catch { /* ignorar si está en uso */ }
+            }
         }
 
-        // Borrar BD
         const string sqlDel = @"DELETE FROM archivos_adjuntos WHERE id = @Id;";
         return await cn.ExecuteAsync(sqlDel, new { Id = id }) > 0;
     }
 
     /// <summary>
     /// Lee el contenido de un archivo para descargarlo.
+    /// Prioriza el bytea de la BD; si no hay, cae al disco (compatibilidad).
     /// </summary>
     public async Task<(byte[] Bytes, string Nombre, string Mime)?> LeerAsync(int id)
     {
         const string sql = @"
-            SELECT nombre_original AS Nombre, ruta_almacen AS Ruta,
-                   mime_type AS Mime
-            FROM archivos_adjuntos WHERE id = @Id;";
+            SELECT nombre_original AS Nombre,
+                   mime_type       AS Mime,
+                   contenido       AS Contenido,
+                   ruta_almacen    AS Ruta
+            FROM archivos_adjuntos
+            WHERE id = @Id;";
 
         using var cn = _factory.CrearConexion();
-        var row = await cn.QueryFirstOrDefaultAsync<(string Nombre, string Ruta, string? Mime)>(
-            sql, new { Id = id });
+        var row = await cn.QueryFirstOrDefaultAsync<AdjuntoRow>(sql, new { Id = id });
+        if (row is null) return null;
+
+        if (row.Contenido is not null && row.Contenido.Length > 0)
+            return (row.Contenido, row.Nombre, row.Mime ?? "application/octet-stream");
 
         if (string.IsNullOrEmpty(row.Ruta)) return null;
 
         var rutaFisica = Path.Combine(_carpetaBase,
-            row.Ruta.Replace("/uploads/", "").Replace("/", Path.DirectorySeparatorChar.ToString()));
+            row.Ruta.Replace("/uploads/", "")
+                    .Replace("/", Path.DirectorySeparatorChar.ToString()));
 
         if (!File.Exists(rutaFisica)) return null;
 
         var bytes = await File.ReadAllBytesAsync(rutaFisica);
         return (bytes, row.Nombre, row.Mime ?? "application/octet-stream");
+    }
+
+    private sealed class AdjuntoRow
+    {
+        public string Nombre { get; set; } = "";
+        public string? Mime { get; set; }
+        public byte[]? Contenido { get; set; }
+        public string? Ruta { get; set; }
     }
 }
 

@@ -522,4 +522,506 @@
     border-radius: 999px;
 }
 
+/* ═══════════════════════════════════════════════════════════
+   GRILLA ESTILO EXCEL (detalle de solicitud)
+   ═══════════════════════════════════════════════════════════ */
+.tabla-excel {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .82rem;
+}
+
+    .tabla-excel thead th {
+        background: #EEF2F6;
+        border: 1px solid #CBD3DC;
+        padding: 6px 8px;
+        font-size: .70rem;
+        font-weight: 700;
+        letter-spacing: .4px;
+        color: #445264;
+        text-align: left;
+        white-space: nowrap;
+    }
+
+    .tabla-excel tbody td {
+        border: 1px solid #E3E7EC;
+        padding: 2px 4px;
+        vertical-align: middle;
+        height: 34px;
+        background: #FFFFFF;
+        color: #253544;
+    }
+
+    .tabla-excel tbody tr:nth-child(even) td {
+        background: #FBFCFD;
+    }
+
+    .tabla-excel tbody tr:hover td {
+        background: #F4F8FC;
+    }
+
+    .tabla-excel tbody td.text-end {
+        padding-right: 8px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        color: #1B3A5C;
+    }
+
+    .tabla-excel tbody td.text-center {
+        text-align: center;
+    }
+
+.sol-input-celda {
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    padding: 2px 6px;
+    font-size: .82rem;
+    color: #253544;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+}
+
+    .sol-input-celda:focus {
+        background: #FFFFFF;
+        border-color: #1B3A5C;
+        box-shadow: 0 0 0 2px rgba(27, 58, 92, .12);
+        outline: none;
+    }
+
+.tabla-excel .sol-input-cant {
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    padding: 2px 6px;
+    font-size: .82rem;
+    text-align: right;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+}
+
+    .tabla-excel .sol-input-cant:focus {
+        background: #FFFFFF;
+        border-color: #1B3A5C;
+        box-shadow: 0 0 0 2px rgba(27, 58, 92, .12);
+        outline: none;
+    }
+
+.tabla-excel .btn-icon.danger {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    line-height: 1;
+}
+
+/* ═══ Botón Imprimir PDF (cabecera del formulario) ═══ */
+.sol-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sol-btn-pdf {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #0F6E8C;
+    color: #FFFFFF;
+    border: 1px solid #0F6E8C;
+    border-radius: 9px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(15, 110, 140, .20);
+    transition: background .15s, box-shadow .15s;
+}
+
+    .sol-btn-pdf:hover {
+        background: #0C5A73;
+        border-color: #0C5A73;
+        box-shadow: 0 4px 12px rgba(15, 110, 140, .28);
+    }
+
+    .sol-btn-pdf:active {
+        transform: translateY(1px);
+    }
+
+/* ═══ Modal Agregar Artículos ═══ */
+.solm-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, .55);
+    z-index: 1050;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 16px;
+    overflow: auto;
+}
+
+.solm-modal {
+    background: #fff;
+    width: 100%;
+    max-width: 1000px;
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .28);
+    overflow: hidden;
+}
+
+.solm-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 16px 20px;
+    border-bottom: 1px solid #EDF1F5;
+    background: #FBFCFD;
+}
+
+    .solm-header h3 {
+        margin: 0;
+        font-size: 17px;
+        color: #1B3A5C;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .solm-header small {
+        color: #6B7684;
+        font-size: 12px;
+        line-height: 1.45;
+    }
+
+.solm-close {
+    border: 0;
+    background: none;
+    font-size: 18px;
+    color: #6B7684;
+    cursor: pointer;
+}
+
+.solm-body {
+    padding: 14px 20px;
+}
+
+.solm-toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.solm-search {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #D9DEE5;
+    border-radius: 9px;
+    padding: 0 10px;
+    background: #fff;
+}
+
+    .solm-search input {
+        border: 0;
+        outline: 0;
+        padding: 9px 0;
+        width: 100%;
+        font-size: 13px;
+        background: transparent;
+    }
+
+.solm-toolbar select {
+    border: 1px solid #D9DEE5;
+    border-radius: 9px;
+    padding: 9px 10px;
+    font-size: 13px;
+    background: #fff;
+}
+
+.solm-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+    .solm-tabla th {
+        background: #F3F6FA;
+        color: #1B3A5C;
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: .02em;
+        padding: 8px;
+        text-align: left;
+        border-bottom: 1px solid #E3E7EC;
+    }
+
+    .solm-tabla td {
+        padding: 7px 8px;
+        border-bottom: 1px solid #F1F4F8;
+    }
+
+    .solm-tabla tbody tr:hover {
+        background: #F8FAFC;
+    }
+
+.solm-cant {
+    width: 70px;
+    padding: 4px 6px;
+    border: 1px solid #D9DEE5;
+    border-radius: 7px;
+    text-align: center;
+    font-size: 13px;
+}
+
+.solm-pager {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    font-size: 13px;
+    color: #4B5563;
+}
+
+    .solm-pager button {
+        border: 1px solid #D9DEE5;
+        background: #fff;
+        border-radius: 8px;
+        padding: 6px 12px;
+        cursor: pointer;
+        font-size: 13px;
+    }
+
+        .solm-pager button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+.solm-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid #EDF1F5;
+    background: #FBFCFD;
+}
+
+/* ═══ Modal con pestañas (Artículos / Funcionarios) ═══ */
+.solm-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, .55);
+    z-index: 2000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 16px;
+    overflow: auto;
+}
+
+.solm-modal {
+    background: #fff;
+    width: 100%;
+    max-width: 1000px;
+    border-radius: 14px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .28);
+    overflow: hidden;
+}
+
+.solm-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 16px 20px;
+    border-bottom: 1px solid #EDF1F5;
+    background: #FBFCFD;
+}
+
+    .solm-header h3 {
+        margin: 0;
+        font-size: 17px;
+        color: #1B3A5C;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .solm-header small {
+        color: #6B7684;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+.solm-close {
+    border: 0;
+    background: none;
+    font-size: 18px;
+    color: #6B7684;
+    cursor: pointer;
+}
+
+/* Pestañas */
+.solm-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 0 20px;
+    border-bottom: 1px solid #EDF1F5;
+    background: #FBFCFD;
+}
+
+.solm-tab {
+    border: 0;
+    background: none;
+    padding: 11px 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #6B7684;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+    .solm-tab:hover {
+        color: #1B3A5C;
+    }
+
+    .solm-tab.active {
+        color: #1B3A5C;
+        border-bottom-color: #B03A2E;
+    }
+
+.solm-body {
+    padding: 14px 20px;
+}
+
+.solm-toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.solm-search {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid #D9DEE5;
+    border-radius: 9px;
+    padding: 0 10px;
+    background: #fff;
+}
+
+    .solm-search input {
+        border: 0;
+        outline: 0;
+        padding: 9px 0;
+        width: 100%;
+        font-size: 13px;
+        background: transparent;
+    }
+
+.solm-toolbar select {
+    border: 1px solid #D9DEE5;
+    border-radius: 9px;
+    padding: 9px 10px;
+    font-size: 13px;
+    background: #fff;
+}
+
+.solm-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+    .solm-tabla th {
+        background: #F3F6FA;
+        color: #1B3A5C;
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: .02em;
+        padding: 8px;
+        text-align: left;
+        border-bottom: 1px solid #E3E7EC;
+    }
+
+    .solm-tabla td {
+        padding: 7px 8px;
+        border-bottom: 1px solid #F1F4F8;
+    }
+
+    .solm-tabla tbody tr:hover {
+        background: #F8FAFC;
+    }
+
+.solm-cant {
+    width: 70px;
+    padding: 4px 6px;
+    border: 1px solid #D9DEE5;
+    border-radius: 7px;
+    text-align: center;
+    font-size: 13px;
+}
+
+.solm-pager {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    font-size: 13px;
+    color: #4B5563;
+}
+
+    .solm-pager button {
+        border: 1px solid #D9DEE5;
+        background: #fff;
+        border-radius: 8px;
+        padding: 6px 12px;
+        cursor: pointer;
+        font-size: 13px;
+    }
+
+        .solm-pager button:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+.solm-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid #EDF1F5;
+    background: #FBFCFD;
+}
+
+.solm-modal-sm {
+    max-width: 780px;
+}
+
+.sol-btn-importar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #1E7145;
+    color: #fff;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+
+    .sol-btn-importar:hover {
+        background: #185f3a;
+    }
 

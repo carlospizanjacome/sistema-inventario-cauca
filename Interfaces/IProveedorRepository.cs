@@ -18,8 +18,6 @@ public interface IProveedorRepository
         int tamano = 25,
         string? filtroTexto = null);
 
-    // ── Catálogos geográficos para los combos dependientes ──
-    Task<IEnumerable<ItemCatalogoDTO>> ObtenerPaisesAsync();
-    Task<IEnumerable<ItemCatalogoDTO>> ObtenerDepartamentosAsync(int paisId);
-    Task<IEnumerable<ItemCatalogoDTO>> ObtenerCiudadesAsync(int departamentoId);
+    /// <summary>Ciudades activas para el combo del proveedor.</summary>
+    Task<IEnumerable<ItemCatalogoDTO>> ObtenerTodasLasCiudadesAsync();
 }

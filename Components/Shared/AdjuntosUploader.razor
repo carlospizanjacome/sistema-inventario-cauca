@@ -14,7 +14,7 @@
         <span class="adjuntos-contador">@(_adjuntos.Count)</span>
     </div>
 
-    @if (EntidadId > 0)
+    @if (EntidadId > 0 && !SoloLectura)
     {
         <label class="upload-dropzone">
             <InputFile OnChange="SubirArchivo"
@@ -33,7 +33,7 @@
             </div>
         </label>
     }
-    else
+    else if (EntidadId <= 0 && !SoloLectura)
     {
         <div class="upload-pending">
             <i class="bi bi-info-circle"></i>
@@ -67,12 +67,15 @@
                                 title="Descargar">
                             <i class="bi bi-download"></i>
                         </button>
-                        <button type="button"
-                                class="adjunto-btn adjunto-btn-delete"
-                                @onclick="() => Eliminar(a)"
-                                title="Eliminar">
-                            <i class="bi bi-trash"></i>
-                        </button>
+                        @if (!SoloLectura)
+                        {
+                            <button type="button"
+                                    class="adjunto-btn adjunto-btn-delete"
+                                    @onclick="() => Eliminar(a)"
+                                    title="Eliminar">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        }
                     </div>
                 </div>
             }
@@ -90,15 +93,36 @@
 @code {
     [Parameter] public string EntidadTipo { get; set; } = "";
     [Parameter] public int EntidadId { get; set; }
+    [Parameter] public bool SoloLectura { get; set; }
     [Parameter] public EventCallback OnCambio { get; set; }
 
     private List<ArchivoAdjuntoDTO> _adjuntos = new();
+    private int _ultimoId = -1;
+    private string _ultimoTipo = "";
 
     protected override async Task OnParametersSetAsync()
     {
-        if (EntidadId > 0)
+        if (EntidadId <= 0)
+        {
+            _adjuntos.Clear();
+            _ultimoId = -1;
+            return;
+        }
+
+        // Evita re-consultar en cada re-render del padre
+        if (EntidadId == _ultimoId && _ultimoTipo == EntidadTipo) return;
+
+        _ultimoId = EntidadId;
+        _ultimoTipo = EntidadTipo;
+
+        try
         {
             _adjuntos = (await ArchivoService.ObtenerAsync(EntidadTipo, EntidadId)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"No se pudieron cargar los adjuntos: {ex.Message}");
+            _adjuntos = new List<ArchivoAdjuntoDTO>();
         }
     }
 

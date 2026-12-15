@@ -117,7 +117,9 @@
                                 <option value="">— Sin dependencia asignada —</option>
                                 @foreach (var s in dependencias)
                                 {
-                                    <option value="@s.Id">@s.InstitucionNombre — @s.Nombre</option>
+                                    <option value="@s.Id">
+                                        @(string.IsNullOrWhiteSpace(s.Codigo) ? s.Nombre : $"{s.Codigo} — {s.Nombre}")
+                                    </option>
                                 }
                             </InputSelect>
                         </div>

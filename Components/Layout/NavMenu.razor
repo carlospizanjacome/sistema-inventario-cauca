@@ -1,4 +1,6 @@
-﻿@using Almacen.Services
+﻿@using System.Globalization
+@using System.Text
+@using Almacen.Services
 @inject UsuarioSesionService Sesion
 @inject NavigationManager Navigation
 @inject SeguridadService Seguridad
@@ -38,406 +40,54 @@
     <!-- ═══════════ NAV ═══════════ -->
     <nav class="sidebar-nav">
 
-        <!-- Tablero de Mando -->
-        <NavLink class="nav-single" href="" Match="NavLinkMatch.All">
-            <i class="bi bi-house-door"></i>
-            <span>Tablero de Mando</span>
-        </NavLink>
-
-        <!-- ═══ ESTRUCTURA ═══ -->
-        @if (_puedeVer("instituciones.ver") || _puedeVer("sedes.ver") || _puedeVer("aulas.ver") || _puedeVer("categorias.ver"))
+        @foreach (var seccion in _menu)
         {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("estructura"))">
-                    <span>ESTRUCTURA</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("estructura") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("estructura"))
+            var items = ItemsVisibles(seccion).ToList();
+            if (items.Count == 0) continue;
+
+            @if (seccion.Titulo is null)
+            {
+                @* Enlaces sueltos (Tablero de Mando, Categorías) *@
+                @foreach (var it in items)
                 {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("instituciones.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="instituciones">
-                                <i class="bi bi-bank"></i>
-                                <span>Entidad</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("sedes.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="dependencias">
-                                <i class="bi bi-buildings"></i>
-                                <span>Dependencias</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("aulas.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="ubicaciones">
-                                <i class="bi bi-geo-alt"></i>
-                                <span>Oficinas / Bodegas</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("categorias.ver"))
-                        {
-                            <NavLink class="nav-btn prestamos" href="categorias">
-                                <i class="bi bi-tags"></i>
-                                <span>Categorías</span>
-                            </NavLink>
-                        }
-                    </div>
+                    <NavLink class="nav-single" href="@it.Href"
+                             Match="@(it.Exacto ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                        <i class="bi @it.Icono"></i>
+                        <span>@it.Texto</span>
+                    </NavLink>
                 }
-            </div>
+            }
+            else
+            {
+                var abierto = EstaAbierto(seccion.Key);
+                <div class="nav-group">
+                    <button class="nav-group-header" type="button"
+                            aria-expanded="@abierto.ToString().ToLower()"
+                            @onclick="@(() => ToggleSeccion(seccion.Key))">
+                        <span>@seccion.Titulo</span>
+                        <i class="bi bi-chevron-@(abierto ? "up" : "down")"></i>
+                    </button>
+                    @if (abierto)
+                    {
+                        <div class="nav-group-body">
+                            @foreach (var it in items)
+                            {
+                                <NavLink class="@it.Clase" href="@it.Href">
+                                    <i class="bi @it.Icono"></i>
+                                    <span>@it.Texto</span>
+                                </NavLink>
+                            }
+                        </div>
+                    }
+                </div>
+            }
         }
 
-        <!-- ═══ PERSONAL ═══ -->
-        @if (_puedeVer("funcionarios.ver") || _puedeVer("proveedores.ver") || _puedeVer("cuentadantes.ver"))
+        @if (Filtrando && !HayResultados)
         {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("personal"))">
-                    <span>PERSONAL</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("personal") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("personal"))
-                {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("funcionarios.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="funcionarios">
-                                <i class="bi bi-person-badge"></i>
-                                <span>Funcionarios</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("cuentadantes.ver") || Sesion.EsSuperAdmin)
-                        {
-                            <NavLink class="nav-btn-neutral" href="cuentadantes">
-                                <i class="bi bi-person-check-fill"></i>
-                                <span>Cuentadantes</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("proveedores.ver"))
-                        {
-                            <NavLink class="nav-btn prestamos" href="proveedores">
-                                <i class="bi bi-shop"></i>
-                                <span>Proveedores</span>
-                            </NavLink>
-                        }
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ INVENTARIO ═══ -->
-        @if (_puedeVer("bienes.ver") || _puedeVer("toma_fisica.ver") || _puedeVer("kardex.ver"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("inventario"))">
-                    <span>INVENTARIO</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("inventario") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("inventario"))
-                {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("bienes.ver"))
-                        {
-                            <NavLink class="nav-btn inventario" href="bienes">
-                                <i class="bi bi-box-seam"></i>
-                                <span>Bienes</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("consumo.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="consumo">
-                                <i class="bi bi-boxes"></i>
-                                <span>Consumo</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("kardex.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="kardex">
-                                <i class="bi bi-journal-text"></i>
-                                <span>Kárdex</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("bienes.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="imprimir-qr">
-                                <i class="bi bi-qr-code"></i>
-                                <span>Generar QRs</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("toma_fisica.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="toma-fisica">
-                                <i class="bi bi-clipboard-check"></i>
-                                <span>Toma Física</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("mantenimiento.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="mantenimiento">
-                                <i class="bi bi-tools"></i>
-                                <span>Mantenimiento</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("garantias.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="garantias">
-                                <i class="bi bi-shield-check"></i>
-                                <span>Garantías</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("bienes.crear"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="importar-excel">
-                                <i class="bi bi-file-earmark-arrow-up"></i>
-                                <span>Importar Excel</span>
-                            </NavLink>
-                        }
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ MOVIMIENTOS ═══ -->
-        @if (_puedeVer("entradas.ver") || _puedeVer("salidas.ver") || _puedeVer("traslados.ver") || _puedeVer("prestamos.ver"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("movimientos"))">
-                    <span>MOVIMIENTOS</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("movimientos") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("movimientos"))
-                {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("entradas.ver"))
-                        {
-                            <NavLink class="nav-btn entradas" href="entradas">
-                                <i class="bi bi-arrow-down-circle"></i>
-                                <span>Entradas</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("salidas.ver"))
-                        {
-                            <NavLink class="nav-btn salidas" href="salidas">
-                                <i class="bi bi-arrow-up-circle"></i>
-                                <span>Salidas</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("traslados.ver"))
-                        {
-                            <NavLink class="nav-btn traslados" href="traslados">
-                                <i class="bi bi-arrow-left-right"></i>
-                                <span>Traslados</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("prestamos.ver"))
-                        {
-                            <NavLink class="nav-btn prestamos" href="prestamos">
-                                <i class="bi bi-arrow-repeat"></i>
-                                <span>Préstamos</span>
-                            </NavLink>
-                        }
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ SOLICITUD DE BIENES ═══ -->
-        @if (_puedeVer("solicitudes.ver") || _puedeVer("solicitudes.aprobar"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("solicitudes"))">
-                    <span>SOLICITUD DE BIENES</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("solicitudes") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("solicitudes"))
-                {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("solicitudes.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="solicitudes">
-                                <i class="bi bi-file-earmark-text"></i>
-                                <span>Registro de Solicitud de Bienes</span>
-                            </NavLink>
-                        }
-
-                        @if (_puedeVer("solicitudes.aprobar"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="aprobacion-solicitudes">
-                                <i class="bi bi-check2-square"></i>
-                                <span>Aprobación de Solicitud de Bienes</span>
-                            </NavLink>
-                        }
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ CONTABILIDAD ═══ -->
-        @if (_puedeVer("depreciacion.ver"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("contabilidad"))">
-                    <span>CONTABILIDAD</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("contabilidad") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("contabilidad"))
-                {
-                    <div class="nav-group-body">
-                        <NavLink class="nav-btn depreciacion" href="depreciacion">
-                            <i class="bi bi-graph-down-arrow"></i>
-                            <span>Depreciación</span>
-                        </NavLink>
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ INTELIGENCIA ═══ -->
-        @if (_puedeVer("ciencia_datos.ver") || _puedeVer("alertas_ia.ver") || _puedeVer("asistente_ia.ver"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("inteligencia"))">
-                    <span>INTELIGENCIA</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("inteligencia") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("inteligencia"))
-                {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("ciencia_datos.ver"))
-                        {
-                            <NavLink class="nav-btn inventario" href="ciencia-datos">
-                                <i class="bi bi-graph-up-arrow"></i>
-                                <span>Ciencia de Datos</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("alertas_ia.ver"))
-                        {
-                            <NavLink class="nav-btn prestamos" href="alertas-ia">
-                                <i class="bi bi-bell-fill"></i>
-                                <span>Alertas IA</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("asistente_ia.ver"))
-                        {
-                            <NavLink class="nav-btn entradas" href="asistente-ia">
-                                <i class="bi bi-chat-dots-fill"></i>
-                                <span>Asistente IA</span>
-                            </NavLink>
-                        }
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ SEGURIDAD ═══ -->
-        @if (_puedeVer("usuarios.ver") || _puedeVer("roles.ver") || _puedeVer("permisos.ver") || _puedeVer("roles.permisos") || _puedeVer("auditoria.ver"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("seguridad"))">
-                    <span>SEGURIDAD</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("seguridad") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("seguridad"))
-                {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("usuarios.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="usuarios">
-                                <i class="bi bi-people"></i>
-                                <span>Usuarios</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("roles.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="roles">
-                                <i class="bi bi-person-badge"></i>
-                                <span>Roles</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("permisos.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="permisos">
-                                <i class="bi bi-shield-lock"></i>
-                                <span>Permisos</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("roles.permisos"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="rol-permisos">
-                                <i class="bi bi-shield-check"></i>
-                                <span>Asignar Permisos</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("auditoria.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="auditoria">
-                                <i class="bi bi-shield-check"></i>
-                                <span>Auditoría</span>
-                            </NavLink>
-                        }
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ CONFIGURACIÓN ═══ -->
-        @if (_puedeVer("vidas_utiles.ver"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("configuracion"))">
-                    <span>CONFIGURACIÓN</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("configuracion") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("configuracion"))
-                {
-                    <div class="nav-group-body">
-                        <NavLink class="nav-btn-neutral" href="vidas-utiles">
-                            <i class="bi bi-clock-history"></i>
-                            <span>Vidas Útiles</span>
-                        </NavLink>
-                    </div>
-                }
-            </div>
-        }
-
-        <!-- ═══ REPORTES ═══ -->
-        @if (_puedeVer("reportes.ver") || _puedeVer("toma_fisica.ver"))
-        {
-            <div class="nav-group">
-                <button class="nav-group-header" type="button" @onclick="@(() => ToggleSeccion("reportes"))">
-                    <span>REPORTES</span>
-                    <i class="bi bi-chevron-@(EstaAbierto("reportes") ? "down" : "up")"></i>
-                </button>
-                @if (EstaAbierto("reportes"))
-                {
-                    <div class="nav-group-body">
-                        @if (_puedeVer("reportes.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="reportes">
-                                <i class="bi bi-graph-up-arrow"></i>
-                                <span>Reportes Consolidados</span>
-                            </NavLink>
-                            <NavLink class="nav-btn-neutral" href="reportes-normativos">
-                                <i class="bi bi-file-earmark-text"></i>
-                                <span>Reportes Normativos</span>
-                            </NavLink>
-                        }
-                        @if (_puedeVer("toma_fisica.ver"))
-                        {
-                            <NavLink class="nav-btn-neutral" href="conciliacion">
-                                <i class="bi bi-check2-square"></i>
-                                <span>Conciliación</span>
-                            </NavLink>
-                        }
-                    </div>
-                }
+            <div class="nav-empty" style="padding:16px;text-align:center;opacity:.6;font-size:.85rem;">
+                <i class="bi bi-search"></i>
+                <div>Sin resultados para “@_filtro”</div>
             </div>
         }
 
@@ -466,21 +116,30 @@
 @code {
     [Parameter] public bool Collapsed { get; set; }
 
+    private sealed record MenuItem(string Texto, string Href, string Icono, string Clase,
+                                   Func<bool> Visible, bool Exacto = false);
+
+    // Titulo == null  → enlace suelto (sin cabecera de grupo)
+    private sealed record MenuSeccion(string Key, string? Titulo, List<MenuItem> Items);
+
     private string _filtro = string.Empty;
     private Dictionary<string, bool> _permisos = new();
+    private List<MenuSeccion> _menu = new();
+
     private Dictionary<string, bool> _seccionesAbiertas = new()
     {
-        { "estructura", false },
+        { "maestros", false },
         { "inventario", true },
         { "movimientos", true },
-        { "solicitudes", true },
-        { "personal", false },
         { "contabilidad", false },
         { "inteligencia", true },
         { "seguridad", false },
         { "configuracion", false },
         { "reportes", false }
     };
+
+    private bool Filtrando => !string.IsNullOrWhiteSpace(_filtro);
+    private bool HayResultados => _menu.Any(s => ItemsVisibles(s).Any());
 
     private string InicialUsuario =>
         string.IsNullOrWhiteSpace(Sesion.UsuarioActual?.NombreCompleto)
@@ -491,28 +150,173 @@
     {
         var codigos = new[]
         {
-            "instituciones.ver", "sedes.ver", "bloques.ver", "aulas.ver",
-            "categorias.ver", "bienes.ver", "bienes.crear", "proveedores.ver", "funcionarios.ver", "cuentadantes.ver",
-            "consumo.ver", "kardex.ver",
+            "instituciones.ver", "dependencias.ver", "ubicaciones.ver", "oficinas.ver",
+            "categorias.ver",
+            "bienes.ver", "bienes.crear", "kardex.ver",
+            "funcionarios.ver", "cuentadantes.ver", "proveedores.ver",
             "entradas.ver", "salidas.ver", "traslados.ver", "prestamos.ver",
             "solicitudes.ver", "solicitudes.aprobar",
-            "depreciacion.ver", "reportes.ver", "toma_fisica.ver",
-            "mantenimiento.ver", "garantias.ver",
-            "usuarios.ver", "roles.ver", "permisos.ver", "roles.permisos",
-            "vidas_utiles.ver", "auditoria.ver",
+            "depreciacion.ver",
+            "reportes.ver", "reportes_normativos.ver",
+            "toma_fisica.ver", "mantenimiento.ver", "garantias.ver",
+            "usuarios.ver", "roles.ver", "permisos.ver", "roles.permisos", "auditoria.ver",
+            "vidas_utiles.ver",
             "ciencia_datos.ver", "alertas_ia.ver", "asistente_ia.ver"
         };
 
         foreach (var c in codigos)
             _permisos[c] = await Seguridad.TienePermisoAsync(c);
+
+        ConstruirMenu();
+        AbrirSeccionActiva();
     }
+
+    private void ConstruirMenu()
+    {
+        const string neutral = "nav-btn-neutral";
+
+        _menu = new List<MenuSeccion>
+        {
+            // ── Tablero ──
+            new("tablero", null, new()
+            {
+                new("Tablero de Mando", "", "bi-house-door", "nav-single", () => true, Exacto: true)
+            }),
+
+            // ── Maestros ──
+            new("maestros", "MAESTROS", new()
+            {
+                new("Entidad",       "instituciones", "bi-bank",           neutral, () => _puedeVer("instituciones.ver")),
+                new("Dependencias",  "dependencias",  "bi-buildings",      neutral, () => _puedeVer("dependencias.ver")),
+                new("Bodegas",       "ubicaciones",   "bi-boxes",          neutral, () => _puedeVer("ubicaciones.ver")),
+                new("Oficinas",      "oficinas",      "bi-door-open",      neutral, () => _puedeVer("oficinas.ver")),
+                new("Funcionarios",  "funcionarios",  "bi-person-badge",   neutral, () => _puedeVer("funcionarios.ver")),
+                new("Cuentadantes",  "cuentadantes",  "bi-person-check-fill", neutral, () => _puedeVer("cuentadantes.ver") || Sesion.EsSuperAdmin),
+                new("Proveedores",   "proveedores",   "bi-shop",           "nav-btn prestamos", () => _puedeVer("proveedores.ver"))
+            }),
+
+            // ── Categorías (enlace suelto) ──
+            new("categorias", null, new()
+            {
+                new("Categorías", "categorias", "bi-tags", "nav-single", () => _puedeVer("categorias.ver"))
+            }),
+
+            // ── Inventario ──
+            new("inventario", "INVENTARIO", new()
+            {
+                new("Artículos",       "bienes",         "bi-box-seam",       "nav-btn inventario", () => _puedeVer("bienes.ver")),
+                new("Saldo inicial",   "saldo-inicial",  "bi-archive",        neutral, () => _puedeVer("kardex.ver")),
+                new("Registro de Solicitud de Bienes", "solicitudes", "bi-file-earmark-text", neutral,
+                    () => _puedeVer("solicitudes.ver") || _puedeVer("solicitudes.aprobar")),
+                new("Kárdex",          "kardex",         "bi-journal-text",   neutral, () => _puedeVer("kardex.ver")),
+                new("Toma Física",     "toma-fisica",    "bi-clipboard-check", neutral, () => _puedeVer("toma_fisica.ver")),
+                new("Mantenimiento",   "mantenimiento",  "bi-tools",          neutral, () => _puedeVer("mantenimiento.ver")),
+                new("Garantías",       "garantias",      "bi-shield-check",   neutral, () => _puedeVer("garantias.ver")),
+                new("Importar Excel",  "importar-excel", "bi-file-earmark-arrow-up", neutral, () => _puedeVer("bienes.crear")),
+                new("Generar QRs",     "imprimir-qr",    "bi-qr-code",        neutral, () => _puedeVer("bienes.ver"))
+            }),
+
+            // ── Movimientos ──
+            new("movimientos", "MOVIMIENTOS", new()
+            {
+                new("Entradas",                "entradas",            "bi-arrow-down-circle",  "nav-btn entradas",  () => _puedeVer("entradas.ver")),
+                new("Salidas de consumo",      "salidas-consumo",     "bi-arrow-up-circle",    "nav-btn salidas",   () => _puedeVer("salidas.ver")),
+                new("Salidas de devolutivos",  "salidas-devolutivos", "bi-box-arrow-up-right", "nav-btn salidas",   () => _puedeVer("salidas.ver")),
+                new("Devolutivos (hoja de vida)", "devolutivos",      "bi-grid-1x2",           neutral,             () => _puedeVer("salidas.ver")),
+                new("Traslados",               "traslados",           "bi-arrow-left-right",   "nav-btn traslados", () => _puedeVer("traslados.ver")),
+                new("Préstamos",               "prestamos",           "bi-arrow-repeat",       "nav-btn prestamos", () => _puedeVer("prestamos.ver"))
+            }),
+
+            // ── Contabilidad ──
+            new("contabilidad", "CONTABILIDAD", new()
+            {
+                new("Depreciación", "depreciacion", "bi-graph-down-arrow", "nav-btn depreciacion", () => _puedeVer("depreciacion.ver"))
+            }),
+
+            // ── Inteligencia ──
+            new("inteligencia", "INTELIGENCIA", new()
+            {
+                new("Ciencia de Datos", "ciencia-datos", "bi-graph-up-arrow", "nav-btn inventario", () => _puedeVer("ciencia_datos.ver")),
+                new("Alertas IA",       "alertas-ia",    "bi-bell-fill",      "nav-btn prestamos",  () => _puedeVer("alertas_ia.ver")),
+                new("Asistente IA",     "asistente-ia",  "bi-chat-dots-fill", "nav-btn entradas",   () => _puedeVer("asistente_ia.ver"))
+            }),
+
+            // ── Seguridad ──
+            new("seguridad", "SEGURIDAD", new()
+            {
+                new("Usuarios",          "usuarios",     "bi-people",      neutral, () => _puedeVer("usuarios.ver")),
+                new("Roles",             "roles",        "bi-person-gear", neutral, () => _puedeVer("roles.ver")),
+                new("Permisos",          "permisos",     "bi-shield-lock", neutral, () => _puedeVer("permisos.ver")),
+                new("Asignar Permisos",  "rol-permisos", "bi-shield-check", neutral, () => _puedeVer("roles.permisos")),
+                new("Auditoría",         "auditoria",    "bi-clipboard-data", neutral, () => _puedeVer("auditoria.ver"))
+            }),
+
+            // ── Configuración ──
+            new("configuracion", "CONFIGURACIÓN", new()
+            {
+                new("Vidas Útiles", "vidas-utiles", "bi-clock-history", neutral, () => _puedeVer("vidas_utiles.ver"))
+            }),
+
+            // ── Reportes ──
+            new("reportes", "REPORTES", new()
+            {
+                new("Reportes Consolidados", "reportes",           "bi-graph-up-arrow",     neutral, () => _puedeVer("reportes.ver")),
+                new("Reportes Normativos",   "reportes-normativos", "bi-file-earmark-text",  neutral, () => _puedeVer("reportes_normativos.ver")),
+                new("Conciliación",          "conciliacion",        "bi-check2-square",      neutral, () => _puedeVer("toma_fisica.ver"))
+            })
+        };
+    }
+
+    // Ítems que el usuario tiene permiso de ver (y que coinciden con el buscador)
+    private IEnumerable<MenuItem> ItemsVisibles(MenuSeccion seccion)
+    {
+        var items = seccion.Items.Where(i => i.Visible());
+
+        if (Filtrando)
+        {
+            var q = Normalizar(_filtro.Trim());
+            items = items.Where(i => Normalizar(i.Texto).Contains(q));
+        }
+
+        return items;
+    }
+
+    // Al cargar, abre automáticamente la sección de la página actual
+    private void AbrirSeccionActiva()
+    {
+        var ruta = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var corte = ruta.IndexOfAny(new[] { '?', '#' });
+        if (corte >= 0) ruta = ruta.Substring(0, corte);
+        ruta = ruta.Trim('/');
+
+        foreach (var s in _menu.Where(s => s.Titulo is not null))
+        {
+            if (s.Items.Any(i => i.Href == ruta || ruta.StartsWith(i.Href + "/")))
+            {
+                _seccionesAbiertas[s.Key] = true;
+                break;
+            }
+        }
+    }
+
+    private static string Normalizar(string texto)
+    {
+        var sb = new StringBuilder();
+        foreach (var c in texto.Normalize(NormalizationForm.FormD))
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+                sb.Append(c);
+        return sb.ToString().ToLowerInvariant();
+    }
+
 
     private void ToggleSeccion(string key)
     {
         _seccionesAbiertas[key] = !_seccionesAbiertas.GetValueOrDefault(key, true);
     }
 
-    private bool EstaAbierto(string key) => _seccionesAbiertas.GetValueOrDefault(key, true);
+    // Mientras se busca, todas las secciones con resultados se muestran abiertas
+    private bool EstaAbierto(string key) =>
+        Filtrando || _seccionesAbiertas.GetValueOrDefault(key, true);
 
     private bool _puedeVer(string permiso) => _permisos.TryGetValue(permiso, out var ok) && ok;
 

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Almacen.DTOs;
 
+/// <summary>Formulario del ARTÍCULO (catálogo). Sin valor, stock, ubicación ni responsable.</summary>
 public class BienDTO
 {
     public int Id { get; set; }
@@ -22,55 +23,20 @@ public class BienDTO
     [StringLength(20)]
     public string TipoBien { get; set; } = "devolutivo";
 
-    [StringLength(80)]
-    public string? Marca { get; set; }
-
-    [StringLength(80)]
-    public string? Modelo { get; set; }
-
-    [StringLength(80)]
-    public string? Serie { get; set; }
-
-    [Required(ErrorMessage = "El valor de adquisición es obligatorio")]
-    [Range(1, double.MaxValue, ErrorMessage = "El valor debe ser mayor a 0")]
-    public decimal ValorAdquisicion { get; set; }
-
-    public DateTime? FechaAdquisicion { get; set; }
-
-    [StringLength(20)]
-    public string? EstadoFisico { get; set; } = "Bueno";
-
-    public int? InstitucionId { get; set; }
-
-    [Required(ErrorMessage = "La dependencia es obligatoria")]
-    public int? DependenciaId { get; set; }
-
-    // ✅ CAMBIADO: De AulaId a UbicacionId
-    public int? UbicacionId { get; set; }
-
-    public int? FuncionarioId { get; set; }
-    public int? VidaUtilId { get; set; }
-    public string? CodigoQr { get; set; }
-    public decimal ValorResidual { get; set; }
-
-    [Range(1, int.MaxValue, ErrorMessage = "La cantidad debe ser al menos 1")]
-    public int Cantidad { get; set; } = 1;
-
-    public string? Ubicacion { get; set; }
-    public string? Responsable { get; set; }
-
     public bool Activo { get; set; } = true;
 
+    public int? InstitucionId { get; set; }
+    public int? VidaUtilId { get; set; }
 
+    [StringLength(40)]
     public string? UnidadMedida { get; set; }
+
+    [StringLength(60)]
     public string? CodigoBarras { get; set; }
+
+    [StringLength(500)]
     public string? Observaciones { get; set; }
 
-
-    // ── Navegación ──
+    // Solo lectura (navegación)
     public string? CategoriaNombre { get; set; }
-    // ✅ CAMBIADO: De AulaNombre a UbicacionNombre
-    public string? UbicacionNombre { get; set; }
-    public string? DependenciaNombre { get; set; }
-    public string? FuncionarioNombre { get; set; }
 }

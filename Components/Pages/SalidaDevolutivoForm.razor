@@ -1,0 +1,897 @@
+﻿@using System.Globalization
+@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+@using Almacen.Helpers
+
+@inject ISalidaRepository SalidaRepo
+@inject IEstadoRepository EstadoRepo
+@inject IFuncionarioRepository FuncionarioRepo
+@inject IDependenciaRepository DependenciaRepo
+@inject IOficinaRepository OficinaRepo
+@inject UsuarioSesionService Sesion
+@inject ToastService Toast
+@inject ConfirmService Confirm
+@inject SalidaA22PdfService A22Pdf
+@inject IJSRuntime JS
+
+<div class="sol-form-card">
+    <div class="sol-form-header">
+        <div class="sol-form-title">
+            <i class="bi bi-person-badge"></i>
+            <div>
+                <h2>@(_salida.Id > 0 ? $"Entrega devolutivo {_salida.NumeroA22Completo}" : "Entrega de devolutivo — A22")</h2>
+                <p>@(PuedeEditar ? "Funcionario, dependencia y elementos devolutivos" : "Documento aprobado · solo consulta")</p>
+            </div>
+        </div>
+        <div class="sol-form-actions">
+            @if (!PuedeEditar && _salida.Id > 0)
+            {
+                <button type="button" class="sol-btn-pdf" @onclick="ImprimirA22Async">
+                    <i class="bi bi-file-earmark-pdf"></i> Imprimir A22
+                </button>
+            }
+            <button type="button" class="sol-close" @onclick="Cerrar" title="Cerrar">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="sol-form-body">
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-2">
+                <label>Registro Nro. *</label>
+                <div class="input-icon input-readonly">
+                    <i class="bi bi-hash"></i>
+                    <input class="form-control" value="@_salida.NumeroSalida" disabled />
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label>Fecha *</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-calendar-check"></i>
+                    <input type="date" class="form-control" @bind="_salida.Fecha" @bind:format="yyyy-MM-dd" disabled="@(!PuedeEditar)" />
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Ciudad</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-geo-alt"></i>
+                    <input class="form-control" @bind="_salida.Ciudad" disabled="@(!PuedeEditar)" />
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label>Estado</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-flag"></i>
+                    <select class="form-control" @bind="_salida.Estado" @bind:after="OnEstadoChangeAsync"
+                            disabled="@(!PuedeEditar)">
+                        @foreach (var e in EstadosVisibles)
+                        {
+                            <option value="@e.Codigo">@e.Nombre</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Elaboró</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-person-vcard"></i>
+                    <input class="form-control" @bind="_salida.Elaboro" disabled="@(!PuedeEditar)" />
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <label>Funcionario que recibe *</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-person-badge"></i>
+                    <select class="form-control" @bind="_salida.FuncionarioRecibeId" @bind:after="FijarFuncionario" disabled="@(!PuedeEditar)">
+                        <option value="">— Seleccione —</option>
+                        @foreach (var f in _funcionarios)
+                        {
+                            <option value="@f.Id">@f.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label>Código</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-upc"></i>
+                    <input class="form-control" @bind="_salida.FuncionarioCodigo" disabled="@(!PuedeEditar)" />
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Grado</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-award"></i>
+                    <input class="form-control" @bind="_salida.FuncionarioGrado" disabled="@(!PuedeEditar)" />
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Dependencia *</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-diagram-3"></i>
+                    <select class="form-control" @bind="_salida.DependenciaId" @bind:after="OnDependenciaChangeAsync" disabled="@(!PuedeEditar)">
+                        <option value="0">— Seleccione —</option>
+                        @foreach (var d in _dependencias)
+                        {
+                            <option value="@d.Id">@d.Nombre</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-3">
+                <label>Oficina / dependencia *</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-door-open"></i>
+                    <select class="form-control" @bind="_oficinaId" @bind:after="FijarOficina"
+                            disabled="@(!PuedeEditar || _salida.DependenciaId <= 0)">
+                        <option value="0">— Seleccione —</option>
+                        @foreach (var o in _oficinas)
+                        {
+                            <option value="@o.Id">@o.Nombre</option>
+                        }
+                        @if ((_oficinaId is null or 0) && !string.IsNullOrWhiteSpace(_salida.Oficina))
+                        {
+                            <option value="0">@_salida.Oficina</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Quien entrega *</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-person-check"></i>
+                    <select class="form-control" @bind="_salida.EntregaNombre" @bind:after="FijarEntrega" disabled="@(!PuedeEditar)">
+                        <option value="">— Seleccione —</option>
+                        @foreach (var f in _funcionarios)
+                        {
+                            <option value="@f.NombreCompleto">@f.NombreCompleto</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Cargo de quien entrega</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-briefcase"></i>
+                    <input class="form-control" @bind="_salida.EntregaCargo" disabled="@(!PuedeEditar)" />
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label>Copia</label>
+                <div class="input-icon input-readonly">
+                    <i class="bi bi-files"></i>
+                    <input class="form-control" value="@_salida.Copia" disabled />
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-12">
+                <label>Observaciones</label>
+                <div class="input-icon @(!PuedeEditar ? "input-readonly" : "")">
+                    <i class="bi bi-chat-left-text"></i>
+                    <textarea class="form-control" rows="2" @bind="_salida.Observaciones" disabled="@(!PuedeEditar)"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="sol-detalle-toolbar">
+            <h3><i class="bi bi-upc-scan"></i> Elementos devolutivos</h3>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge-total"><strong>@_salida.Lineas.Count</strong> ítems</span>
+                @if (PuedeEditar)
+                {
+                    <button type="button" class="sol-btn-asignar" @onclick="AbrirModalDevolutivos">
+                        <i class="bi bi-plus-lg"></i> Agregar devolutivo
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (_salida.Lineas.Count == 0)
+        {
+            <div class="sol-detalle-vacio">
+                <i class="bi bi-inbox"></i>
+                <div>Sin elementos. Use <strong>Agregar devolutivo</strong>.</div>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table modern-table tabla-excel">
+                    <thead>
+                        <tr>
+                            <th style="width:3%;">#</th>
+                            <th style="width:9%;">Código</th>
+                            <th style="width:20%;">Elemento</th>
+                            <th style="width:7%;">Unidad</th>
+                            <th style="width:6%;">Cant.</th>
+                            <th style="width:10%;">Placa</th>
+                            <th style="width:11%;">Serie</th>
+                            <th style="width:9%;">Marca</th>
+                            <th style="width:14%;">Especificaciones</th>
+                            <th style="width:9%;">Valor</th>
+                            <th style="width:2%;"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 0; i < _salida.Lineas.Count; i++)
+                        {
+                            var ln = _salida.Lineas[i];
+                            <tr @key="i">
+                                <td>@(i + 1)</td>
+                                <td><code>@ln.BienCodigo</code></td>
+                                <td>@ln.BienNombre</td>
+                                <td>@(string.IsNullOrWhiteSpace(ln.UnidadMedida) ? "—" : ln.UnidadMedida)</td>
+                                <td class="text-center">
+                                    <input type="number" min="1" step="1" class="form-control sol-input-cant"
+                                           disabled="@(!PuedeEditar)" value="@DecTexto(ln.Cantidad)"
+                                           @onchange="e => ln.Cantidad = ParseDec(e)" />
+                                </td>
+                                <td style="padding:0 4px !important;">
+                                    <input type="text" class="form-control" disabled="@(!PuedeEditar)"
+                                           placeholder="Placa" value="@ln.Placa" @onchange="e => ln.Placa = e.Value?.ToString()" />
+                                </td>
+                                <td style="padding:0 4px !important;">
+                                    <input type="text" class="form-control" disabled="@(!PuedeEditar)"
+                                           placeholder="Serie" value="@ln.Serie" @onchange="e => ln.Serie = e.Value?.ToString()" />
+                                </td>
+                                <td style="padding:0 4px !important;">
+                                    <input type="text" class="form-control" disabled="@(!PuedeEditar)"
+                                           placeholder="Marca" value="@ln.Marca" @onchange="e => ln.Marca = e.Value?.ToString()" />
+                                </td>
+                                <td style="padding:0 4px !important;">
+                                    <input type="text" class="form-control" disabled="@(!PuedeEditar)"
+                                           placeholder="Especificaciones" value="@ln.Especificaciones"
+                                           @onchange="e => ln.Especificaciones = e.Value?.ToString()" />
+                                </td>
+                                <td class="text-end">
+                                    <input type="text" inputmode="decimal" class="form-control sol-input-valor"
+                                           disabled="@(!PuedeEditar)" value="@DecTexto(ln.ValorUnitario)"
+                                           @onchange="e => ln.ValorUnitario = ParseDec(e)" />
+                                </td>
+                                <td class="text-center">
+                                    @if (PuedeEditar)
+                                    {
+                                        <button type="button" class="btn-icon danger" @onclick="() => QuitarLineaAsync(ln)">
+                                            <i class="bi bi-trash-fill"></i>
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="sol-totales">
+                <span>Ítems: <strong>@_salida.Lineas.Count</strong></span>
+                <span>Unidades: <strong>@_salida.Lineas.Sum(x => x.Cantidad).ToString("N0")</strong></span>
+                <span>Total: <strong>@_salida.Lineas.Sum(x => x.Cantidad * x.ValorUnitario).ToString("N2")</strong></span>
+            </div>
+        }
+    </div>
+
+    <div class="sol-form-footer">
+        <button type="button" class="btn btn-cancel" @onclick="Cerrar">
+            <i class="bi bi-x-lg"></i> @(PuedeEditar ? "Cancelar" : "Cerrar")
+        </button>
+
+        @if (PuedeEditar)
+        {
+            <button type="button" class="btn btn-save" @onclick="() => GuardarAsync(false)" disabled="@_guardando">
+                <i class="bi bi-save-fill"></i> @(_guardando ? "Guardando…" : "Guardar borrador")
+            </button>
+        }
+    </div>
+</div>
+
+@* ═══ MODAL DEVOLUTIVOS ═══ *@
+@if (_modalDevolutivos)
+{
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal">
+            <div class="sol-modal-header">
+                <div>
+                    <h3><i class="bi bi-box-seam"></i> Agregar devolutivos</h3>
+                    <small>@(_paginaArticulos?.TotalRegistros ?? 0) artículos · @_seleccionados.Count seleccionados</small>
+                </div>
+                <button class="sol-close" @onclick="CerrarModalDevolutivos"><i class="bi bi-x-lg"></i></button>
+            </div>
+
+            <div class="sol-modal-body">
+                <div class="sol-modal-toolbar">
+                    <div class="sol-buscar">
+                        <i class="bi bi-search"></i>
+                        <input type="text" placeholder="Buscar por código o nombre…"
+                               @bind="_busqueda" @bind:event="oninput" @bind:after="BuscarDebounce" />
+                    </div>
+                </div>
+
+                <table class="sol-tabla">
+                    <thead>
+                        <tr>
+                            <th style="width:36px;"></th>
+                            <th style="width:110px;">Código</th>
+                            <th>Elemento</th>
+                            <th style="width:85px;">Unidad</th>
+                            <th class="text-center" style="width:70px;">Stock</th>
+                            <th class="text-end" style="width:120px;">Valor unit.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (_paginaArticulos is null || _paginaArticulos.Items.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-center py-4 sol-muted">Sin devolutivos disponibles.</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var a in _paginaArticulos.Items)
+                            {
+                                <tr @key="a.BienId">
+                                    <td class="text-center">
+                                        <input type="checkbox" checked="@_seleccionados.ContainsKey(a.BienId)"
+                                               @onchange="e => Toggle(a, e)" />
+                                    </td>
+                                    <td><code>@a.BienCodigo</code></td>
+                                    <td>@a.BienNombre</td>
+                                    <td>@(string.IsNullOrWhiteSpace(a.UnidadMedida) ? "—" : a.UnidadMedida)</td>
+                                    <td class="text-center">@((a.StockActual ?? 0).ToString("N0"))</td>
+                                    <td class="text-end">@a.ValorUnitario.ToString("N2")</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="sol-modal-pager">
+                <button type="button" class="sol-pager-btn"
+                        @onclick="() => CambioPagina(_paginaActual - 1)" disabled="@(_paginaActual <= 1)">
+                    <i class="bi bi-chevron-left"></i> Anterior
+                </button>
+                <span>Página @_paginaActual de @TotalPaginas()</span>
+                <button type="button" class="sol-pager-btn"
+                        @onclick="() => CambioPagina(_paginaActual + 1)" disabled="@(_paginaActual >= TotalPaginas())">
+                    Siguiente <i class="bi bi-chevron-right"></i>
+                </button>
+            </div>
+
+            <div class="sol-modal-footer">
+                <button type="button" class="btn btn-cancel" @onclick="CerrarModalDevolutivos">Cancelar</button>
+                <button type="button" class="btn btn-save" @onclick="AgregarSeleccionados"
+                        disabled="@(_seleccionados.Count == 0)">
+                    <i class="bi bi-arrow-right-circle"></i> Agregar (@_seleccionados.Count)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@* ═══ CONFIRMAR APROBACIÓN (desde el combo Estado) ═══ *@
+@if (_confirmarAprobar)
+{
+    <div class="sol-modal-backdrop">
+        <div class="sol-modal" style="max-width:440px;">
+            <div class="sol-modal-header">
+                <div>
+                    <h3><i class="bi bi-check2-circle"></i> Aprobar A22</h3>
+                    <small>Se asignará el número oficial y quedará como documento aprobado.</small>
+                </div>
+            </div>
+            <div class="sol-modal-body">
+                <p style="margin:0;">¿Confirma aprobar esta entrega de devolutivos?</p>
+            </div>
+            <div class="sol-modal-footer">
+                <button type="button" class="btn btn-cancel" @onclick="CancelarAprobar">Cancelar</button>
+                <button type="button" class="btn btn-save" style="background:#16a34a;border-color:#16a34a;"
+                        @onclick="ConfirmarAprobarAsync" disabled="@_guardando">
+                    <i class="bi bi-check2-circle"></i> Sí, aprobar
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int SalidaId { get; set; }
+    [Parameter] public int CopiarDeSalidaId { get; set; }
+    [Parameter] public EventCallback OnGuardado { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private SalidaDTO _salida = new();
+    private bool _guardando;
+    private bool _bloqueado;
+    private bool _confirmarAprobar;
+    private List<EstadoDTO> _estados = new();
+    private List<FuncionarioDTO> _funcionarios = new();
+    private List<DependenciaDTO> _dependencias = new();
+    private List<OficinaDTO> _oficinas = new();
+    private int? _oficinaId;
+
+    private string _codigoInicial = "BORRADOR";
+    private string _codigoAprobado = "APROBADO";
+
+    private IEnumerable<EstadoDTO> EstadosVisibles
+    {
+        get
+        {
+            if (!PuedeEditar) return _estados;
+
+            if (_salida.Id <= 0)
+                return _estados.Where(e =>
+                    string.Equals(e.Codigo, _codigoInicial, StringComparison.OrdinalIgnoreCase));
+
+            return _estados.Where(e =>
+                string.Equals(e.Codigo, _codigoInicial, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(e.Codigo, _codigoAprobado, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private bool PuedeEditar => !_guardando && !_bloqueado;
+
+    private bool _modalDevolutivos;
+    private string? _busqueda;
+    private ResultadoPaginado<SalidaDetalleDTO>? _paginaArticulos;
+    private int _paginaActual = 1;
+    private const int Tamano = 15;
+    private readonly Dictionary<int, SalidaDetalleDTO> _seleccionados = new();
+    private CancellationTokenSource? _debounce;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var tEst = EstadoRepo.ObtenerTodosAsync();
+        var tFun = FuncionarioRepo.ObtenerTodosAsync();
+        var tDep = DependenciaRepo.ObtenerTodasAsync();
+        await Task.WhenAll(tEst, tFun, tDep);
+
+        _estados = await tEst;
+        _funcionarios = (await tFun).ToList();
+        _dependencias = (await tDep).ToList();
+
+        _codigoInicial = _estados.FirstOrDefault(e => e.EsInicial)?.Codigo ?? "BORRADOR";
+        _codigoAprobado = _estados
+            .FirstOrDefault(e => string.Equals(e.ValorSolicitud, "aprobada", StringComparison.OrdinalIgnoreCase))?.Codigo
+            ?? "APROBADO";
+
+        if (SalidaId > 0)
+        {
+            _salida = await SalidaRepo.ObtenerPorIdAsync(SalidaId) ?? new SalidaDTO();
+            _bloqueado = !string.Equals(_salida.Estado, _codigoInicial, StringComparison.OrdinalIgnoreCase);
+            _oficinaId = _salida.OficinaId;
+            await CargarOficinasAsync();
+        }
+        else
+        {
+            var anio = DateTime.Today.Year;
+            _bloqueado = false;
+            _salida = new SalidaDTO
+            {
+                TipoSalida = "DEVOLUTIVO",
+                Fecha = DateTime.Today,
+                Estado = _codigoInicial,
+                Ciudad = "Popayán",
+                Copia = "A-22",
+                InstitucionId = Sesion.InstitucionId,
+                Elaboro = Sesion.UsuarioActual?.NombreCompleto,
+                CargoElaboro = _funcionarios
+                    .FirstOrDefault(f => f.UsuarioId == Sesion.UsuarioActual?.Id)?.Cargo
+                    ?? string.Empty
+            };
+
+            try { _salida.NumeroSalida = await SalidaRepo.ObtenerSiguienteNumeroAsync(anio); }
+            catch { _salida.NumeroSalida = null; }
+
+            if (CopiarDeSalidaId > 0)
+                await CopiarLineasAsync(CopiarDeSalidaId);
+
+            if (string.IsNullOrWhiteSpace(_salida.EntregaNombre))
+                PrecargarAlmacenista();
+        }
+    }
+
+    private void PrecargarAlmacenista()
+    {
+        var f = _funcionarios.FirstOrDefault(x =>
+                    string.Equals((x.NombreCompleto ?? "").Trim(), "OMAIRA FIGUEROA PATIÑO", StringComparison.OrdinalIgnoreCase))
+                ?? _funcionarios.FirstOrDefault(x =>
+                    (x.NombreCompleto ?? "").Contains("OMAIRA", StringComparison.OrdinalIgnoreCase));
+
+        if (f is null) return;
+
+        _salida.EntregaNombre = f.NombreCompleto;
+        _salida.EntregaCargo = f.Cargo;
+    }
+
+    private async Task CopiarLineasAsync(int origenId)
+    {
+        var origen = await SalidaRepo.ObtenerPorIdAsync(origenId);
+        if (origen is null) return;
+
+        if (origen.TienePendientes)
+        {
+            Toast.Error($"El A22 {origen.NumeroA22Completo} todavía tiene bienes sin devolver. Registre primero el A23.");
+            await OnCerrar.InvokeAsync();
+            return;
+        }
+
+        _salida.Lineas = origen.Lineas.Select(l => new SalidaDetalleDTO
+        {
+            BienId = l.BienId,
+            BienCodigo = l.BienCodigo,
+            BienNombre = l.BienNombre,
+            Descripcion = l.Descripcion,
+            UnidadMedida = l.UnidadMedida,
+            TipoBien = l.TipoBien,
+            Cantidad = l.Cantidad,
+            CantidadSolicitada = l.Cantidad,
+            ValorUnitario = l.ValorUnitario,
+            Placa = l.Placa,
+            Serie = l.Serie,
+            Marca = l.Marca,
+            Especificaciones = l.Especificaciones,
+            OrigenBodega = false
+        }).ToList();
+
+        _salida.EntregaNombre = origen.EntregaNombre;
+        _salida.EntregaCargo = origen.EntregaCargo;
+        _salida.FuncionarioRecibeId = null;
+        _salida.FuncionarioRecibeNombre = null;
+        _salida.FuncionarioRecibeCedula = null;
+        _salida.FuncionarioCodigo = null;
+        _salida.FuncionarioGrado = null;
+        _salida.DependenciaId = 0;
+        _salida.Oficina = null;
+        _oficinaId = null;
+        _oficinas = new List<OficinaDTO>();
+        _salida.Observaciones = $"Reentrega de {origen.NumeroA22Completo}";
+    }
+
+    private async Task CargarOficinasAsync()
+    {
+        _oficinas = _salida.DependenciaId > 0
+            ? await OficinaRepo.ObtenerPorDependenciaAsync(_salida.DependenciaId)
+            : new List<OficinaDTO>();
+
+        if (_oficinaId is null && !string.IsNullOrWhiteSpace(_salida.Oficina))
+        {
+            var match = _oficinas.FirstOrDefault(o =>
+                string.Equals(o.Nombre, _salida.Oficina, StringComparison.OrdinalIgnoreCase));
+            if (match is not null) _oficinaId = match.Id;
+        }
+    }
+
+    private async Task OnDependenciaChangeAsync()
+    {
+        if (_bloqueado) return;
+
+        _oficinaId = null;
+        _salida.Oficina = null;
+        await CargarOficinasAsync();
+        StateHasChanged();
+    }
+
+    private void FijarOficina()
+    {
+        var o = _oficinas.FirstOrDefault(x => x.Id == _oficinaId);
+        _salida.OficinaId = _oficinaId ?? 0;
+        _salida.Oficina = o?.Nombre;
+    }
+
+    private async Task OnEstadoChangeAsync()
+    {
+        if (string.Equals(_salida.Estado, _codigoAprobado, StringComparison.OrdinalIgnoreCase))
+        {
+            _confirmarAprobar = true;
+            StateHasChanged();
+            return;
+        }
+
+        if (!string.Equals(_salida.Estado, _codigoInicial, StringComparison.OrdinalIgnoreCase))
+        {
+            _salida.Estado = _codigoInicial;
+            StateHasChanged();
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private void CancelarAprobar()
+    {
+        _confirmarAprobar = false;
+        _salida.Estado = _codigoInicial;
+        StateHasChanged();
+    }
+
+    private async Task ConfirmarAprobarAsync()
+    {
+        _confirmarAprobar = false;
+        await GuardarAsync(true);
+    }
+
+    private async Task FijarFuncionario()
+    {
+        var f = _funcionarios.FirstOrDefault(x => x.Id == _salida.FuncionarioRecibeId);
+        if (f is null) return;
+
+        _salida.FuncionarioRecibeNombre = f.NombreCompleto;
+        _salida.FuncionarioRecibeCedula = f.Cedula;
+
+        if (f.DependenciaId is int dep && dep > 0 && dep != _salida.DependenciaId)
+        {
+            _salida.DependenciaId = dep;
+            _oficinaId = null;
+            _salida.Oficina = null;
+            await CargarOficinasAsync();
+        }
+    }
+
+    private void FijarEntrega()
+    {
+        var f = _funcionarios.FirstOrDefault(x =>
+            string.Equals(x.NombreCompleto, _salida.EntregaNombre, StringComparison.OrdinalIgnoreCase));
+
+        if (f?.Cargo is not null)
+            _salida.EntregaCargo = f.Cargo;
+    }
+
+    private string EstadoTexto(string? estado)
+        => _estados.FirstOrDefault(e => string.Equals(e.Codigo, estado, StringComparison.OrdinalIgnoreCase))?.Nombre
+           ?? (estado ?? "—");
+
+    private static string DecTexto(decimal v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static decimal ParseDec(ChangeEventArgs e)
+    {
+        var s = (e.Value?.ToString() ?? "").Trim().Replace("$", "").Replace(" ", "");
+        if (s.Length == 0) return 0m;
+
+        bool coma = s.Contains(',');
+        bool punto = s.Contains('.');
+        if (coma && punto) s = s.Replace(".", "").Replace(',', '.');
+        else if (punto && s.Count(c => c == '.') > 1) s = s.Replace(".", "");
+        else if (coma) s = s.Replace(',', '.');
+
+        return decimal.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    }
+
+    private async Task AbrirModalDevolutivos()
+    {
+        if (!PuedeEditar) return;
+
+        _seleccionados.Clear();
+        _busqueda = null;
+        _paginaActual = 1;
+        _modalDevolutivos = true;
+        await Buscar();
+    }
+
+    private void CerrarModalDevolutivos()
+    {
+        _modalDevolutivos = false;
+        StateHasChanged();
+    }
+
+    private async Task Buscar()
+    {
+        _paginaArticulos = await SalidaRepo.BuscarArticulosDevolutivosAsync(_busqueda, _paginaActual, Tamano);
+        StateHasChanged();
+    }
+
+    private async Task BuscarDebounce()
+    {
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        var token = _debounce.Token;
+
+        try
+        {
+            await Task.Delay(300, token);
+            if (token.IsCancellationRequested) return;
+            _paginaActual = 1;
+            await Buscar();
+        }
+        catch (TaskCanceledException) { }
+    }
+
+    private async Task CambioPagina(int nueva)
+    {
+        if (nueva < 1 || nueva > TotalPaginas()) return;
+        _paginaActual = nueva;
+        await Buscar();
+    }
+
+    private int TotalPaginas()
+    {
+        var total = _paginaArticulos?.TotalRegistros ?? 0;
+        return total == 0 ? 1 : (int)Math.Ceiling(total / (double)Tamano);
+    }
+
+    private void Toggle(SalidaDetalleDTO art, ChangeEventArgs e)
+    {
+        if (e.Value is bool b && b) _seleccionados[art.BienId] = art;
+        else _seleccionados.Remove(art.BienId);
+    }
+
+    private void AgregarSeleccionados()
+    {
+        foreach (var art in _seleccionados.Values)
+        {
+            _salida.Lineas.Add(new SalidaDetalleDTO
+            {
+                BienId = art.BienId,
+                BienCodigo = art.BienCodigo,
+                BienNombre = art.BienNombre,
+                Descripcion = art.BienNombre,
+                UnidadMedida = art.UnidadMedida,
+                TipoBien = "devolutivo",
+                Cantidad = 1,
+                CantidadSolicitada = 1,
+                ValorUnitario = art.ValorUnitario,
+                OrigenBodega = art.OrigenBodega,
+                Orden = _salida.Lineas.Count + 1
+            });
+        }
+
+        _seleccionados.Clear();
+        _modalDevolutivos = false;
+        StateHasChanged();
+    }
+
+    private async Task QuitarLineaAsync(SalidaDetalleDTO linea)
+    {
+        if (!PuedeEditar) return;
+
+        var ok = await Confirm.Peligroso(
+            $"¿Eliminar el elemento '{linea.BienNombre}' de la entrega?");
+        if (!ok) return;
+
+        try
+        {
+            // Si el documento ya está guardado, borrar también en la base
+            if (_salida.Id > 0 && linea.Id > 0)
+            {
+                await SalidaRepo.EliminarLineaAsync(_salida.Id, linea.Id);
+            }
+
+            _salida.Lineas.Remove(linea);
+            _salida.Total = _salida.Lineas.Sum(l => Math.Round(l.Cantidad * l.ValorUnitario, 2));
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(ex.Message);
+        }
+    }
+
+    private async Task GuardarAsync(bool aprobar)
+    {
+        if (_guardando || _bloqueado) return;
+
+        if (_salida.DependenciaId <= 0)
+        {
+            Toast.Error("La dependencia es obligatoria.");
+            return;
+        }
+
+        var depSeleccionada = _dependencias.FirstOrDefault(d => d.Id == _salida.DependenciaId);
+        if (depSeleccionada is null || string.IsNullOrWhiteSpace(depSeleccionada.Nombre))
+        {
+            Toast.Error("La dependencia seleccionada no existe o no tiene nombre. Corríjala en Maestros → Dependencias.");
+            return;
+        }
+
+        if (_salida.FuncionarioRecibeId is null or <= 0)
+        {
+            Toast.Error("Seleccione el funcionario que recibe.");
+            return;
+        }
+
+        if (_oficinaId is null or <= 0 || string.IsNullOrWhiteSpace(_salida.Oficina))
+        {
+            Toast.Error("Seleccione la oficina.");
+            return;
+        }
+
+        if (_salida.Lineas.Count == 0)
+        {
+            Toast.Error("Agregue al menos un devolutivo.");
+            return;
+        }
+
+        var sinPlaca = _salida.Lineas
+            .Where(l => string.IsNullOrWhiteSpace(l.Placa) && string.IsNullOrWhiteSpace(l.Serie))
+            .ToList();
+
+        if (sinPlaca.Count > 0)
+        {
+            Toast.Error("Cada devolutivo debe tener placa o serie.");
+            return;
+        }
+
+        var sinValor = _salida.Lineas.FirstOrDefault(l => l.ValorUnitario <= 0);
+        if (sinValor is not null)
+        {
+            Toast.Error($"El ítem '{sinValor.BienNombre}' no tiene valor; escriba un valor mayor a cero.");
+            return;
+        }
+
+        _salida.OficinaId = _oficinaId ?? 0;
+        _salida.TipoSalida = "DEVOLUTIVO";
+        _salida.Total = _salida.Lineas.Sum(l => Math.Round(l.Cantidad * l.ValorUnitario, 2));
+
+        bool eraNuevo = _salida.Id <= 0;
+
+        _guardando = true;
+
+        try
+        {
+            if (_salida.Id > 0)
+            {
+                _salida.Estado = aprobar ? _codigoAprobado : _codigoInicial;
+                await SalidaRepo.ActualizarAsync(_salida);
+            }
+            else
+            {
+                _salida.Estado = _codigoInicial;
+                _salida.Id = await SalidaRepo.CrearEntregaAsync(_salida);
+
+                if (aprobar)
+                    await SalidaRepo.AprobarDevolutivoAsync(_salida.Id);
+            }
+
+            _salida = await SalidaRepo.ObtenerPorIdAsync(_salida.Id) ?? _salida;
+            _bloqueado = !string.Equals(_salida.Estado, _codigoInicial, StringComparison.OrdinalIgnoreCase);
+
+            Toast.Exito(aprobar
+                ? $"Entrega A22 {_salida.NumeroCompleto} aprobada."
+                : $"Entrega A22 {_salida.NumeroCompleto} guardada en borrador.");
+
+            await OnGuardado.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            if (eraNuevo && _salida.Id > 0)
+            {
+                try { await SalidaRepo.EliminarBorradorAsync(_salida.Id); } catch { }
+                _salida.Id = 0;
+                _bloqueado = false;
+            }
+
+            _salida.Estado = _codigoInicial;
+            Toast.Error(ex.Message);
+        }
+        finally
+        {
+            _guardando = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ImprimirA22Async()
+    {
+        if (_salida.Id <= 0) return;
+
+        try
+        {
+            var bytes = await A22Pdf.GenerarAsync(_salida.Id);
+            await JS.InvokeVoidAsync("descargarArchivo",
+                Convert.ToBase64String(bytes), $"A22-{_salida.Id:D4}.pdf", "application/pdf");
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(ex.Message);
+        }
+    }
+
+    private async Task Cerrar() => await OnCerrar.InvokeAsync();
+}

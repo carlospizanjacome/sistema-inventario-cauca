@@ -15,18 +15,20 @@ public class UsuarioDTO
     [StringLength(255)]
     public string Email { get; set; } = string.Empty;
 
-    [StringLength(255, MinimumLength = 6, ErrorMessage = "La contraseña debe tener al menos 6 caracteres")]
+    // Sin MinimumLength: al editar se deja vacío para conservar la actual
+    [StringLength(255, ErrorMessage = "La contraseña no puede superar 255 caracteres")]
     public string? Password { get; set; }
 
     public bool Activo { get; set; } = true;
 
+    [Required(ErrorMessage = "Debe seleccionar un rol")]
     public int? RolId { get; set; }
 
-    // ⬇️ Institucion
+    [Range(1, int.MaxValue, ErrorMessage = "Debe seleccionar una entidad")]
     public int InstitucionId { get; set; }
+
     public bool EsSuperAdmin { get; set; }
 
-    // ⬇️ NUEVAS — Soporte multi-sede
     public int? DependenciaId { get; set; }
 
     // Navegación

@@ -38,18 +38,33 @@ namespace Almacen.Repositories
             FROM usuarios u
             LEFT JOIN roles r         ON r.id = u.rol_id
             LEFT JOIN instituciones i ON i.id = u.institucion_id
-            LEFT JOIN dependencias s  ON s.id = u.dependencia_id"; // ✅ CAMBIADO AQUÍ
+            LEFT JOIN dependencias s  ON s.id = u.dependencia_id";
 
         private bool DebeFiltrarPorInstitucion()
             => !_sesion.EsSuperAdmin && _sesion.InstitucionId > 0;
 
-        private static void ValidarSedeObligatoria(Usuario usuario)
+        private static void ValidarUsuario(Usuario usuario)
         {
+            if (string.IsNullOrWhiteSpace(usuario.NombreCompleto))
+                throw new InvalidOperationException("El nombre es obligatorio.");
+
+            if (string.IsNullOrWhiteSpace(usuario.Email))
+                throw new InvalidOperationException("El email es obligatorio.");
+
+            if (!usuario.EsSuperAdmin && usuario.InstitucionId <= 0)
+                throw new InvalidOperationException("La entidad es obligatoria.");
+
+            if (!usuario.EsSuperAdmin && usuario.RolId == null)
+                throw new InvalidOperationException("Debe asignar un rol al usuario.");
+
             if (!usuario.EsSuperAdmin && usuario.DependenciaId == null)
-            {
-                // ✅ CAMBIADO MENSAJE DE ERROR
                 throw new InvalidOperationException("La dependencia es obligatoria. Seleccione una dependencia para el usuario.");
-            }
+        }
+
+        private static void HashearPassword(Usuario usuario)
+        {
+            if (!string.IsNullOrWhiteSpace(usuario.PasswordHash) && !usuario.PasswordHash.StartsWith("$2"))
+                usuario.PasswordHash = BCrypt.Net.BCrypt.HashPassword(usuario.PasswordHash);
         }
 
         public async Task<IEnumerable<Usuario>> ObtenerTodosAsync()
@@ -100,7 +115,8 @@ namespace Almacen.Repositories
 
         public async Task<Usuario?> ObtenerPorEmailAsync(string email)
         {
-            var sql = $"{SelectBase} WHERE u.email = @Email";
+            var sql = $"{SelectBase} WHERE lower(u.email) = lower(@Email)";
+
             using var connection = Connection;
             return await connection.QueryFirstOrDefaultAsync<Usuario>(sql, new { Email = email });
         }
@@ -113,13 +129,13 @@ namespace Almacen.Repositories
                 usuario.EsSuperAdmin = false;
             }
 
-            ValidarSedeObligatoria(usuario);
+            if (string.IsNullOrWhiteSpace(usuario.PasswordHash))
+                throw new InvalidOperationException("La contraseña es obligatoria para crear el usuario.");
 
-            // 1. ENCRIPTAR LA CONTRASEÑA ANTES DE GUARDAR
-            if (!string.IsNullOrWhiteSpace(usuario.PasswordHash) && !usuario.PasswordHash.StartsWith("$2"))
-            {
-                usuario.PasswordHash = BCrypt.Net.BCrypt.HashPassword(usuario.PasswordHash);
-            }
+            ValidarUsuario(usuario);
+            usuario.Email = usuario.Email.Trim().ToLowerInvariant();
+
+            HashearPassword(usuario);
 
             const string sql = @"
                 INSERT INTO usuarios
@@ -127,42 +143,13 @@ namespace Almacen.Repositories
                 VALUES (@NombreCompleto, @Email, @PasswordHash, @Activo, @RolId, @InstitucionId, @EsSuperAdmin, @DependenciaId)
                 RETURNING id;";
 
-            const string sqlCheckMovil = "SELECT COUNT(*) FROM mobile.usuarios_mobile WHERE email = @Email";
-            const string sqlInsertMovil = @"
-                INSERT INTO mobile.usuarios_mobile 
-                (email, password_hash, nombre_completo, institucion_id, dependencia_id, rol_id, activo, created_at, updated_at)
-                VALUES (@Email, @PasswordHash, @NombreCompleto, @InstitucionId, @DependenciaId, @RolId, @Activo, NOW(), NOW());";
-            const string sqlUpdateMovil = @"
-                UPDATE mobile.usuarios_mobile 
-                SET password_hash = @PasswordHash, nombre_completo = @NombreCompleto,
-                    institucion_id = @InstitucionId, dependencia_id = @DependenciaId, rol_id = @RolId, activo = @Activo, updated_at = NOW()
-                WHERE email = @Email;";
-
             using var connection = Connection;
-            await connection.OpenAsync();
-            using var transaction = connection.BeginTransaction();
+            var nuevoId = await connection.ExecuteScalarAsync<int>(sql, usuario);
 
-            try
-            {
-                var nuevoId = await connection.ExecuteScalarAsync<int>(sql, usuario, transaction);
+            if (!usuario.EsSuperAdmin)
+                await SincronizarMobileAsync(usuario);
 
-                if (!usuario.EsSuperAdmin)
-                {
-                    var existe = await connection.ExecuteScalarAsync<int>(sqlCheckMovil, usuario, transaction);
-                    if (existe > 0)
-                        await connection.ExecuteAsync(sqlUpdateMovil, usuario, transaction);
-                    else
-                        await connection.ExecuteAsync(sqlInsertMovil, usuario, transaction);
-                }
-
-                transaction.Commit();
-                return nuevoId;
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
+            return nuevoId;
         }
 
         public async Task ActualizarAsync(Usuario usuario)
@@ -173,67 +160,44 @@ namespace Almacen.Repositories
                 usuario.EsSuperAdmin = false;
             }
 
-            ValidarSedeObligatoria(usuario);
+            ValidarUsuario(usuario);
+            usuario.Email = usuario.Email.Trim().ToLowerInvariant();
 
-            // 1. ENCRIPTAR LA CONTRASEÑA SI SE ESCRIBIÓ UNA NUEVA
-            if (!string.IsNullOrWhiteSpace(usuario.PasswordHash) && !usuario.PasswordHash.StartsWith("$2"))
-            {
-                usuario.PasswordHash = BCrypt.Net.BCrypt.HashPassword(usuario.PasswordHash);
-            }
+            HashearPassword(usuario);
 
             const string sql = @"
                 UPDATE usuarios
-                SET nombre_completo = @NombreCompleto, email = @Email, password_hash = @PasswordHash,
-                    activo = @Activo, rol_id = @RolId, institucion_id = @InstitucionId, es_super_admin = @EsSuperAdmin, dependencia_id = @DependenciaId
-                WHERE id = @Id AND (@EsSuperAdminUser = TRUE OR institucion_id = @InstitucionId);";
-
-            const string sqlCheckMovil = "SELECT COUNT(*) FROM mobile.usuarios_mobile WHERE email = @Email";
-            const string sqlUpdateMovil = @"
-                UPDATE mobile.usuarios_mobile 
-                SET password_hash = @PasswordHash, nombre_completo = @NombreCompleto,
-                    institucion_id = @InstitucionId, dependencia_id = @DependenciaId, rol_id = @RolId, activo = @Activo, updated_at = NOW()
-                WHERE email = @Email;";
-            const string sqlInsertMovil = @"
-                INSERT INTO mobile.usuarios_mobile 
-                (email, password_hash, nombre_completo, institucion_id, dependencia_id, rol_id, activo, created_at, updated_at)
-                VALUES (@Email, @PasswordHash, @NombreCompleto, @InstitucionId, @DependenciaId, @RolId, @Activo, NOW(), NOW());";
+                SET nombre_completo = @NombreCompleto,
+                    email           = @Email,
+                    password_hash   = COALESCE(NULLIF(@PasswordHash, ''), password_hash),
+                    activo          = @Activo,
+                    rol_id          = @RolId,
+                    institucion_id  = @InstitucionId,
+                    es_super_admin  = @EsSuperAdmin,
+                    dependencia_id  = @DependenciaId
+                WHERE id = @Id
+                  AND (@EsSuperAdminUser = TRUE OR institucion_id = @InstitucionId);";
 
             using var connection = Connection;
-            await connection.OpenAsync();
-            using var transaction = connection.BeginTransaction();
-
-            try
+            var filas = await connection.ExecuteAsync(sql, new
             {
-                await connection.ExecuteAsync(sql, new
-                {
-                    usuario.Id,
-                    usuario.NombreCompleto,
-                    usuario.Email,
-                    usuario.PasswordHash,
-                    usuario.Activo,
-                    usuario.RolId,
-                    usuario.InstitucionId,
-                    usuario.EsSuperAdmin,
-                    usuario.DependenciaId,
-                    EsSuperAdminUser = _sesion.EsSuperAdmin
-                }, transaction);
+                usuario.Id,
+                usuario.NombreCompleto,
+                usuario.Email,
+                usuario.PasswordHash,
+                usuario.Activo,
+                usuario.RolId,
+                usuario.InstitucionId,
+                usuario.EsSuperAdmin,
+                usuario.DependenciaId,
+                EsSuperAdminUser = _sesion.EsSuperAdmin
+            });
 
-                if (!usuario.EsSuperAdmin)
-                {
-                    var existe = await connection.ExecuteScalarAsync<int>(sqlCheckMovil, usuario, transaction);
-                    if (existe > 0)
-                        await connection.ExecuteAsync(sqlUpdateMovil, usuario, transaction);
-                    else
-                        await connection.ExecuteAsync(sqlInsertMovil, usuario, transaction);
-                }
+            if (filas == 0)
+                throw new InvalidOperationException("No se actualizó el usuario. Verifique permisos o entidad.");
 
-                transaction.Commit();
-            }
-            catch
-            {
-                transaction.Rollback();
-                throw;
-            }
+            if (!usuario.EsSuperAdmin)
+                await SincronizarMobileAsync(usuario);
         }
 
         public async Task<bool> EliminarAsync(int id)
@@ -263,6 +227,43 @@ namespace Almacen.Repositories
             using var connection = Connection;
             var n = await connection.ExecuteScalarAsync<int>(sql, new { Email = email, ExcluirId = excluirId });
             return n > 0;
+        }
+
+        // Sincronización con la app móvil: best-effort, no rompe el guardado web
+        private async Task SincronizarMobileAsync(Usuario usuario)
+        {
+            try
+            {
+                using var cn = Connection;
+
+                var existe = await cn.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(*) FROM mobile.usuarios_mobile WHERE email = @Email", usuario);
+
+                if (existe > 0)
+                {
+                    await cn.ExecuteAsync(@"
+                        UPDATE mobile.usuarios_mobile
+                        SET password_hash   = COALESCE(NULLIF(@PasswordHash, ''), password_hash),
+                            nombre_completo = @NombreCompleto,
+                            institucion_id  = @InstitucionId,
+                            dependencia_id  = @DependenciaId,
+                            rol_id          = @RolId,
+                            activo          = @Activo,
+                            updated_at      = NOW()
+                        WHERE email = @Email;", usuario);
+                }
+                else
+                {
+                    await cn.ExecuteAsync(@"
+                        INSERT INTO mobile.usuarios_mobile
+                        (email, password_hash, nombre_completo, institucion_id, dependencia_id, rol_id, activo, created_at, updated_at)
+                        VALUES (@Email, @PasswordHash, @NombreCompleto, @InstitucionId, @DependenciaId, @RolId, @Activo, NOW(), NOW());", usuario);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Aviso: no se pudo sincronizar usuario móvil: " + ex.Message);
+            }
         }
     }
 }

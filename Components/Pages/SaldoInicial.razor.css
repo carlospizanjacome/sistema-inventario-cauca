@@ -1,0 +1,781 @@
+/* ═══════════════════════════════════════════════════════════
+   Salidas.razor.css — estilos propios del módulo
+   ═══════════════════════════════════════════════════════════ */
+
+.sol-page {
+    padding: 24px 30px 48px;
+    box-sizing: border-box;
+    min-height: 100%;
+}
+
+    /* ─── Cabecera ─── */
+    .sol-page .page-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 18px;
+    }
+
+        .sol-page .page-header h1 {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0;
+            font-size: 24px;
+            font-weight: 700;
+            color: #1B3A5C;
+        }
+
+            .sol-page .page-header h1 i {
+                color: #B03A2E;
+                font-size: 22px;
+            }
+
+        .sol-page .page-header .subtitle {
+            margin: 5px 0 0;
+            font-size: 13px;
+            color: #6B7684;
+        }
+
+.sol-btn-nuevo {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #1B3A5C;
+    color: #fff;
+    border: 1px solid #1B3A5C;
+    border-radius: 9px;
+    padding: 10px 18px;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(27, 58, 92, .18);
+    transition: background .15s, box-shadow .15s, transform .05s;
+}
+
+    .sol-btn-nuevo:hover {
+        background: #24496F;
+        border-color: #24496F;
+        box-shadow: 0 4px 12px rgba(27,58,92,.26);
+    }
+
+    .sol-btn-nuevo:active {
+        transform: translateY(1px);
+    }
+
+/* ─── Tarjeta formulario ─── */
+.sol-form-card {
+    background: #fff;
+    border: 1px solid #E3E7EC;
+    border-radius: 14px;
+    box-shadow: 0 4px 18px rgba(27, 58, 92, .07);
+    margin-bottom: 24px;
+    overflow: hidden;
+}
+
+.sol-form-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 18px 24px;
+    border-bottom: 1px solid #EDF1F5;
+    background: #FBFCFD;
+}
+
+.sol-form-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+    .sol-form-title > i {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: #EEF2F7;
+        color: #1B3A5C;
+        font-size: 19px;
+    }
+
+    .sol-form-title h2 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        color: #1B3A5C;
+    }
+
+    .sol-form-title p {
+        margin: 3px 0 0;
+        font-size: 12px;
+        color: #6B7684;
+    }
+
+.sol-close {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #6B7684;
+    font-size: 15px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+    .sol-close:hover {
+        background: #F1F4F8;
+        color: #1B3A5C;
+    }
+
+.sol-form-body {
+    padding: 22px 24px 8px;
+}
+
+    .sol-form-body label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: #4A5866;
+        margin-bottom: 6px;
+    }
+
+    .sol-form-body .input-readonly .form-control {
+        background: #F3F6F9;
+        color: #3C4A5A;
+        border-color: #E3E7EC;
+    }
+
+.sol-form-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 24px;
+    border-top: 1px solid #EDF1F5;
+    background: #FBFCFD;
+}
+
+/* ─── Detalle ─── */
+.sol-detalle-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 22px 0 12px;
+    padding-top: 16px;
+    border-top: 1px solid #EDF1F5;
+}
+
+    .sol-detalle-toolbar h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        color: #1B3A5C;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+.sol-btn-asignar {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #1B3A5C;
+    color: #fff;
+    border: 1px solid #1B3A5C;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(27, 58, 92, .18);
+    transition: background .15s, box-shadow .15s;
+}
+
+    .sol-btn-asignar:hover {
+        background: #24496F;
+        border-color: #24496F;
+    }
+
+.sol-detalle-vacio {
+    border: 1px dashed #CBD3DC;
+    border-radius: 10px;
+    padding: 28px;
+    text-align: center;
+    color: #6B7684;
+    background: #F7F9FB;
+    font-size: 13px;
+}
+
+    .sol-detalle-vacio i {
+        font-size: 22px;
+        display: block;
+        margin-bottom: 6px;
+    }
+
+.sol-input-cant {
+    width: 92px;
+    margin: 0 auto;
+    text-align: center;
+    padding: 4px 6px;
+    font-size: 13px;
+}
+
+.sol-input-valor {
+    width: 132px;
+    margin-left: auto;
+    text-align: right;
+    padding: 4px 6px;
+    font-size: 13px;
+}
+
+.sol-totales {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 26px;
+    padding: 14px 18px;
+    margin-top: 6px;
+    border-top: 1px solid #E3E7EC;
+    background: #F7F9FB;
+    border-radius: 0 0 10px 10px;
+    font-size: 13px;
+    color: #3C4A5A;
+}
+
+    .sol-totales strong {
+        color: #1B3A5C;
+    }
+
+/* ─── Botones del pie ─── */
+.sol-form-footer .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 9px;
+    padding: 10px 18px;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background .15s, border-color .15s, box-shadow .15s;
+}
+
+.sol-form-footer .btn-cancel {
+    background: #fff;
+    color: #4A5866;
+    border-color: #CBD3DC;
+}
+
+    .sol-form-footer .btn-cancel:hover {
+        background: #F1F4F8;
+        color: #1B3A5C;
+        border-color: #9FB0C0;
+    }
+
+.sol-form-footer .btn-save {
+    background: #1B3A5C;
+    color: #fff;
+    border-color: #1B3A5C;
+    box-shadow: 0 2px 6px rgba(27, 58, 92, .18);
+}
+
+    .sol-form-footer .btn-save:hover {
+        background: #24496F;
+        border-color: #24496F;
+    }
+
+    .sol-form-footer .btn-save:disabled {
+        opacity: .55;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+
+/* ─── MODAL ─── */
+.sol-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(15, 28, 45, .55);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.sol-modal {
+    background: #fff;
+    width: min(1000px, 100%);
+    max-height: 90vh;
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .30);
+    border: 1px solid #DDE3EA;
+}
+
+.sol-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 16px 22px;
+    border-bottom: 1px solid #E3E7EC;
+    background: #FBFCFD;
+}
+
+    .sol-modal-header h3 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        color: #1B3A5C;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .sol-modal-header small {
+        display: block;
+        margin-top: 2px;
+        color: #6B7684;
+        font-size: 12px;
+    }
+
+.sol-modal-body {
+    padding: 16px 22px;
+    overflow: auto;
+    flex: 1;
+}
+
+.sol-modal-footer {
+    padding: 14px 22px;
+    border-top: 1px solid #E3E7EC;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    background: #F7F9FB;
+}
+
+.sol-modal-toolbar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+    .sol-modal-toolbar .sol-buscar {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid #CBD3DC;
+        border-radius: 8px;
+        padding: 0 12px;
+        background: #fff;
+    }
+
+        .sol-modal-toolbar .sol-buscar:focus-within {
+            border-color: #1B3A5C;
+            box-shadow: 0 0 0 3px rgba(27, 58, 92, .10);
+        }
+
+        .sol-modal-toolbar .sol-buscar i {
+            color: #6B7684;
+        }
+
+        .sol-modal-toolbar .sol-buscar input {
+            border: none;
+            outline: none;
+            width: 100%;
+            padding: 10px 0;
+            font-size: 13px;
+            background: transparent;
+        }
+
+    .sol-modal-toolbar select {
+        border: 1px solid #CBD3DC;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 13px;
+        background: #fff;
+        color: #3C4A5A;
+        min-width: 190px;
+    }
+
+.sol-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+    .sol-tabla thead th {
+        position: sticky;
+        top: 0;
+        background: #F1F4F8;
+        color: #4A5866;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: .4px;
+        padding: 9px 10px;
+        text-align: left;
+        z-index: 1;
+        border-bottom: 1px solid #E3E7EC;
+    }
+
+    .sol-tabla tbody td {
+        padding: 8px 10px;
+        border-bottom: 1px solid #EEF1F5;
+        vertical-align: middle;
+    }
+
+    .sol-tabla tbody tr:hover {
+        background: #F7F9FB;
+    }
+
+    .sol-tabla code {
+        font-size: 12px;
+        color: #1B3A5C;
+        background: #EEF2F7;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+.sol-muted {
+    color: #6B7684;
+}
+
+.sol-modal-pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 10px 22px;
+    border-top: 1px solid #E3E7EC;
+    font-size: 12px;
+    color: #4A5866;
+    background: #fff;
+}
+
+.sol-pager-btn {
+    border: 1px solid #CBD3DC;
+    background: #fff;
+    color: #1B3A5C;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+    .sol-pager-btn:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+
+/* ─── Específico de Entradas ─── */
+.ent-anexo {
+    width: 100px;
+}
+
+.ent-iva {
+    width: 78px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DETALLE DE ÍTEMS — cuadrícula tipo Excel
+   ═══════════════════════════════════════════════════════════ */
+
+.tabla-excel {
+    width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    margin: 0 !important;
+    font-size: 12.5px !important;
+}
+
+    .tabla-excel thead th {
+        background: #DDE5F0 !important;
+        border: 1px solid #C3CEDD !important;
+        padding: 7px 8px !important;
+        font-size: 10.5px !important;
+        font-weight: 800 !important;
+        letter-spacing: .06em !important;
+        text-transform: uppercase !important;
+        color: #44536A !important;
+        text-align: left !important;
+        white-space: nowrap !important;
+    }
+
+    .tabla-excel tbody td {
+        border: 1px solid #D7DEE9 !important;
+        padding: 0 8px !important;
+        height: 32px !important;
+        vertical-align: middle !important;
+        color: #26303E !important;
+        background: #fff !important;
+        font-size: 12.5px !important;
+    }
+
+    .tabla-excel tbody tr:nth-child(even) td {
+        background: #F7F9FC !important;
+    }
+
+    .tabla-excel tbody tr:hover td {
+        background: #EAF1FF !important;
+    }
+
+    /* El input ES la celda */
+    .tabla-excel tbody td .form-control,
+    .tabla-excel tbody td input {
+        width: 100% !important;
+        height: 30px !important;
+        min-height: 30px !important;
+        margin: 0 !important;
+        padding: 0 2px !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        font-size: 12.5px !important;
+        color: #26303E !important;
+        font-variant-numeric: tabular-nums;
+    }
+
+        .tabla-excel tbody td .form-control:focus,
+        .tabla-excel tbody td input:focus {
+            background: #fff !important;
+            outline: 2px solid #1B3A5C !important;
+            outline-offset: -2px !important;
+        }
+
+    .tabla-excel .sol-input-cant,
+    .tabla-excel .sol-input-valor,
+    .tabla-excel .ent-iva {
+        text-align: right !important;
+    }
+
+    .tabla-excel tbody td:nth-child(1) {
+        text-align: center !important;
+        color: #6B7684 !important;
+        font-weight: 700 !important;
+    }
+
+    .tabla-excel tbody td:nth-child(2) {
+        padding: 0 6px !important;
+    }
+
+    .tabla-excel tbody td:nth-child(3) {
+        overflow-wrap: anywhere;
+        line-height: 1.25;
+    }
+
+    .tabla-excel tbody td:nth-child(8) {
+        text-align: right !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+    }
+
+    .tabla-excel tbody td:nth-child(9) {
+        text-align: center !important;
+        padding: 0 !important;
+    }
+
+    .tabla-excel code {
+        display: inline-block;
+        background: #EEF2F7;
+        color: #1B3A5C;
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .tabla-excel input[type="number"]::-webkit-outer-spin-button,
+    .tabla-excel input[type="number"]::-webkit-inner-spin-button {
+        -webkit-appearance: none !important;
+        margin: 0 !important;
+    }
+
+    .tabla-excel input[type="number"] {
+        -moz-appearance: textfield !important;
+        appearance: textfield !important;
+    }
+
+/* ─── Pestañas del modal Artículos / Proveedor ─── */
+.sol-modal-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 20px;
+    border-bottom: 1px solid #E3E7EC;
+}
+
+    .sol-modal-tabs .sol-tab {
+        border: none;
+        background: none;
+        padding: 10px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #6B7684;
+        border-bottom: 2px solid transparent;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+        .sol-modal-tabs .sol-tab:hover {
+            color: #1B3A5C;
+        }
+
+        .sol-modal-tabs .sol-tab.active {
+            color: #1B3A5C;
+            border-bottom-color: #1B3A5C;
+        }
+
+.sol-prov-wrap {
+    position: relative;
+}
+
+.sol-prov-dropdown {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: #fff;
+    border: 1px solid #E3E7EC;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(27,58,92,.14);
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.sol-prov-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 12px;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid #F1F4F8;
+    text-align: left;
+    font-size: 13px;
+    color: #1F2933;
+    cursor: pointer;
+}
+
+    .sol-prov-item:last-child {
+        border-bottom: 0;
+    }
+
+    .sol-prov-item:hover {
+        background: #EEF2F7;
+    }
+
+.sol-prov-nombre {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sol-prov-nit {
+    color: #6B7684;
+    white-space: nowrap;
+}
+
+/* ─── Botón Imprimir PDF ─── */
+.sol-form-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.sol-btn-pdf {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: #B03A2E;
+    color: #fff;
+    border: 1px solid #B03A2E;
+    border-radius: 9px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(176, 58, 46, .20);
+    transition: background .15s, box-shadow .15s, transform .05s;
+}
+
+    .sol-btn-pdf:hover:not(:disabled) {
+        background: #94312A;
+        border-color: #94312A;
+        box-shadow: 0 4px 12px rgba(176, 58, 46, .28);
+    }
+
+    .sol-btn-pdf:active:not(:disabled) {
+        transform: translateY(1px);
+    }
+
+    .sol-btn-pdf:disabled {
+        background: #E9EDF2;
+        border-color: #E3E7EC;
+        color: #9AA5B1;
+        cursor: not-allowed;
+        box-shadow: none;
+    }
+
+    .sol-btn-pdf i {
+        font-size: 15px;
+    }
+
+/* Botón Importar XLS / CSV — estilo institucional sobrio */
+.btn-import-xls {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    height: 38px;
+    padding: 0 1rem;
+    border: 1px solid #1f7a4d;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1f7a4d;
+    font-family: inherit;
+    font-size: .86rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+
+    .btn-import-xls .ico-xls {
+        flex: 0 0 auto;
+    }
+
+    .btn-import-xls:hover {
+        background: #1f7a4d;
+        color: #ffffff;
+        box-shadow: 0 3px 10px rgba(31, 122, 77, .22);
+    }
+
+    .btn-import-xls:active {
+        transform: translateY(1px);
+    }
+
+    .btn-import-xls:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(31, 122, 77, .25);
+    }

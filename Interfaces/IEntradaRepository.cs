@@ -23,7 +23,15 @@ public interface IEntradaRepository
     // Bodegas = ubicaciones con tipo 'Bodega'
     Task<IEnumerable<UbicacionDTO>> ListarBodegasAsync();
 
-    Task<ResultadoPaginado<EntradaDetalleDTO>> BuscarArticulosParaEntradaAsync(
-    string? filtro, string? tipoBien, int pagina = 1, int tamano = 15);
+    Task AprobarAsync(int id);
 
+    Task<IEnumerable<ProveedorDTO>> BuscarProveedoresAsync(string? filtro, int limite = 20);
+
+    Task<ResultadoPaginado<EntradaDetalleDTO>> BuscarArticulosParaEntradaAsync(
+        string? filtro, string? tipoBien, int pagina = 1, int tamano = 15);
+
+    // ── Importación de factura PDF ──
+    Task<IReadOnlyList<EntradaDetalleDTO>> BuscarBienesPorCodigosAsync(IEnumerable<string> codigos);
+    Task<IReadOnlyList<EntradaDetalleDTO>> BuscarBienesPorSufijoAsync(string sufijo, int limite = 10);
+    Task<int> ImportarLineasAsync(int entradaId, IEnumerable<EntradaDetalleDTO> lineas);
 }

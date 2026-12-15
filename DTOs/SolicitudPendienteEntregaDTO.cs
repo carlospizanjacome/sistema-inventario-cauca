@@ -13,9 +13,14 @@ public class SolicitudPendienteEntregaDTO
     public string? DependenciaNombre { get; set; }
 
     public int FuncionarioId { get; set; }
+
+
     public string? FuncionarioCedula { get; set; }
     public string? FuncionarioNombre { get; set; }
     public string? Cargo { get; set; }
+
+    public int? OficinaId { get; set; }
+    public string? OficinaNombre { get; set; }
     public string? Observaciones { get; set; }
 
     public int TotalLineas { get; set; }

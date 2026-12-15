@@ -42,8 +42,9 @@ public class EntradaRepository : IEntradaRepository
     private const string BaseSelect =
         "SELECT e.id, e.numero AS Numero, e.anio AS Anio, e.fecha::timestamp AS Fecha, " +
         "e.tipo_fuente AS TipoFuente, e.proveedor AS Proveedor, e.proveedor_id AS ProveedorId, " +
-        "p.nit AS ProveedorNit, p.nombre AS ProveedorNombre, " +
+        "COALESCE(e.proveedor_nit, p.nit) AS ProveedorNit, p.nombre AS ProveedorNombre, " +
         "e.factura AS Factura, " +
+        "e.orden_compra AS OrdenCompra, " +
         "e.fecha_expedicion::timestamp AS FechaExpedicion, " +
         "e.fecha_vencimiento::timestamp AS FechaVencimiento, " +
         "e.valor_factura AS ValorFactura, e.valor_total AS ValorTotal, " +
@@ -67,9 +68,6 @@ public class EntradaRepository : IEntradaRepository
         "LEFT JOIN bienes b ON b.id = x.bien_id " +
         "WHERE x.entrada_id = @Id ORDER BY x.id";
 
-    // ═══════════════════════════════════════════════════════════
-    // LISTADO
-    // ═══════════════════════════════════════════════════════════
     public async Task<ResultadoPaginado<EntradaDTO>> ObtenerPaginadoAsync(
         int pagina = 1, int tamano = 25, string? filtroTexto = null)
     {
@@ -78,7 +76,7 @@ public class EntradaRepository : IEntradaRepository
         if (tamano > 200) tamano = 200;
 
         var (filtro, p) = ConstruirFiltros("e");
-        var condiciones = new List<string> { "e.estado <> 'anulada'" };
+        var condiciones = new List<string> { "e.estado <> 'ANULADA'" };
 
         if (!string.IsNullOrWhiteSpace(filtroTexto))
         {
@@ -127,7 +125,7 @@ public class EntradaRepository : IEntradaRepository
         if (tamano > 200) tamano = 200;
 
         var (filtroSql, p) = ConstruirFiltros("e");
-        var condiciones = new List<string> { "e.estado <> 'anulada'" };
+        var condiciones = new List<string> { "e.estado <> 'ANULADA'" };
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
@@ -186,9 +184,6 @@ public class EntradaRepository : IEntradaRepository
         };
     }
 
-    // ═══════════════════════════════════════════════════════════
-    // DETALLE
-    // ═══════════════════════════════════════════════════════════
     public async Task<EntradaDTO?> ObtenerPorIdAsync(int id)
     {
         var (filtro, p) = ConstruirFiltros("e");
@@ -225,9 +220,6 @@ public class EntradaRepository : IEntradaRepository
             "ORDER BY nombre;");
     }
 
-    // ═══════════════════════════════════════════════════════════
-    // CREAR DOCUMENTO: cabecera + líneas + efectos de inventario
-    // ═══════════════════════════════════════════════════════════
     public async Task<int> CrearDocumentoAsync(EntradaDTO dto)
     {
         if (!_sesion.VeTodasLasDependencias)
@@ -239,8 +231,17 @@ public class EntradaRepository : IEntradaRepository
         if (dto.BodegaId == null || dto.BodegaId <= 0)
             throw new InvalidOperationException("La bodega es obligatoria.");
 
+        if (string.IsNullOrWhiteSpace(dto.Factura))
+            throw new InvalidOperationException("El número de factura es obligatorio.");
+
+        if ((dto.ProveedorId is null || dto.ProveedorId <= 0) && string.IsNullOrWhiteSpace(dto.Proveedor))
+            throw new InvalidOperationException("El proveedor es obligatorio.");
+
         if (dto.Fecha == null)
             throw new InvalidOperationException("La fecha es obligatoria.");
+
+        if (string.IsNullOrWhiteSpace(dto.TipoFuente))
+            dto.TipoFuente = "FSE";
 
         if (dto.Lineas is null || dto.Lineas.Count == 0)
             throw new InvalidOperationException("Debe agregar al menos un ítem a la entrada.");
@@ -251,9 +252,20 @@ public class EntradaRepository : IEntradaRepository
                 throw new InvalidOperationException("Hay líneas sin bien seleccionado.");
             if (l.Cantidad <= 0)
                 throw new InvalidOperationException("Cantidad inválida en '" + l.Descripcion + "'.");
+            if (l.ValorUnitario <= 0)
+                throw new InvalidOperationException(
+                    "El ítem '" + l.Descripcion + "' no tiene valor unitario: no se puede guardar con valor en cero.");
         }
 
-        var total = Math.Round(dto.Lineas.Sum(l => l.ValorTotal), 2);
+        var total = Math.Round(dto.Lineas.Sum(l => l.Cantidad * l.ValorUnitario), 2);
+
+        if (dto.ValorFactura <= 0)
+            throw new InvalidOperationException("El valor factura es obligatorio y debe ser mayor que cero.");
+
+        if (Math.Abs(Math.Round(dto.ValorFactura, 2) - total) > 0.01m)
+            throw new InvalidOperationException(
+                $"El valor factura ({dto.ValorFactura:N2}) debe ser igual al total de los ítems ({total:N2}).");
+
         var anio = dto.Anio > 0 ? dto.Anio : DateTime.Today.Year;
 
         using var cn = new NpgsqlConnection(_cs);
@@ -262,6 +274,9 @@ public class EntradaRepository : IEntradaRepository
 
         try
         {
+            // ── NUEVO: la factura no se puede repetir ──
+            await ValidarFacturaUnicaAsync(cn, tx, dto, 0);
+
             var numero = dto.Numero.GetValueOrDefault(0) > 0
                 ? dto.Numero!.Value
                 : await cn.ExecuteScalarAsync<int>(
@@ -270,12 +285,12 @@ public class EntradaRepository : IEntradaRepository
 
             const string sqlCabecera =
                 "INSERT INTO entradas " +
-                "(numero, anio, fecha, tipo_fuente, proveedor, proveedor_id, factura, " +
+                "(numero, anio, fecha, tipo_fuente, proveedor, proveedor_id, proveedor_nit, factura, orden_compra, " +
                 " fecha_expedicion, fecha_vencimiento, valor_factura, valor_total, " +
                 " dependencia_id, bodega_id, recibe, observaciones, estado, usuario_id) " +
-                "VALUES (@Numero, @Anio, @Fecha, @TipoFuente, @Proveedor, @ProveedorId, @Factura, " +
+                "VALUES (@Numero, @Anio, @Fecha, @TipoFuente, @Proveedor, @ProveedorId, @ProveedorNit, @Factura, @OrdenCompra, " +
                 " @FechaExpedicion, @FechaVencimiento, @ValorFactura, @ValorTotal, " +
-                " @DependenciaId, @BodegaId, @Recibe, @Observaciones, 'registrada', @UsuarioId) " +
+                " @DependenciaId, @BodegaId, @Recibe, @Observaciones, 'BORRADOR', @UsuarioId) " +
                 "RETURNING id;";
 
             var entradaId = await cn.ExecuteScalarAsync<int>(sqlCabecera, new
@@ -286,7 +301,9 @@ public class EntradaRepository : IEntradaRepository
                 dto.TipoFuente,
                 dto.Proveedor,
                 dto.ProveedorId,
+                dto.ProveedorNit,
                 dto.Factura,
+                dto.OrdenCompra,
                 FechaExpedicion = dto.FechaExpedicion?.Date,
                 FechaVencimiento = dto.FechaVencimiento?.Date,
                 dto.ValorFactura,
@@ -307,6 +324,13 @@ public class EntradaRepository : IEntradaRepository
             await tx.CommitAsync();
             return entradaId;
         }
+        catch (PostgresException pg) when (pg.SqlState == "23505" &&
+                                           pg.ConstraintName == "ux_entradas_factura")
+        {
+            await tx.RollbackAsync();
+            throw new InvalidOperationException(
+                $"La factura '{dto.Factura?.Trim()}' ya está registrada. No se puede repetir.");
+        }
         catch
         {
             await tx.RollbackAsync();
@@ -314,9 +338,6 @@ public class EntradaRepository : IEntradaRepository
         }
     }
 
-    // ═══════════════════════════════════════════════════════════
-    // ACTUALIZAR: solo cabecera
-    // ═══════════════════════════════════════════════════════════
     public async Task<bool> ActualizarDocumentoAsync(EntradaDTO dto)
     {
         if (!_sesion.VeTodasLasDependencias)
@@ -328,43 +349,71 @@ public class EntradaRepository : IEntradaRepository
         if (dto.BodegaId == null || dto.BodegaId <= 0)
             throw new InvalidOperationException("La bodega es obligatoria.");
 
+        if (string.IsNullOrWhiteSpace(dto.Factura))
+            throw new InvalidOperationException("El número de factura es obligatorio.");
+
+        if ((dto.ProveedorId is null || dto.ProveedorId <= 0) && string.IsNullOrWhiteSpace(dto.Proveedor))
+            throw new InvalidOperationException("El proveedor es obligatorio.");
+
         const string sql =
             "UPDATE entradas SET " +
             "fecha = @Fecha, tipo_fuente = @TipoFuente, proveedor = @Proveedor, " +
-            "proveedor_id = @ProveedorId, factura = @Factura, " +
+            "proveedor_id = @ProveedorId, proveedor_nit = @ProveedorNit, " +
+            "factura = @Factura, orden_compra = @OrdenCompra, " +
             "fecha_expedicion = @FechaExpedicion, fecha_vencimiento = @FechaVencimiento, " +
             "valor_factura = @ValorFactura, dependencia_id = @DependenciaId, " +
             "bodega_id = @BodegaId, recibe = @Recibe, observaciones = @Observaciones " +
-            "WHERE id = @Id AND estado <> 'anulada';";
+            "WHERE id = @Id AND estado = 'BORRADOR';";
 
         using var cn = new NpgsqlConnection(_cs);
-        return await cn.ExecuteAsync(sql, new
+        await cn.OpenAsync();
+
+        // ── NUEVO: la factura no se puede repetir ──
+        await ValidarFacturaUnicaAsync(cn, null, dto, dto.Id);
+
+        int filas;
+        try
         {
-            dto.Id,
-            Fecha = dto.Fecha ?? DateTime.Today,
-            dto.TipoFuente,
-            dto.Proveedor,
-            dto.ProveedorId,
-            dto.Factura,
-            FechaExpedicion = dto.FechaExpedicion?.Date,
-            FechaVencimiento = dto.FechaVencimiento?.Date,
-            dto.ValorFactura,
-            dto.DependenciaId,
-            dto.BodegaId,
-            dto.Recibe,
-            dto.Observaciones
-        }) > 0;
+            filas = await cn.ExecuteAsync(sql, new
+            {
+                dto.Id,
+                Fecha = dto.Fecha ?? DateTime.Today,
+                dto.TipoFuente,
+                dto.Proveedor,
+                dto.ProveedorId,
+                dto.ProveedorNit,
+                dto.Factura,
+                dto.OrdenCompra,
+                FechaExpedicion = dto.FechaExpedicion?.Date,
+                FechaVencimiento = dto.FechaVencimiento?.Date,
+                dto.ValorFactura,
+                dto.DependenciaId,
+                dto.BodegaId,
+                dto.Recibe,
+                dto.Observaciones
+            });
+        }
+        catch (PostgresException pg) when (pg.SqlState == "23505" &&
+                                           pg.ConstraintName == "ux_entradas_factura")
+        {
+            throw new InvalidOperationException(
+                $"La factura '{dto.Factura.Trim()}' ya está registrada. No se puede repetir.");
+        }
+
+        if (filas == 0)
+            throw new InvalidOperationException("La entrada no está en borrador o no existe; no se puede modificar.");
+
+        return true;
     }
 
-    // ═══════════════════════════════════════════════════════════
-    // AGREGAR / RETIRAR ÍTEM DE UN DOCUMENTO YA REGISTRADO
-    // ═══════════════════════════════════════════════════════════
     public async Task<int> AgregarLineaAsync(int entradaId, EntradaDetalleDTO linea)
     {
         if (linea.BienId <= 0)
             throw new InvalidOperationException("Debe seleccionar un bien.");
         if (linea.Cantidad <= 0)
             throw new InvalidOperationException("La cantidad debe ser mayor a cero.");
+        if (linea.ValorUnitario <= 0)
+            throw new InvalidOperationException("El valor unitario debe ser mayor a cero.");
 
         using var cn = new NpgsqlConnection(_cs);
         await cn.OpenAsync();
@@ -379,8 +428,13 @@ public class EntradaRepository : IEntradaRepository
             if (cab is null)
                 throw new InvalidOperationException("La entrada no existe.");
 
-            if (string.Equals((string)cab.estado, "anulada", StringComparison.OrdinalIgnoreCase))
+            var estado = (string)cab.estado;
+
+            if (string.Equals(estado, "ANULADA", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("No se puede modificar una entrada anulada.");
+
+            if (!string.Equals(estado, "BORRADOR", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Solo se puede modificar una entrada en estado BORRADOR.");
 
             var detalleId = await InsertarLineaAsync(cn, tx, entradaId, linea,
                 (int?)cab.bodega_id);
@@ -405,8 +459,7 @@ public class EntradaRepository : IEntradaRepository
         try
         {
             var det = await cn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT entrada_id, bien_id, tipo_bien, cantidad, valor_unitario " +
-                "FROM entradas_detalle WHERE id = @Id;",
+                "SELECT entrada_id FROM entradas_detalle WHERE id = @Id;",
                 new { Id = detalleId }, tx);
 
             if (det is null)
@@ -415,30 +468,19 @@ public class EntradaRepository : IEntradaRepository
             int entradaId = (int)det.entrada_id;
 
             var cab = await cn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT estado, numero, anio, bodega_id FROM entradas WHERE id = @Id FOR UPDATE;",
+                "SELECT estado FROM entradas WHERE id = @Id FOR UPDATE;",
                 new { Id = entradaId }, tx);
 
             if (cab is null)
                 throw new InvalidOperationException("La entrada no existe.");
 
-            if (string.Equals((string)cab.estado, "anulada", StringComparison.OrdinalIgnoreCase))
+            var estado = (string)cab.estado;
+
+            if (string.Equals(estado, "ANULADA", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("No se puede modificar una entrada anulada.");
 
-            if ((string)det.tipo_bien == "consumo")
-            {
-                await RegistrarMovimientoAsync(cn, tx, (int)det.bien_id, entradaId, "salida",
-                    (int)det.cantidad, (decimal)det.valor_unitario, null,
-                    "Retiro de ítem de entrada N° " + cab.numero + "/" + cab.anio + ": " + motivo);
-            }
-            else
-            {
-                await cn.ExecuteAsync(
-                    "UPDATE bienes SET " +
-                    "cantidad = GREATEST(COALESCE(cantidad, 0) - @Cantidad, 0), " +
-                    "stock_actual = GREATEST(COALESCE(stock_actual, 0) - @Cantidad, 0), " +
-                    "updated_at = NOW() WHERE id = @BienId;",
-                    new { Cantidad = (int)det.cantidad, BienId = (int)det.bien_id }, tx);
-            }
+            if (!string.Equals(estado, "BORRADOR", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Solo se puede modificar una entrada en estado BORRADOR.");
 
             await cn.ExecuteAsync("DELETE FROM entradas_detalle WHERE id = @Id;",
                 new { Id = detalleId }, tx);
@@ -453,9 +495,265 @@ public class EntradaRepository : IEntradaRepository
         }
     }
 
-    // ═══════════════════════════════════════════════════════════
-    // ANULAR
-    // ═══════════════════════════════════════════════════════════
+    public async Task<IReadOnlyList<EntradaDetalleDTO>> BuscarBienesPorCodigosAsync(IEnumerable<string> codigos)
+    {
+        var lista = (codigos ?? Enumerable.Empty<string>())
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim())
+            .Distinct()
+            .ToArray();
+
+        if (lista.Length == 0) return Array.Empty<EntradaDetalleDTO>();
+
+        const string sql = @"
+            SELECT b.id AS BienId,
+                   b.codigo AS BienCodigo,
+                   b.nombre AS BienNombre,
+                   b.nombre AS Descripcion,
+                   b.unidad_medida AS UnidadMedida,
+                   COALESCE(b.stock_actual, 0) AS StockActual,
+                   COALESCE(NULLIF(b.cpp_actual, 0), b.valor_adquisicion, 0) AS ValorUnitario,
+                   b.tipo_bien AS TipoBien
+            FROM bienes b
+            WHERE b.activo = TRUE
+              AND b.codigo = ANY(@Codigos);";
+
+        using var cn = new NpgsqlConnection(_cs);
+        var r = await cn.QueryAsync<EntradaDetalleDTO>(sql, new { Codigos = lista });
+        return r.ToList();
+    }
+
+    public async Task<IReadOnlyList<EntradaDetalleDTO>> BuscarBienesPorSufijoAsync(string sufijo, int limite = 10)
+    {
+        if (string.IsNullOrWhiteSpace(sufijo)) return Array.Empty<EntradaDetalleDTO>();
+
+        const string sql = @"
+            SELECT b.id AS BienId,
+                   b.codigo AS BienCodigo,
+                   b.nombre AS BienNombre,
+                   b.nombre AS Descripcion,
+                   b.unidad_medida AS UnidadMedida,
+                   COALESCE(b.stock_actual, 0) AS StockActual,
+                   COALESCE(NULLIF(b.cpp_actual, 0), b.valor_adquisicion, 0) AS ValorUnitario,
+                   b.tipo_bien AS TipoBien
+            FROM bienes b
+            WHERE b.activo = TRUE
+              AND b.codigo LIKE '%' || @Sufijo
+            ORDER BY b.codigo
+            LIMIT @Limite;";
+
+        using var cn = new NpgsqlConnection(_cs);
+        var r = await cn.QueryAsync<EntradaDetalleDTO>(sql, new { Sufijo = sufijo.Trim(), Limite = limite });
+        return r.ToList();
+    }
+
+    public async Task<int> ImportarLineasAsync(int entradaId, IEnumerable<EntradaDetalleDTO> lineas)
+    {
+        var lista = (lineas ?? Enumerable.Empty<EntradaDetalleDTO>())
+            .Where(l => l.BienId > 0 && l.Cantidad > 0)
+            .ToList();
+
+        if (lista.Count == 0) return 0;
+
+        using var cn = new NpgsqlConnection(_cs);
+        await cn.OpenAsync();
+        using var tx = await cn.BeginTransactionAsync();
+
+        try
+        {
+            var estado = await cn.QueryFirstOrDefaultAsync<string>(
+                "SELECT estado FROM entradas WHERE id = @Id FOR UPDATE;",
+                new { Id = entradaId }, tx);
+
+            if (estado is null)
+                throw new InvalidOperationException("La entrada no existe.");
+
+            if (!string.Equals(estado, "BORRADOR", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Solo se puede importar sobre una entrada en BORRADOR.");
+
+            foreach (var l in lista)
+            {
+                var filas = await cn.ExecuteAsync(@"
+INSERT INTO entradas_detalle
+    (entrada_id, bien_id, descripcion, anexo, tipo_bien, cantidad, valor_unitario, iva)
+SELECT @EntradaId, b.id,
+       COALESCE(NULLIF(@Descripcion, ''), b.nombre),
+       @Anexo, b.tipo_bien,
+       @Cantidad, @ValorUnitario, @Iva
+FROM bienes b
+WHERE b.id = @BienId;",
+                    new
+                    {
+                        EntradaId = entradaId,
+                        l.BienId,
+                        Descripcion = l.Descripcion ?? string.Empty,
+                        l.Anexo,
+                        Cantidad = (int)l.Cantidad,
+                        l.ValorUnitario,
+                        Iva = l.Iva
+                    }, tx);
+
+                if (filas == 0)
+                    throw new InvalidOperationException($"El artículo con id {l.BienId} no existe en el catálogo.");
+            }
+
+            await tx.CommitAsync();
+            return lista.Count;
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+    }
+
+    public async Task AprobarAsync(int id)
+    {
+        using var cn = new NpgsqlConnection(_cs);
+        await cn.OpenAsync();
+        using var tx = await cn.BeginTransactionAsync();
+
+        try
+        {
+            var cab = await cn.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT estado, numero, anio, dependencia_id, bodega_id, factura, orden_compra, " +
+                "proveedor_id, proveedor, valor_factura " +
+                "FROM entradas WHERE id = @Id FOR UPDATE;",
+                new { Id = id }, tx);
+
+            if (cab is null)
+                throw new InvalidOperationException("La entrada no existe.");
+
+            var estado = (string)cab.estado;
+
+            if (string.Equals(estado, "APROBADA", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La entrada ya está aprobada.");
+
+            if (string.Equals(estado, "ANULADA", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("No se puede aprobar una entrada anulada.");
+
+            if (cab.dependencia_id is null || cab.dependencia_id is DBNull)
+                throw new InvalidOperationException("La entrada está incompleta: falta el centro de costos.");
+
+            if (cab.bodega_id is null || cab.bodega_id is DBNull)
+                throw new InvalidOperationException("La entrada está incompleta: falta asignar la bodega.");
+
+            if (cab.factura is null || cab.factura is DBNull || string.IsNullOrWhiteSpace((string)cab.factura))
+                throw new InvalidOperationException("La entrada está incompleta: falta el número de factura.");
+
+            int? provId = (cab.proveedor_id is null || cab.proveedor_id is DBNull)
+                ? (int?)null
+                : (int)cab.proveedor_id;
+
+            string? provNombre = (cab.proveedor is null || cab.proveedor is DBNull)
+                ? null
+                : (string)cab.proveedor;
+
+            if ((provId is null || provId <= 0) && string.IsNullOrWhiteSpace(provNombre))
+                throw new InvalidOperationException("La entrada está incompleta: falta el proveedor.");
+
+            var lineas = (await cn.QueryAsync<dynamic>(
+                "SELECT bien_id, tipo_bien, cantidad, valor_unitario, iva, valor_total, descripcion " +
+                "FROM entradas_detalle WHERE entrada_id = @Id;",
+                new { Id = id }, tx)).ToList();
+
+            if (lineas.Count == 0)
+                throw new InvalidOperationException(
+                    "La entrada está incompleta: no tiene ítems. Agrega al menos una línea antes de aprobar.");
+
+            decimal valorFactura = (cab.valor_factura is null || cab.valor_factura is DBNull)
+                ? 0m : (decimal)cab.valor_factura;
+
+            decimal totalLineas = 0m;
+            foreach (var l in lineas)
+            {
+                int cantLinea = (l.cantidad is null || l.cantidad is DBNull) ? 0 : (int)l.cantidad;
+                decimal vuLinea = (l.valor_unitario is null || l.valor_unitario is DBNull)
+                    ? 0m : (decimal)l.valor_unitario;
+                totalLineas += cantLinea * vuLinea;
+            }
+            totalLineas = Math.Round(totalLineas, 2);
+
+            if (valorFactura <= 0)
+                throw new InvalidOperationException("La entrada está incompleta: falta el valor factura.");
+
+            if (Math.Abs(Math.Round(valorFactura, 2) - totalLineas) > 0.01m)
+                throw new InvalidOperationException(
+                    $"La entrada está incompleta: el valor factura ({valorFactura:N2}) no coincide con el total de los ítems ({totalLineas:N2}).");
+
+            foreach (var l in lineas)
+            {
+                int bienIdLinea = (l.bien_id is null || l.bien_id is DBNull) ? 0 : (int)l.bien_id;
+                string tipoBienLinea = (l.tipo_bien is null || l.tipo_bien is DBNull)
+                    ? string.Empty
+                    : ((string)l.tipo_bien).ToLowerInvariant();
+
+                int cantidad = (int)l.cantidad;
+                string desc = (string?)l.descripcion ?? "sin descripción";
+
+                if (bienIdLinea <= 0)
+                    throw new InvalidOperationException(
+                        $"La entrada está incompleta: la línea '{desc}' no tiene un artículo asociado.");
+
+                if (tipoBienLinea != "consumo" && tipoBienLinea != "devolutivo")
+                    throw new InvalidOperationException(
+                        $"La entrada está incompleta: la línea '{desc}' no tiene tipo de bien válido.");
+
+                if (cantidad <= 0)
+                    throw new InvalidOperationException(
+                        $"La entrada está incompleta: la línea '{desc}' tiene cantidad inválida ({cantidad}).");
+
+                decimal vu = (l.valor_unitario is null || l.valor_unitario is DBNull)
+                    ? 0m : (decimal)l.valor_unitario;
+                decimal vt = (l.valor_total is null || l.valor_total is DBNull)
+                    ? 0m : (decimal)l.valor_total;
+
+                if (vu <= 0 && vt <= 0)
+                    throw new InvalidOperationException(
+                        $"La entrada está incompleta: la línea '{desc}' no tiene costo unitario (no se permiten valores en cero).");
+            }
+
+            string obs = "Entrada N° " + cab.numero + "/" + cab.anio;
+            int? dep = (int?)cab.dependencia_id;
+
+            foreach (var l in lineas)
+            {
+                int cantidad = (int)l.cantidad;
+
+                if ((string)l.tipo_bien == "consumo")
+                {
+                    decimal costoConIva = cantidad > 0
+                        ? Math.Round((decimal)l.valor_total / cantidad, 6)
+                        : (decimal)l.valor_unitario;
+
+                    await RegistrarMovimientoAsync(cn, tx, (int)l.bien_id, id,
+                        "entrada", cantidad, costoConIva, dep, obs);
+                }
+                else
+                {
+                    await cn.ExecuteAsync(
+                        "UPDATE bienes SET " +
+                        "cantidad = COALESCE(cantidad, 0) + @Cantidad, " +
+                        "stock_actual = COALESCE(stock_actual, 0) + @Cantidad, " +
+                        "dependencia_id = COALESCE(dependencia_id, @DependenciaId), " +
+                        "updated_at = NOW() WHERE id = @BienId;",
+                        new { Cantidad = cantidad, BienId = (int)l.bien_id, DependenciaId = dep }, tx);
+                }
+            }
+
+            await cn.ExecuteAsync(
+                "UPDATE entradas SET estado = 'APROBADA' WHERE id = @Id;",
+                new { Id = id }, tx);
+
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+    }
+
     public async Task AnularAsync(int id, string motivo)
     {
         if (string.IsNullOrWhiteSpace(motivo))
@@ -468,42 +766,50 @@ public class EntradaRepository : IEntradaRepository
         try
         {
             var cab = await cn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT estado, numero, anio FROM entradas WHERE id = @Id FOR UPDATE;",
+                "SELECT estado, numero, anio, dependencia_id FROM entradas WHERE id = @Id FOR UPDATE;",
                 new { Id = id }, tx);
 
             if (cab is null)
                 throw new InvalidOperationException("La entrada no existe.");
 
-            if (string.Equals((string)cab.estado, "anulada", StringComparison.OrdinalIgnoreCase))
+            var estado = (string)cab.estado;
+
+            if (string.Equals(estado, "ANULADA", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("La entrada ya está anulada.");
 
-            var lineas = (await cn.QueryAsync<dynamic>(
-                "SELECT bien_id, tipo_bien, cantidad, valor_unitario " +
-                "FROM entradas_detalle WHERE entrada_id = @Id;",
-                new { Id = id }, tx)).ToList();
+            bool estabaAprobada = string.Equals(estado, "APROBADA", StringComparison.OrdinalIgnoreCase);
 
-            string referencia = "Anulación entrada N° " + cab.numero + "/" + cab.anio + ": " + motivo;
-
-            foreach (var l in lineas)
+            if (estabaAprobada)
             {
-                if ((string)l.tipo_bien == "consumo")
+                var lineas = (await cn.QueryAsync<dynamic>(
+                    "SELECT bien_id, tipo_bien, cantidad, valor_unitario " +
+                    "FROM entradas_detalle WHERE entrada_id = @Id;",
+                    new { Id = id }, tx)).ToList();
+
+                string referencia = "Anulación entrada N° " + cab.numero + "/" + cab.anio + ": " + motivo;
+
+                foreach (var l in lineas)
                 {
-                    await RegistrarMovimientoAsync(cn, tx, (int)l.bien_id, id,
-                        "salida", (int)l.cantidad, (decimal)l.valor_unitario, null, referencia);
-                }
-                else
-                {
-                    await cn.ExecuteAsync(
-                        "UPDATE bienes SET " +
-                        "cantidad = GREATEST(COALESCE(cantidad, 0) - @Cantidad, 0), " +
-                        "stock_actual = GREATEST(COALESCE(stock_actual, 0) - @Cantidad, 0), " +
-                        "updated_at = NOW() WHERE id = @BienId;",
-                        new { Cantidad = (int)l.cantidad, BienId = (int)l.bien_id }, tx);
+                    if ((string)l.tipo_bien == "consumo")
+                    {
+                        await RegistrarMovimientoAsync(cn, tx, (int)l.bien_id, id,
+                            "salida", (int)l.cantidad, (decimal)l.valor_unitario,
+                            (int?)cab.dependencia_id, referencia);
+                    }
+                    else
+                    {
+                        await cn.ExecuteAsync(
+                            "UPDATE bienes SET " +
+                            "cantidad = GREATEST(COALESCE(cantidad, 0) - @Cantidad, 0), " +
+                            "stock_actual = GREATEST(COALESCE(stock_actual, 0) - @Cantidad, 0), " +
+                            "updated_at = NOW() WHERE id = @BienId;",
+                            new { Cantidad = (int)l.cantidad, BienId = (int)l.bien_id }, tx);
+                    }
                 }
             }
 
             await cn.ExecuteAsync(
-                "UPDATE entradas SET estado = 'anulada', " +
+                "UPDATE entradas SET estado = 'ANULADA', " +
                 "observaciones = COALESCE(observaciones, '') || ' | ANULADA: ' || @Motivo " +
                 "WHERE id = @Id;",
                 new { Id = id, Motivo = motivo }, tx);
@@ -517,8 +823,26 @@ public class EntradaRepository : IEntradaRepository
         }
     }
 
+    public async Task<IEnumerable<ProveedorDTO>> BuscarProveedoresAsync(string? filtro, int limite = 20)
+    {
+        const string sql = @"
+            SELECT id AS Id, nit AS Nit, nombre AS Nombre
+            FROM proveedores
+            WHERE activo IS TRUE
+              AND (@Filtro IS NULL OR nit ILIKE @Filtro OR nombre ILIKE @Filtro)
+            ORDER BY nombre
+            LIMIT @Limite;";
+
+        using var cn = new NpgsqlConnection(_cs);
+        return await cn.QueryAsync<ProveedorDTO>(sql, new
+        {
+            Filtro = string.IsNullOrWhiteSpace(filtro) ? null : "%" + filtro.Trim() + "%",
+            Limite = limite
+        });
+    }
+
     public async Task<ResultadoPaginado<EntradaDetalleDTO>> BuscarArticulosParaEntradaAsync(
-    string? filtro, string? tipoBien, int pagina = 1, int tamano = 15)
+        string? filtro, string? tipoBien, int pagina = 1, int tamano = 15)
     {
         if (pagina < 1) pagina = 1;
         if (tamano < 1) tamano = 15;
@@ -574,10 +898,28 @@ public class EntradaRepository : IEntradaRepository
         };
     }
 
+    private static async Task ValidarFacturaUnicaAsync(
+        NpgsqlConnection cn, NpgsqlTransaction? tx, EntradaDTO dto, int idExcluir)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Factura)) return;
 
-    // ═══════════════════════════════════════════════════════════
-    // HELPERS
-    // ═══════════════════════════════════════════════════════════
+        const string sql = @"
+            SELECT EXISTS(
+                SELECT 1
+                FROM entradas
+                WHERE UPPER(BTRIM(COALESCE(factura, ''))) = UPPER(BTRIM(CAST(@Factura AS text)))
+                  AND id <> @Id
+                  AND UPPER(COALESCE(estado, '')) <> 'ANULADA');";
+
+        var repetida = await cn.ExecuteScalarAsync<bool>(sql,
+            new { Factura = dto.Factura.Trim(), Id = idExcluir }, tx);
+
+        if (repetida)
+            throw new InvalidOperationException(
+                $"La factura '{dto.Factura.Trim()}' ya está registrada en otra entrada. " +
+                "El número de factura no se puede repetir.");
+    }
+
     private async Task<int> InsertarLineaAsync(
         NpgsqlConnection cn, NpgsqlTransaction tx,
         int entradaId, EntradaDetalleDTO linea, int? bodegaId)
@@ -594,7 +936,14 @@ public class EntradaRepository : IEntradaRepository
         string nombreBien = (string)info.nombre;
         int cantidad = (int)linea.Cantidad;
 
-        var detalleId = await cn.ExecuteScalarAsync<int>(
+        if (cantidad <= 0)
+            throw new InvalidOperationException("La cantidad debe ser mayor que cero.");
+
+        if (linea.ValorUnitario <= 0)
+            throw new InvalidOperationException(
+                $"El ítem '{nombreBien}' no tiene valor unitario: no se puede guardar con valor en cero.");
+
+        return await cn.ExecuteScalarAsync<int>(
             "INSERT INTO entradas_detalle " +
             "(entrada_id, bien_id, categoria_id, descripcion, anexo, tipo_bien, " +
             " cantidad, valor_unitario, iva) " +
@@ -613,31 +962,6 @@ public class EntradaRepository : IEntradaRepository
                 linea.ValorUnitario,
                 linea.Iva
             }, tx);
-
-        if (tipoBien == "consumo")
-        {
-            string obs = "Entrada de almacén";
-            if (bodegaId.HasValue)
-            {
-                var cab = await cn.QueryFirstOrDefaultAsync<dynamic>(
-                    "SELECT numero, anio FROM entradas WHERE id = @Id;", new { Id = entradaId }, tx);
-                if (cab is not null) obs = "Entrada N° " + cab.numero + "/" + cab.anio;
-            }
-
-            await RegistrarMovimientoAsync(cn, tx, linea.BienId, entradaId, "entrada",
-                cantidad, linea.ValorUnitario, null, obs);
-        }
-        else
-        {
-            await cn.ExecuteAsync(
-                "UPDATE bienes SET " +
-                "cantidad = COALESCE(cantidad, 0) + @Cantidad, " +
-                "stock_actual = COALESCE(stock_actual, 0) + @Cantidad, " +
-                "updated_at = NOW() WHERE id = @BienId;",
-                new { Cantidad = cantidad, linea.BienId }, tx);
-        }
-
-        return detalleId;
     }
 
     private async Task RecalcularTotalAsync(NpgsqlConnection cn, NpgsqlTransaction tx, int entradaId)
@@ -657,42 +981,124 @@ public class EntradaRepository : IEntradaRepository
         if (tipoMovimiento != "entrada" && tipoMovimiento != "salida")
             throw new InvalidOperationException("Tipo de movimiento inválido.");
 
-        var saldoAnterior = await cn.ExecuteScalarAsync<int>(
-            "SELECT COALESCE(SUM(CASE WHEN tipo_movimiento = 'entrada' THEN cantidad " +
-            "WHEN tipo_movimiento = 'salida' THEN -cantidad ELSE 0 END), 0) " +
-            "FROM movimientos_consumo WHERE bien_id = @BienId;",
+        var bien = await cn.QueryFirstOrDefaultAsync<dynamic>(
+            "SELECT id, COALESCE(stock_actual,0) AS stock_actual, COALESCE(cpp_actual,0) AS cpp_actual, " +
+            "COALESCE(valor_stock,0) AS valor_stock, institucion_id, dependencia_id, tipo_bien " +
+            "FROM bienes WHERE id = @BienId AND activo = TRUE FOR UPDATE;",
             new { BienId = bienId }, tx);
 
-        var nuevoSaldo = tipoMovimiento == "entrada"
-            ? saldoAnterior + cantidad
-            : saldoAnterior - cantidad;
+        if (bien is null)
+            throw new InvalidOperationException("El bien " + bienId + " no existe o está inactivo.");
 
-        if (nuevoSaldo < 0)
+        if (!string.Equals((string)bien.tipo_bien, "consumo", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(
-                "El movimiento dejaría el stock de consumo del bien " + bienId + " en negativo.");
+                "El Kárdex solo admite bienes de consumo. El bien " + bienId +
+                " es de tipo " + (string)bien.tipo_bien + ".");
 
-        const string sqlMovimiento =
-            "INSERT INTO movimientos_consumo " +
-            "(bien_id, fecha, tipo_movimiento, cantidad, valor_unitario, saldo, " +
-            " entrada_id, dependencia_id, observacion, usuario_id) " +
-            "VALUES (@BienId, CURRENT_DATE, @TipoMovimiento, @Cantidad, @ValorUnitario, @Saldo, " +
-            " @EntradaId, @DependenciaId, @Observacion, @UsuarioId);";
+        decimal saldoCantAnterior = (decimal)bien.stock_actual;
+        decimal saldoValAnterior = (decimal)bien.valor_stock;
+        decimal cppAnterior = (decimal)bien.cpp_actual;
 
-        await cn.ExecuteAsync(sqlMovimiento, new
+        decimal cant = cantidad;
+        bool esEntrada = tipoMovimiento == "entrada";
+
+        decimal costoUnitario = esEntrada
+            ? Math.Round(valorUnitario > 0 ? valorUnitario : cppAnterior, 6)
+            : cppAnterior;
+
+        decimal saldoCantNuevo;
+        decimal saldoValNuevo;
+        decimal cppNuevo;
+
+        if (esEntrada)
         {
-            BienId = bienId,
-            TipoMovimiento = tipoMovimiento,
-            Cantidad = cantidad,
-            ValorUnitario = valorUnitario,
-            Saldo = nuevoSaldo,
-            EntradaId = entradaId,
-            DependenciaId = dependenciaId,
-            Observacion = observacion,
-            UsuarioId = _sesion.UsuarioActual?.Id
-        }, tx);
+            saldoCantNuevo = saldoCantAnterior + cant;
+            saldoValNuevo = Math.Round(saldoValAnterior + (cant * costoUnitario), 2);
+            cppNuevo = saldoCantNuevo > 0
+                ? Math.Round(saldoValNuevo / saldoCantNuevo, 6)
+                : 0;
+        }
+        else
+        {
+            if (cant > saldoCantAnterior)
+                throw new InvalidOperationException(
+                    "El movimiento dejaría el stock del bien " + bienId + " en negativo.");
+
+            saldoCantNuevo = saldoCantAnterior - cant;
+            saldoValNuevo = Math.Round(saldoCantNuevo * cppAnterior, 2);
+            cppNuevo = cppAnterior;
+        }
+
+        decimal valorMovimiento = Math.Round(cant * costoUnitario, 2);
+
+        var fecha = DateTime.Today;
+        short anio = (short)fecha.Year;
+        string periodo = fecha.ToString("yyyyMM");
+
+        string referencia = string.IsNullOrWhiteSpace(observacion)
+            ? (esEntrada ? "Entrada de almacén" : "Salida de almacén")
+            : observacion;
+
+        if (referencia.Length > 100) referencia = referencia.Substring(0, 100);
+
+        int institucionId = (int?)bien.institucion_id ?? _sesion.InstitucionId;
+
+        int dependenciaFinal = dependenciaId
+                               ?? (int?)bien.dependencia_id
+                               ?? _sesion.DependenciaId
+                               ?? 0;
+
+        if (dependenciaFinal <= 0)
+            throw new InvalidOperationException("No se pudo determinar la dependencia del movimiento.");
+
+        await cn.ExecuteAsync(@"
+            INSERT INTO kardex
+                (bien_id, institucion_id, dependencia_id, tipo_movimiento,
+                 fecha_movimiento, cantidad, costo_unitario, valor_movimiento,
+                 saldo_cantidad, saldo_valor, cpp,
+                 documento_referencia, documento_tipo, observaciones,
+                 anio, consecutivo, periodo, usuario_registra_id, origen_tipo, origen_id)
+            VALUES
+                (@BienId, @InstitucionId, @DependenciaId, @TipoMovimiento,
+                 @FechaMovimiento, @Cantidad, @CostoUnitario, @ValorMovimiento,
+                 @SaldoCantidad, @SaldoValor, @Cpp,
+                 @DocumentoReferencia, @DocumentoTipo, @Observaciones,
+                 @Anio, fn_kardex_siguiente_consecutivo(@InstitucionId, @Anio),
+                 @Periodo, @UsuarioId, @OrigenTipo, @OrigenId);",
+            new
+            {
+                BienId = bienId,
+                InstitucionId = institucionId,
+                DependenciaId = dependenciaFinal,
+                TipoMovimiento = esEntrada ? "ENTRADA" : "SALIDA",
+                FechaMovimiento = fecha,
+                Cantidad = cant,
+                CostoUnitario = costoUnitario,
+                ValorMovimiento = valorMovimiento,
+                SaldoCantidad = saldoCantNuevo,
+                SaldoValor = saldoValNuevo,
+                Cpp = cppNuevo,
+                DocumentoReferencia = referencia,
+                DocumentoTipo = esEntrada ? "ENTRADA" : "SALIDA",
+                Observaciones = observacion,
+                Anio = anio,
+                Periodo = periodo,
+                UsuarioId = _sesion.UsuarioActual?.Id,
+                OrigenTipo = esEntrada ? "ENTRADA" : "SALIDA",
+                OrigenId = entradaId
+            }, tx);
 
         await cn.ExecuteAsync(
-            "UPDATE bienes SET stock_actual = @Saldo, updated_at = NOW() WHERE id = @BienId;",
-            new { Saldo = nuevoSaldo, BienId = bienId }, tx);
+            "UPDATE bienes SET stock_actual = @Saldo, cpp_actual = @Cpp, " +
+            "valor_stock = @ValorStock, dependencia_id = COALESCE(dependencia_id, @DependenciaId), " +
+            "updated_at = NOW() WHERE id = @BienId;",
+            new
+            {
+                Saldo = saldoCantNuevo,
+                Cpp = cppNuevo,
+                ValorStock = saldoValNuevo,
+                DependenciaId = dependenciaFinal,
+                BienId = bienId
+            }, tx);
     }
 }

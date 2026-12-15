@@ -101,7 +101,7 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Rol</label>
+                        <label>Rol *</label>
                         <div class="input-icon">
                             <i class="bi bi-person-badge-fill"></i>
                             <InputSelect class="form-control" @bind-Value="usuarioDTO.RolId">
@@ -115,6 +115,7 @@
                                 }
                             </InputSelect>
                         </div>
+                        <ValidationMessage For="@(() => usuarioDTO.RolId)" />
                     </div>
 
                     <div class="form-group" style="grid-column: span 2;">
@@ -128,10 +129,12 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Entidad</label>
+                        <label>Entidad *</label>
                         <div class="input-icon">
                             <i class="bi bi-building"></i>
-                            <InputSelect class="form-control" @bind-Value="usuarioDTO.InstitucionId"
+                            <InputSelect class="form-control"
+                                         @bind-Value="usuarioDTO.InstitucionId"
+                                         @bind:after="OnInstitucionChanged"
                                          disabled="@(!Sesion.EsSuperAdmin)">
                                 <option value="0">— Seleccione —</option>
                                 @foreach (var inst in _instituciones)
@@ -140,6 +143,7 @@
                                 }
                             </InputSelect>
                         </div>
+                        <ValidationMessage For="@(() => usuarioDTO.InstitucionId)" />
                         @if (!Sesion.EsSuperAdmin)
                         {
                             <small class="form-hint">Solo puede crear usuarios en su entidad</small>
@@ -159,7 +163,9 @@
                                 {
                                     <option value="">— Seleccione Dependencia —</option>
                                 }
-                                @foreach (var dependencia in _dependencias)
+                                @foreach (var dependencia in _dependencias
+                                    .Where(d => usuarioDTO.InstitucionId <= 0 || d.InstitucionId == usuarioDTO.InstitucionId)
+                                    .OrderBy(d => d.Nombre))
                                 {
                                     <option value="@dependencia.Id">@dependencia.Nombre</option>
                                 }
@@ -327,6 +333,7 @@
     private UsuarioDTO usuarioDTO = new();
     private bool editando = false;
     private int usuarioEditandoId;
+    private bool _esSuperAdminOriginal;
     private bool _mostrarFormulario = false;
 
     private bool puedeCrear;
@@ -430,6 +437,7 @@
         };
         editando = false;
         usuarioEditandoId = 0;
+        _esSuperAdminOriginal = false;
         _mostrarFormulario = true;
 
         _filtroTexto = string.Empty;
@@ -442,9 +450,20 @@
         usuarioDTO = new UsuarioDTO();
         editando = false;
         usuarioEditandoId = 0;
+        _esSuperAdminOriginal = false;
         _filtroTexto = string.Empty;
         AplicarFiltro();
         StateHasChanged();
+    }
+
+    private void OnInstitucionChanged()
+    {
+        if (usuarioDTO.DependenciaId.HasValue)
+        {
+            var dep = _dependencias.FirstOrDefault(d => d.Id == usuarioDTO.DependenciaId.Value);
+            if (dep == null || dep.InstitucionId != usuarioDTO.InstitucionId)
+                usuarioDTO.DependenciaId = null;
+        }
     }
 
     // ═══════════ GUARDAR ═══════════
@@ -453,29 +472,62 @@
         if (!editando && !puedeCrear) return;
         if (editando && !puedeEditar) return;
 
-        // Validación 1: contraseña obligatoria en creación
+        // Rol obligatorio: de él salen los permisos
+        if (usuarioDTO.RolId == null)
+        {
+            Toast.Error("Debe seleccionar un rol para el usuario.");
+            return;
+        }
+
+        // Entidad obligatoria
+        if (usuarioDTO.InstitucionId <= 0)
+        {
+            Toast.Error("Debe seleccionar una entidad.");
+            return;
+        }
+
+        // Dependencia obligatoria para usuarios normales
+        if (!Sesion.EsSuperAdmin && usuarioDTO.DependenciaId == null)
+        {
+            Toast.Error("La dependencia es obligatoria. Seleccione una dependencia para el usuario.");
+            return;
+        }
+
+        // La dependencia debe pertenecer a la entidad
+        if (usuarioDTO.DependenciaId.HasValue)
+        {
+            var dep = _dependencias.FirstOrDefault(d => d.Id == usuarioDTO.DependenciaId.Value);
+            if (dep != null && dep.InstitucionId != usuarioDTO.InstitucionId)
+            {
+                Toast.Error("La dependencia seleccionada no pertenece a la entidad.");
+                return;
+            }
+        }
+
+        // Contraseña: obligatoria al crear, opcional al editar
         if (!editando && string.IsNullOrWhiteSpace(usuarioDTO.Password))
         {
             Toast.Error("La contraseña es requerida para nuevos usuarios.");
             return;
         }
 
-        // Validación 2: Dependencia obligatoria (excepto Super-Admin)
-        if (!Sesion.EsSuperAdmin && usuarioDTO.DependenciaId == null)
+        if (!string.IsNullOrWhiteSpace(usuarioDTO.Password) && usuarioDTO.Password.Length < 6)
         {
-            Toast.Error("La Dependencia es obligatoria. Seleccione una Dependencia para el usuario.");
+            Toast.Error("La contraseña debe tener al menos 6 caracteres.");
             return;
         }
 
-        // Validación 3: institución obligatoria (excepto Super-Admin)
-        if (!Sesion.EsSuperAdmin && usuarioDTO.InstitucionId <= 0)
+        // Email único
+        if (await UsuarioRepository.ExisteEmailAsync(usuarioDTO.Email!, editando ? usuarioEditandoId : null))
         {
-            Toast.Error("La entidad es obligatoria.");
+            Toast.Error($"El correo '{usuarioDTO.Email}' ya está registrado.");
             return;
         }
 
         try
         {
+            var esSuperAdmin = editando ? _esSuperAdminOriginal : false;
+
             if (editando)
             {
                 var usuarioActualizar = new Usuario
@@ -487,12 +539,12 @@
                     Activo = usuarioDTO.Activo,
                     RolId = usuarioDTO.RolId,
                     InstitucionId = usuarioDTO.InstitucionId,
-                    EsSuperAdmin = false,
+                    EsSuperAdmin = esSuperAdmin,
                     DependenciaId = usuarioDTO.DependenciaId
                 };
 
                 await UsuarioRepository.ActualizarAsync(usuarioActualizar);
-                Toast.Exito($"Usuario '{usuarioDTO.NombreCompleto}' actualizado. Puede seguir editando.");
+                Toast.Exito($"Usuario '{usuarioDTO.NombreCompleto}' actualizado.");
             }
             else
             {
@@ -509,7 +561,7 @@
                 };
 
                 await UsuarioRepository.CrearAsync(usuario);
-                Toast.Exito($"Usuario '{usuarioDTO.NombreCompleto}' creado. Puede continuar registrando.");
+                Toast.Exito($"Usuario '{usuarioDTO.NombreCompleto}' creado.");
 
                 var institucionActual = usuarioDTO.InstitucionId;
                 var rolActual = usuarioDTO.RolId;
@@ -548,6 +600,7 @@
 
         editando = true;
         usuarioEditandoId = usuario.Id;
+        _esSuperAdminOriginal = usuario.EsSuperAdmin;
         _mostrarFormulario = true;
 
         usuarioDTO = new UsuarioDTO
@@ -559,6 +612,7 @@
             RolId = usuario.RolId,
             Password = string.Empty,
             InstitucionId = usuario.InstitucionId,
+            EsSuperAdmin = usuario.EsSuperAdmin,
             DependenciaId = usuario.DependenciaId
         };
 

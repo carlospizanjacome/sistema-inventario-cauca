@@ -14,186 +14,371 @@
 @inject NavigationManager Navigation
 @inject ToastService Toast
 
-<PageTitle>Asignar Permisos · Almacén</PageTitle>
+<PageTitle>Asignar permisos · Almacén</PageTitle>
 
-<div class="page-container">
+<div class="rp-page">
 
-    @* ═══════════════ HEADER ═══════════════ *@
-    <div class="page-header">
+    @* ═══════════════ ENCABEZADO ═══════════════ *@
+    <header class="rp-hero">
+        <div class="rp-hero-icon"><i class="bi bi-shield-lock-fill"></i></div>
         <div>
-            <h1><i class="bi bi-shield-lock-fill"></i> Asignación de Permisos</h1>
-            <p class="subtitle">Administración de accesos por rol dentro del sistema</p>
+            <h1>Asignación de permisos</h1>
+            <p>Define qué puede ver y hacer cada rol dentro del sistema.</p>
         </div>
-    </div>
+    </header>
 
-    @* ═══════════════ SELECTOR DE ROL + BOTÓN GUARDAR ═══════════════ *@
-    <div class="modern-card mb-4" style="padding: var(--space-5);">
-        <div class="form-grid-2" style="align-items: end;">
-            <div class="form-group">
-                <label>Seleccione un Rol</label>
-                <div class="input-icon">
-                    <i class="bi bi-person-badge-fill"></i>
-                    <select class="form-select" @onchange="RolSeleccionadoCambio">
-                        <option value="0">Seleccione un rol…</option>
-                        @foreach (var rol in roles)
-                        {
-                            <option value="@rol.Id">@rol.Nombre</option>
-                        }
-                    </select>
-                </div>
-            </div>
-
-            <div class="form-group" style="align-items: end; display: flex;">
-                @if (rolSeleccionadoId > 0 && puedeAsignarPermisos)
-                {
-                    <button type="button" class="btn btn-save" @onclick="Guardar">
-                        <i class="bi bi-save-fill"></i>
-                        Guardar Cambios
-                    </button>
-                }
-            </div>
-        </div>
-    </div>
-
-    @* ═══════════════ BUSCADOR + RESUMEN ═══════════════ *@
-    @if (rolSeleccionadoId > 0 && permisosPantalla.Any())
-    {
-        <div class="card-table mb-4">
-            <div class="filtros-tabla">
-                <div class="filtro-busqueda">
-                    <i class="bi bi-search"></i>
-                    <input type="text"
-                           placeholder="Buscar permiso por código, módulo o descripción…"
-                           @bind="_filtroTexto"
-                           @bind:event="oninput" />
-                    @if (!string.IsNullOrEmpty(_filtroTexto))
+    @* ═══════════════ SELECTOR DE ROL ═══════════════ *@
+    <section class="rp-panel" aria-label="Selección de rol">
+        <div class="rp-panel-title">Rol</div>
+        <div class="rp-roles" role="radiogroup" aria-label="Roles disponibles">
+            @foreach (var rol in roles)
+            {
+                var activo = rol.Id == rolSeleccionadoId;
+                <button type="button"
+                        role="radio"
+                        aria-checked="@activo"
+                        class="rp-role @(activo ? "is-active" : "")"
+                        @onclick="() => SeleccionarRol(rol.Id)">
+                    <span class="rp-role-avatar">@Inicial(rol.Nombre)</span>
+                    <span class="rp-role-name">@rol.Nombre</span>
+                    @if (activo)
                     {
-                        <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar">
-                            <i class="bi bi-x-lg"></i>
-                        </button>
+                        <i class="bi bi-check-circle-fill rp-role-check"></i>
                     }
+                </button>
+            }
+        </div>
+
+        @if (rolPendienteId is not null)
+        {
+            <div class="rp-alert rp-alert-warn" role="alertdialog" aria-label="Cambios sin guardar">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <div class="rp-alert-text">
+                    <strong>Tienes @Pendientes @(Pendientes == 1 ? "cambio" : "cambios") sin guardar en @NombreRolSeleccionado.</strong>
+                    <span>¿Qué quieres hacer antes de cambiar de rol?</span>
                 </div>
-                <div class="filtro-info">
-                    <span class="badge-total">
-                        <i class="bi bi-check-circle-fill"></i>
-                        <strong>@permisosPantalla.Count(p => p.Asignado)</strong> de @permisosPantalla.Count asignados
-                    </span>
+                <div class="rp-alert-actions">
+                    <button type="button" class="rp-chip" @onclick="() => rolPendienteId = null">Seguir editando</button>
+                    <button type="button" class="rp-chip" @onclick="DescartarYCambiarRol">Descartar y cambiar</button>
+                    <button type="button" class="rp-chip is-on" @onclick="GuardarYCambiarRol">Guardar y cambiar</button>
                 </div>
             </div>
-        </div>
-    }
+        }
+    </section>
 
-    @* ═══════════════ MATRIZ DE PERMISOS DINÁMICA ═══════════════ *@
     @if (rolSeleccionadoId > 0)
     {
-        var gruposModulo = PermisosFiltrados.GroupBy(x => x.Modulo).OrderBy(g => g.Key).ToList();
-
-        @if (!gruposModulo.Any())
+        @if (cargando)
         {
-            <div class="card-table">
-                <div class="empty-state">
-                    <i class="bi bi-search"></i>
-                    <h4>Sin resultados</h4>
-                    <p>No hay permisos que coincidan con "@_filtroTexto".</p>
-                </div>
+            <div class="rp-skeleton-wrap" aria-busy="true">
+                <div class="rp-skeleton"></div>
+                <div class="rp-skeleton"></div>
+                <div class="rp-skeleton short"></div>
             </div>
         }
         else
         {
-            @foreach (var grupoModulo in gruposModulo)
+            var total = permisosPantalla.Count;
+            var asignados = permisosPantalla.Count(p => p.Asignado);
+            var pctGlobal = total == 0 ? 0 : (int)Math.Round(asignados * 100.0 / total);
+
+            @if (EsRolCritico)
             {
-                var permisosModulo = grupoModulo.ToList();
-                var acciones = permisosModulo
-                    .Select(p => ObtenerAccion(p.Codigo))
-                    .Where(a => !string.IsNullOrEmpty(a))
-                    .Distinct()
-                    .OrderBy(OrdenAccion)
-                    .ToList();
-
-                var componentes = permisosModulo
-                    .GroupBy(p => ObtenerComponente(p.Codigo))
-                    .OrderBy(g => g.Key)
-                    .ToList();
-
-                <div class="card-table mb-4">
-                    <div class="filtros-tabla">
-                        <div class="filtros-titulo">
-                            <i class="bi bi-folder-fill" style="color: var(--warning);"></i>
-                            <span>@grupoModulo.Key</span>
-                        </div>
-                        <div class="filtro-info">
-                            <span class="badge-total">
-                                <i class="bi bi-list-ul"></i>
-                                <strong>@componentes.Count</strong> componentes ·
-                                <strong>@permisosModulo.Count(p => p.Asignado)</strong>/@permisosModulo.Count asignados
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="table-responsive">
-                        <table class="table modern-table" style="min-width: 600px;">
-                            <thead>
-                                <tr>
-                                    <th style="min-width: 200px;">Componente</th>
-                                    @foreach (var accion in acciones)
-                                    {
-                                        <th class="text-center" style="min-width: 90px;">
-                                            <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0;">
-                                                <i class="bi @IconoAccion(accion)" style="font-size: 1.1rem; color: var(--brand);"></i>
-                                                <span style="font-size: 0.7rem;">@NombreAccion(accion)</span>
-                                                <input type="checkbox"
-                                                       class="form-check-input"
-                                                       style="cursor: pointer;"
-                                                       title="Seleccionar / deseleccionar toda la columna"
-                                                       checked="@TodosAsignadosEnColumna(permisosModulo, accion)"
-                                                       @onchange="e => ToggleColumna(permisosModulo, accion, (bool)(e.Value ?? false))" />
-                                            </div>
-                                        </th>
-                                    }
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var comp in componentes)
-                                {
-                                    <tr class="table-row-hover">
-                                        <td>
-                                            <div class="table-cell-primary">
-                                                <strong>@comp.Key</strong>
-                                                <small>Gestión de @comp.Key</small>
-                                            </div>
-                                        </td>
-                                        @foreach (var accion in acciones)
-                                        {
-                                            var perm = comp.FirstOrDefault(p => ObtenerAccion(p.Codigo) == accion);
-                                            <td class="text-center">
-                                                @if (perm != null)
-                                                {
-                                                    <div class="form-check form-switch d-inline-block">
-                                                        <InputCheckbox class="form-check-input permiso-switch" @bind-Value="perm.Asignado" />
-                                                    </div>
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-muted">—</span>
-                                                }
-                                            </td>
-                                        }
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                <div class="rp-alert rp-alert-info">
+                    <i class="bi bi-info-circle-fill"></i>
+                    <div class="rp-alert-text">
+                        <strong>Este rol tiene privilegios administrativos.</strong>
+                        <span>Quitar permisos puede dejar a sus usuarios sin acceso a módulos clave.</span>
                     </div>
                 </div>
+            }
+
+            @* ═══════════════ RESUMEN + HERRAMIENTAS ═══════════════ *@
+            <section class="rp-toolbar">
+                <div class="rp-summary">
+                    <div class="rp-ring" style="--pct:@pctGlobal">
+                        <span>@pctGlobal%</span>
+                    </div>
+                    <div>
+                        <strong>@NombreRolSeleccionado</strong>
+                        <small>@asignados de @total permisos asignados</small>
+                    </div>
+                </div>
+
+                <div class="rp-search">
+                    <i class="bi bi-search"></i>
+                    <input type="text"
+                           placeholder="Buscar por código, módulo o descripción"
+                           aria-label="Buscar permisos"
+                           @bind="_filtroTexto"
+                           @bind:event="oninput" />
+                    @if (!string.IsNullOrEmpty(_filtroTexto))
+                    {
+                        <button type="button" class="rp-icon-btn" @onclick="LimpiarFiltro" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    }
+                </div>
+
+                <div class="rp-tools">
+                    <button type="button"
+                            class="rp-chip @(_soloAsignados ? "is-on" : "")"
+                            aria-pressed="@_soloAsignados"
+                            @onclick="() => _soloAsignados = !_soloAsignados">
+                        <i class="bi bi-funnel-fill"></i> Solo asignados
+                    </button>
+
+                    <button type="button"
+                            class="rp-chip @(_soloCambios ? "is-on" : "")"
+                            aria-pressed="@_soloCambios"
+                            disabled="@(Pendientes == 0 && !_soloCambios)"
+                            @onclick="() => _soloCambios = !_soloCambios">
+                        <i class="bi bi-pencil-square"></i> Solo modificados
+                    </button>
+
+                    @if (puedeAsignarPermisos)
+                    {
+                        <button type="button" class="rp-chip" @onclick="() => SeleccionarTodo(true)">
+                            <i class="bi bi-check2-all"></i> Marcar visibles
+                        </button>
+                        <button type="button" class="rp-chip" @onclick="() => SeleccionarTodo(false)">
+                            <i class="bi bi-dash-circle"></i> Quitar visibles
+                        </button>
+
+                        <label class="rp-select-wrap" title="Copia los permisos de otro rol como borrador">
+                            <i class="bi bi-copy"></i>
+                            <select class="rp-select" value="@copiarDesdeId" @onchange="CopiarDesdeRol" aria-label="Copiar permisos desde otro rol">
+                                <option value="0">Copiar de otro rol…</option>
+                                @foreach (var r in roles.Where(r => r.Id != rolSeleccionadoId))
+                                {
+                                    <option value="@r.Id">@r.Nombre</option>
+                                }
+                            </select>
+                        </label>
+                    }
+
+                    <button type="button" class="rp-chip rp-chip-end" @onclick="AlternarTodosModulos">
+                        <i class="bi @(colapsados.Count > 0 ? "bi-arrows-expand" : "bi-arrows-collapse")"></i>
+                        @(colapsados.Count > 0 ? "Expandir módulos" : "Contraer módulos")
+                    </button>
+                </div>
+            </section>
+
+            @* ═══════════════ MATRIZ POR MÓDULO ═══════════════ *@
+            var gruposModulo = PermisosFiltrados.GroupBy(x => x.Modulo).OrderBy(g => g.Key).ToList();
+
+            @if (!gruposModulo.Any())
+            {
+                <div class="rp-empty">
+                    <i class="bi bi-search"></i>
+                    <h4>No encontramos permisos</h4>
+                    <p>Prueba con otro término o quita los filtros activos.</p>
+                    <button type="button" class="rp-chip" @onclick="QuitarFiltros">Quitar filtros</button>
+                </div>
+            }
+            else
+            {
+                @foreach (var grupoModulo in gruposModulo)
+                {
+                    var nombreModulo = grupoModulo.Key ?? "Sin módulo";
+                    var permisosModulo = grupoModulo.ToList();
+                    var asignadosModulo = permisosModulo.Count(p => p.Asignado);
+                    var cambiosModulo = permisosModulo.Count(EsCambio);
+                    var pctModulo = permisosModulo.Count == 0 ? 0 : (int)Math.Round(asignadosModulo * 100.0 / permisosModulo.Count);
+                    var abierto = !colapsados.Contains(nombreModulo);
+
+                    var acciones = permisosModulo
+                        .Select(p => ObtenerAccion(p.Codigo))
+                        .Where(a => !string.IsNullOrEmpty(a))
+                        .Distinct()
+                        .OrderBy(OrdenAccion)
+                        .ToList();
+
+                    var componentes = permisosModulo
+                        .GroupBy(p => ObtenerComponente(p.Codigo))
+                        .OrderBy(g => g.Key)
+                        .ToList();
+
+                    <section class="rp-module @(abierto ? "is-open" : "")">
+                        <button type="button"
+                                class="rp-module-head"
+                                aria-expanded="@abierto"
+                                @onclick="() => AlternarModulo(nombreModulo)">
+                            <span class="rp-module-folder"><i class="bi bi-folder2-open"></i></span>
+                            <span class="rp-module-text">
+                                <strong>
+                                    @nombreModulo
+                                    @if (cambiosModulo > 0)
+                                    {
+                                        <span class="rp-modified" title="Cambios sin guardar en este módulo">@cambiosModulo @(cambiosModulo == 1 ? "cambio" : "cambios")</span>
+                                    }
+                                </strong>
+                                <small>@componentes.Count @(componentes.Count == 1 ? "componente" : "componentes")</small>
+                            </span>
+                            <span class="rp-module-progress" aria-hidden="true">
+                                <span class="rp-bar"><span class="rp-bar-fill" style="width:@pctModulo%"></span></span>
+                            </span>
+                            <span class="rp-module-count @(asignadosModulo == permisosModulo.Count ? "is-full" : asignadosModulo == 0 ? "is-empty" : "")">
+                                @asignadosModulo/@permisosModulo.Count
+                            </span>
+                            <i class="bi bi-chevron-down rp-chevron"></i>
+                        </button>
+
+                        @if (abierto)
+                        {
+                            <div class="rp-table-wrap">
+                                <table class="rp-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="rp-col-comp">Componente</th>
+                                            @foreach (var accion in acciones)
+                                            {
+                                                var itemsColumna = permisosModulo.Where(p => ObtenerAccion(p.Codigo) == accion).ToList();
+                                                var estadoColumna = EstadoTri(itemsColumna);
+                                                <th class="rp-col-action">
+                                                    <div class="rp-th @(EsDestructiva(accion) ? "is-danger" : "")">
+                                                        <i class="bi @IconoAccion(accion)"></i>
+                                                        <span>@NombreAccion(accion)</span>
+                                                        @if (puedeAsignarPermisos)
+                                                        {
+                                                            <button type="button"
+                                                                    class="rp-tri @estadoColumna"
+                                                                    title="@(estadoColumna == "is-all" ? "Quitar" : "Marcar") toda la columna"
+                                                                    aria-label="@(estadoColumna == "is-all" ? "Quitar" : "Marcar") toda la columna @NombreAccion(accion)"
+                                                                    aria-pressed="@(estadoColumna == "is-all" ? "true" : estadoColumna == "is-partial" ? "mixed" : "false")"
+                                                                    @onclick="() => ToggleLote(itemsColumna, !EsTodos(estadoColumna))"></button>
+                                                        }
+                                                    </div>
+                                                </th>
+                                            }
+                                            <th class="rp-col-row">Todo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var comp in componentes)
+                                        {
+                                            var permisosFila = comp.ToList();
+                                            var estadoFila = EstadoTri(permisosFila);
+                                            <tr>
+                                                <td class="rp-col-comp">
+                                                    <div class="rp-comp">
+                                                        <strong>@comp.Key</strong>
+                                                        <small>Gestión de @comp.Key.Replace('_', ' ')</small>
+                                                    </div>
+                                                </td>
+                                                @foreach (var accion in acciones)
+                                                {
+                                                    var perm = permisosFila.FirstOrDefault(p => ObtenerAccion(p.Codigo) == accion);
+                                                    <td class="rp-col-action">
+                                                        @if (perm != null)
+                                                        {
+                                                            <label class="rp-switch @(EsDestructiva(accion) ? "is-danger" : "") @(EsCambio(perm) ? "is-changed" : "")"
+                                                                   title="@perm.Descripcion">
+                                                                <input type="checkbox"
+                                                                       checked="@perm.Asignado"
+                                                                       disabled="@(!puedeAsignarPermisos)"
+                                                                       aria-label="@NombreAccion(accion) en @comp.Key"
+                                                                       @onchange="e => TogglePermiso(perm, (bool)(e.Value ?? false))" />
+                                                                <span class="rp-slider"></span>
+                                                            </label>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="rp-na" aria-label="No aplica">·</span>
+                                                        }
+                                                    </td>
+                                                }
+                                                <td class="rp-col-row">
+                                                    @if (puedeAsignarPermisos)
+                                                    {
+                                                        <button type="button"
+                                                                class="rp-tri @estadoFila"
+                                                                title="@(estadoFila == "is-all" ? "Quitar" : "Marcar") toda la fila"
+                                                                aria-label="@(estadoFila == "is-all" ? "Quitar" : "Marcar") toda la fila @comp.Key"
+                                                                aria-pressed="@(estadoFila == "is-all" ? "true" : estadoFila == "is-partial" ? "mixed" : "false")"
+                                                                @onclick="() => ToggleLote(permisosFila, !EsTodos(estadoFila))"></button>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </section>
+                }
             }
         }
     }
     else
     {
-        <div class="card-table">
-            <div class="empty-state">
-                <i class="bi bi-shield-lock"></i>
-                <h4>Selecciona un rol</h4>
-                <p>Elige un rol arriba para ver y editar sus permisos asignados.</p>
+        <div class="rp-empty">
+            <i class="bi bi-person-badge"></i>
+            <h4>Elige un rol para empezar</h4>
+            <p>Selecciona uno de los roles de arriba para ver y editar sus permisos.</p>
+        </div>
+    }
+
+    @* ═══════════════ BARRA FLOTANTE DE GUARDADO ═══════════════ *@
+    @if (rolSeleccionadoId > 0 && puedeAsignarPermisos && Pendientes > 0)
+    {
+        var agregados = permisosPantalla.Where(p => p.Asignado && !originales.Contains(p.PermisoId)).OrderBy(p => p.Codigo).ToList();
+        var quitados = permisosPantalla.Where(p => !p.Asignado && originales.Contains(p.PermisoId)).OrderBy(p => p.Codigo).ToList();
+
+        <div class="rp-savebar-wrap">
+            @if (verCambios)
+            {
+                <div class="rp-diff" role="region" aria-label="Resumen de cambios">
+                    @if (agregados.Count > 0)
+                    {
+                        <div class="rp-diff-group">
+                            <div class="rp-diff-title is-add"><i class="bi bi-plus-circle-fill"></i> Se agregan @agregados.Count</div>
+                            <div class="rp-diff-list">
+                                @foreach (var p in agregados)
+                                {
+                                    <span class="rp-code is-add">@p.Codigo</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (quitados.Count > 0)
+                    {
+                        <div class="rp-diff-group">
+                            <div class="rp-diff-title is-remove"><i class="bi bi-dash-circle-fill"></i> Se quitan @quitados.Count</div>
+                            <div class="rp-diff-list">
+                                @foreach (var p in quitados)
+                                {
+                                    <span class="rp-code is-remove">@p.Codigo</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="rp-savebar" role="status" aria-live="polite">
+                <div class="rp-savebar-info">
+                    <span class="rp-dot"></span>
+                    <span><strong>@Pendientes</strong> @(Pendientes == 1 ? "cambio sin guardar" : "cambios sin guardar") en @NombreRolSeleccionado</span>
+                    <button type="button" class="rp-link" aria-expanded="@verCambios" @onclick="() => verCambios = !verCambios">
+                        @(verCambios ? "Ocultar detalle" : "Ver detalle")
+                    </button>
+                </div>
+                <div class="rp-savebar-actions">
+                    <button type="button" class="rp-btn rp-btn-ghost" @onclick="Descartar" disabled="@guardando">Descartar</button>
+                    <button type="button" class="rp-btn rp-btn-primary" @onclick="Guardar" disabled="@guardando">
+                        @if (guardando)
+                        {
+                            <span class="rp-spinner"></span>
+                            <span>Guardando…</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-check2"></i>
+                            <span>Guardar cambios</span>
+                        }
+                    </button>
+                </div>
             </div>
         </div>
     }
@@ -203,31 +388,90 @@
     private IEnumerable<Rol> roles = [];
     private IEnumerable<Permiso> permisos = [];
     private List<PermisoRolDTO> permisosPantalla = [];
+    private HashSet<int> originales = [];
+    private HashSet<string> colapsados = [];
+
     private int rolSeleccionadoId;
+    private int? rolPendienteId;
+    private int copiarDesdeId;
     private bool puedeAsignarPermisos;
+    private bool cargando;
+    private bool guardando;
+    private bool verCambios;
+    private bool _soloAsignados;
+    private bool _soloCambios;
     private string _filtroTexto = string.Empty;
 
-    // ═══════════ FILTRO ═══════════
+    // ═══════════ ESTADO DERIVADO ═══════════
+    private string NombreRolSeleccionado =>
+        roles.FirstOrDefault(r => r.Id == rolSeleccionadoId)?.Nombre ?? "Rol";
+
+    private bool EsRolCritico =>
+        NombreRolSeleccionado.Contains("admin", StringComparison.OrdinalIgnoreCase);
+
+    private bool EsCambio(PermisoRolDTO p) => p.Asignado != originales.Contains(p.PermisoId);
+
+    private int Pendientes => permisosPantalla.Count(EsCambio);
+
     private IEnumerable<PermisoRolDTO> PermisosFiltrados
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(_filtroTexto)) return permisosPantalla;
+            IEnumerable<PermisoRolDTO> query = permisosPantalla;
 
-            var f = _filtroTexto.Trim().ToLower();
-            return permisosPantalla.Where(p =>
-                (p.Codigo?.ToLower().Contains(f) ?? false) ||
-                (p.Descripcion?.ToLower().Contains(f) ?? false) ||
-                (p.Modulo?.ToLower().Contains(f) ?? false));
+            if (_soloAsignados)
+                query = query.Where(p => p.Asignado);
+
+            if (_soloCambios)
+                query = query.Where(EsCambio);
+
+            if (!string.IsNullOrWhiteSpace(_filtroTexto))
+            {
+                var f = _filtroTexto.Trim().ToLower();
+                query = query.Where(p =>
+                    (p.Codigo?.ToLower().Contains(f) ?? false) ||
+                    (p.Descripcion?.ToLower().Contains(f) ?? false) ||
+                    (p.Modulo?.ToLower().Contains(f) ?? false));
+            }
+
+            return query;
         }
     }
 
-    private void LimpiarFiltro()
+    private static string Inicial(string? nombre) =>
+        string.IsNullOrWhiteSpace(nombre) ? "?" : nombre.Trim()[0].ToString().ToUpper();
+
+    // ═══════════ FILTROS ═══════════
+    private void LimpiarFiltro() => _filtroTexto = string.Empty;
+
+    private void QuitarFiltros()
     {
         _filtroTexto = string.Empty;
+        _soloAsignados = false;
+        _soloCambios = false;
     }
 
-    // ═══════════ HELPERS PARA PARSING ═══════════
+    // ═══════════ MÓDULOS (CONTRAER / EXPANDIR) ═══════════
+    private void AlternarModulo(string modulo)
+    {
+        if (!colapsados.Remove(modulo))
+            colapsados.Add(modulo);
+    }
+
+    private void AlternarTodosModulos()
+    {
+        if (colapsados.Count > 0)
+        {
+            colapsados.Clear();
+        }
+        else
+        {
+            foreach (var m in permisosPantalla.Select(p => p.Modulo ?? "Sin módulo").Distinct())
+                colapsados.Add(m);
+        }
+    }
+
+    // ═══════════ PARSING DE CÓDIGOS ═══════════
     private static string ObtenerComponente(string? codigo)
     {
         if (string.IsNullOrWhiteSpace(codigo)) return "";
@@ -242,6 +486,9 @@
         return (idx > 0 && idx < codigo.Length - 1) ? codigo.Substring(idx + 1) : "";
     }
 
+    private static bool EsDestructiva(string accion) =>
+        accion is "eliminar" or "borrar" or "anular";
+
     private static int OrdenAccion(string accion) => accion switch
     {
         "ver" => 1,
@@ -255,8 +502,9 @@
         "cerrar" => 8,
         "escanear" => 9,
         "permisos" => 10,
-        "eliminar" => 11,
-        "borrar" => 11,
+        "anular" => 11,
+        "eliminar" => 12,
+        "borrar" => 12,
         _ => 99
     };
 
@@ -268,6 +516,7 @@
         "actualizar" => "Actualizar",
         "eliminar" => "Eliminar",
         "borrar" => "Borrar",
+        "anular" => "Anular",
         "movimiento" => "Movimiento",
         "calcular" => "Calcular",
         "exportar" => "Exportar",
@@ -286,6 +535,7 @@
         "actualizar" => "bi-arrow-clockwise",
         "eliminar" => "bi-trash-fill",
         "borrar" => "bi-trash-fill",
+        "anular" => "bi-slash-circle-fill",
         "movimiento" => "bi-arrow-left-right",
         "calcular" => "bi-calculator-fill",
         "exportar" => "bi-download",
@@ -296,59 +546,171 @@
         _ => "bi-circle"
     };
 
-    // ═══════════ SELECCIÓN MASIVA POR COLUMNA ═══════════
-    private bool TodosAsignadosEnColumna(IEnumerable<PermisoRolDTO> permisosModulo, string accion)
+    // ═══════════ SELECCIÓN: INDIVIDUAL, LOTE (FILA/COLUMNA) Y MASIVA ═══════════
+    private static bool EsTodos(string estado) => estado == "is-all";
+
+    private static string EstadoTri(IReadOnlyCollection<PermisoRolDTO> items)
     {
-        var enColumna = permisosModulo.Where(p => ObtenerAccion(p.Codigo) == accion).ToList();
-        return enColumna.Any() && enColumna.All(p => p.Asignado);
+        if (items.Count == 0) return "is-none";
+
+        var marcados = items.Count(p => p.Asignado);
+        return marcados == 0 ? "is-none" : marcados == items.Count ? "is-all" : "is-partial";
     }
 
-    private void ToggleColumna(IEnumerable<PermisoRolDTO> permisosModulo, string accion, bool valor)
+    private void TogglePermiso(PermisoRolDTO permiso, bool valor)
     {
-        foreach (var p in permisosModulo.Where(x => ObtenerAccion(x.Codigo) == accion))
-        {
+        if (!puedeAsignarPermisos) return;
+        permiso.Asignado = valor;
+    }
+
+    private void ToggleLote(IEnumerable<PermisoRolDTO> items, bool valor)
+    {
+        if (!puedeAsignarPermisos) return;
+
+        foreach (var p in items)
             p.Asignado = valor;
+    }
+
+    private void SeleccionarTodo(bool valor)
+    {
+        if (!puedeAsignarPermisos) return;
+
+        foreach (var p in PermisosFiltrados.ToList())
+            p.Asignado = valor;
+    }
+
+    // ═══════════ COPIAR PERMISOS DE OTRO ROL (BORRADOR) ═══════════
+    private async Task CopiarDesdeRol(ChangeEventArgs e)
+    {
+        if (!puedeAsignarPermisos) return;
+
+        var origenId = Convert.ToInt32(e.Value);
+        copiarDesdeId = 0;
+
+        if (origenId <= 0) return;
+
+        try
+        {
+            var permisosOrigen = (await RolPermisoRepository.ObtenerPorRolAsync(origenId))
+                .Select(x => x.PermisoId)
+                .ToHashSet();
+
+            foreach (var p in permisosPantalla)
+                p.Asignado = permisosOrigen.Contains(p.PermisoId);
+
+            var nombreOrigen = roles.FirstOrDefault(r => r.Id == origenId)?.Nombre ?? "otro rol";
+            Toast.Exito($"Permisos de {nombreOrigen} copiados como borrador. Revisa y guarda.");
         }
-        StateHasChanged();
+        catch (Exception ex)
+        {
+            Toast.Error($"No se pudieron copiar los permisos: {ex.Message}");
+        }
     }
 
     // ═══════════ CICLO DE VIDA ═══════════
     protected override async Task OnInitializedAsync()
     {
-        if (!await Seguridad.TienePermisoAsync("roles.permisos"))
+        puedeAsignarPermisos = await Seguridad.TienePermisoAsync("roles.permisos");
+
+        if (!puedeAsignarPermisos)
         {
             Navigation.NavigateTo("/");
             return;
         }
 
-        puedeAsignarPermisos = await Seguridad.TienePermisoAsync("roles.permisos");
-
-        await CargarRoles();
+        roles = await RolRepository.ObtenerTodosAsync();
         permisos = await PermisoRepository.ObtenerTodosAsync();
+    }
+
+    // ═══════════ CAMBIO DE ROL (PROTEGE CAMBIOS SIN GUARDAR) ═══════════
+    private async Task SeleccionarRol(int rolId)
+    {
+        if (rolId == rolSeleccionadoId) return;
+
+        if (Pendientes > 0)
+        {
+            rolPendienteId = rolId;
+            return;
+        }
+
+        await CambiarRol(rolId);
+    }
+
+    private async Task DescartarYCambiarRol()
+    {
+        if (rolPendienteId is int id)
+            await CambiarRol(id);
+    }
+
+    private async Task GuardarYCambiarRol()
+    {
+        await Guardar();
+
+        // Solo cambia si el guardado fue exitoso (sin pendientes).
+        if (Pendientes == 0 && rolPendienteId is int id)
+            await CambiarRol(id);
+    }
+
+    private async Task CambiarRol(int rolId)
+    {
+        rolPendienteId = null;
+        rolSeleccionadoId = rolId;
+        _filtroTexto = string.Empty;
+        _soloAsignados = false;
+        _soloCambios = false;
+        verCambios = false;
+        colapsados.Clear();
+
+        await CargarPermisosRol();
     }
 
     private async Task CargarPermisosRol()
     {
-        permisosPantalla.Clear();
+        cargando = true;
+        permisosPantalla = [];
+        originales = [];
+        StateHasChanged();
 
-        var permisosRol = await RolPermisoRepository.ObtenerPorRolAsync(rolSeleccionadoId);
-
-        foreach (var permiso in permisos)
+        try
         {
-            permisosPantalla.Add(new PermisoRolDTO
+            var permisosRol = (await RolPermisoRepository.ObtenerPorRolAsync(rolSeleccionadoId)).ToList();
+            var idsAsignados = permisosRol.Select(x => x.PermisoId).ToHashSet();
+
+            permisosPantalla = permisos.Select(permiso => new PermisoRolDTO
             {
                 PermisoId = permiso.Id,
                 Codigo = permiso.Codigo,
                 Descripcion = permiso.Descripcion,
                 Modulo = permiso.Modulo,
-                Asignado = permisosRol.Any(x => x.PermisoId == permiso.Id)
-            });
+                Asignado = idsAsignados.Contains(permiso.Id)
+            }).ToList();
+
+            originales = idsAsignados;
         }
+        catch (Exception ex)
+        {
+            Toast.Error($"No se pudieron cargar los permisos: {ex.Message}");
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private void Descartar()
+    {
+        foreach (var p in permisosPantalla)
+            p.Asignado = originales.Contains(p.PermisoId);
+
+        verCambios = false;
+        _soloCambios = false;
     }
 
     private async Task Guardar()
     {
-        if (!puedeAsignarPermisos) return;
+        if (!puedeAsignarPermisos || guardando) return;
+
+        guardando = true;
 
         try
         {
@@ -359,34 +721,19 @@
 
             await RolPermisoRepository.ReemplazarPermisosAsync(rolSeleccionadoId, idsAsignados);
 
+            originales = idsAsignados.ToHashSet();
+            verCambios = false;
+            _soloCambios = false;
+
             Toast.Exito($"Permisos guardados: {idsAsignados.Count} asignados.");
         }
         catch (Exception ex)
         {
-            Toast.Error($"Error al guardar permisos: {ex.Message}");
+            Toast.Error($"No se pudieron guardar los permisos: {ex.Message}");
         }
-    }
-
-    private async Task RolSeleccionadoCambio(ChangeEventArgs e)
-    {
-        rolSeleccionadoId = Convert.ToInt32(e.Value);
-
-        if (rolSeleccionadoId > 0)
+        finally
         {
-            await CargarPermisosRol();
+            guardando = false;
         }
-        else
-        {
-            permisosPantalla.Clear();
-        }
-
-        _filtroTexto = string.Empty;
-        StateHasChanged();
-    }
-
-    private async Task CargarRoles()
-    {
-        roles = await RolRepository.ObtenerTodosAsync();
-        permisos = await PermisoRepository.ObtenerTodosAsync();
     }
 }

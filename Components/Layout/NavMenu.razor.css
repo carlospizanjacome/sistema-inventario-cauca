@@ -406,3 +406,84 @@
     .btn-logout i {
         font-size: 0.9rem;
     }
+
+/* ═══ MODO COLAPSADO ═══ */
+.sidebar.is-collapsed {
+    padding: 12px 14px;
+}
+
+    .sidebar.is-collapsed .sidebar-header {
+        justify-content: center;
+        padding-bottom: 12px;
+    }
+
+    .sidebar.is-collapsed .logo-info {
+        display: none;
+    }
+
+    .sidebar.is-collapsed .sidebar-nav {
+        padding-right: 0;
+        scrollbar-width: none;
+    }
+
+        .sidebar.is-collapsed .sidebar-nav::-webkit-scrollbar {
+            display: none;
+        }
+
+    /* El título de sección se reemplaza por una línea divisoria */
+    .sidebar.is-collapsed .nav-group-header {
+        display: none;
+    }
+
+    .sidebar.is-collapsed .nav-group {
+        margin: 0;
+        padding-top: 8px;
+        border-top: 1px solid #e5e7eb;
+    }
+
+    .sidebar.is-collapsed .nav-group-body {
+        margin-top: 0;
+    }
+
+    /* Botones: cuadrados de 44px, solo ícono */
+    .sidebar.is-collapsed ::deep .nav-btn,
+    .sidebar.is-collapsed ::deep .nav-btn-neutral,
+    .sidebar.is-collapsed ::deep .nav-single {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        margin: 0 auto 6px;
+        justify-content: center;
+    }
+
+        .sidebar.is-collapsed ::deep .nav-btn span,
+        .sidebar.is-collapsed ::deep .nav-btn-neutral span,
+        .sidebar.is-collapsed ::deep .nav-single span {
+            display: none;
+        }
+
+        .sidebar.is-collapsed ::deep .nav-btn i,
+        .sidebar.is-collapsed ::deep .nav-btn-neutral i,
+        .sidebar.is-collapsed ::deep .nav-single i {
+            font-size: 1.15rem;
+        }
+
+    /* Footer: solo avatar y ícono de salir */
+    .sidebar.is-collapsed .user-info,
+    .sidebar.is-collapsed .btn-logout span {
+        display: none;
+    }
+
+    .sidebar.is-collapsed .user-card {
+        padding: 4px;
+        justify-content: center;
+        border: none;
+        background: transparent;
+    }
+
+    .sidebar.is-collapsed .btn-logout {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        margin: 0 auto;
+    }

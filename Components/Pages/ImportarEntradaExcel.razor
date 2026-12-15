@@ -1,0 +1,597 @@
+﻿@using Almacen.DTOs
+@using Almacen.Interfaces
+@using Almacen.Services
+@using Almacen.Components.Shared
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject IEntradaRepository EntradaRepo
+@inject EntradaImportExcelService ImportService
+@inject ToastService Toast
+
+<div class="page-container page-import">
+
+    <header class="import-header">
+        <div class="import-header-left">
+            <i class="bi bi-file-earmark-excel-fill"></i>
+            <div>
+                <h1>Importar factura desde Excel</h1>
+                <p>Control de entrada al almacén · archivos .xlsx o .csv</p>
+            </div>
+        </div>
+        <button class="btn-import-cancel" @onclick="Cerrar">
+            <i class="bi bi-x-lg"></i> Cancelar
+        </button>
+    </header>
+
+    <!-- ═══ STEPPER ═══ -->
+    <div class="wizard-stepper">
+        @for (int i = 1; i <= 6; i++)
+        {
+            var num = i;
+            var resultadoMostrado = _pasoActual == 5;
+            var clase = (_pasoActual == num && !resultadoMostrado) ? "active" :
+                       (_pasoActual > num || resultadoMostrado) ? "completed" : "pending";
+
+            <div class="step-item @clase">
+                <div class="step-circle">
+                    @if (_pasoActual > num || resultadoMostrado)
+                    {
+                        <i class="bi bi-check-lg"></i>
+                    }
+                    else
+                    {
+                        <span>@num</span>
+                    }
+                </div>
+                <span class="step-label">@GetNombrePaso(num)</span>
+            </div>
+            @if (i < 6)
+            {
+                <div class="step-line @(_pasoActual > num || resultadoMostrado ? "completed" : "")"></div>
+            }
+        }
+    </div>
+
+    @* ═══ PASO 1: CARGAR ARCHIVO ═══ *@
+    @if (_pasoActual == 1)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2><i class="bi bi-upload"></i> Cargar factura (Excel/CSV)</h2>
+                <p>Selecciona el archivo del proveedor para comenzar</p>
+            </div>
+
+            @if (_import is null)
+            {
+                <label class="upload-dropzone">
+                    <InputFile OnChange="OnArchivoSeleccionado" accept=".xlsx,.csv" class="input-file-hidden" />
+                    <div class="upload-content">
+                        <div class="upload-icon">
+                            <i class="bi bi-cloud-arrow-up-fill"></i>
+                        </div>
+                        <strong>Arrastra tu archivo aquí o haz clic para seleccionar</strong>
+                        <span>Formatos: .xlsx, .csv (máx. 10 MB)</span>
+                    </div>
+                </label>
+            }
+            else
+            {
+                <div class="file-info-card">
+                    <i class="bi bi-file-earmark-excel-fill"></i>
+                    <div>
+                        <strong>@_import.Archivo</strong>
+                        <span>@_import.Lineas.Count línea(s) detectadas</span>
+                    </div>
+                    <button class="btn-icon-danger" @onclick="LimpiarArchivo" title="Quitar archivo">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                @if (_cargando)
+                {
+                    <div class="loading">
+                        <div class="spinner"></div>
+                        <p>Analizando archivo…</p>
+                    </div>
+                }
+                else
+                {
+                    @if (_import.Errores.Count > 0)
+                    {
+                        <div class="alert alert-danger">
+                            <i class="bi bi-exclamation-octagon-fill"></i>
+                            <div>
+                                @foreach (var er in _import.Errores)
+                                {
+                                    <div>@er</div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="preview-table-wrapper">
+                        <h4>Vista previa (primeras 10 líneas):</h4>
+                        <div class="table-responsive">
+                            <table class="table modern-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width:55px;">Fila</th>
+                                        <th style="width:120px;">Código</th>
+                                        <th>Descripción</th>
+                                        <th style="width:80px;">Cant.</th>
+                                        <th style="width:120px;">Vlr. unit.</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var l in _import.Lineas.Take(10))
+                                    {
+                                        <tr>
+                                            <td>@l.Fila</td>
+                                            <td>@l.CodigoOriginal</td>
+                                            <td>@l.Descripcion</td>
+                                            <td class="text-center">@l.Cantidad.ToString("0.####")</td>
+                                            <td class="text-end">@l.ValorUnitario.ToString("N2")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="wizard-actions">
+                        <button class="btn-import-next" @onclick="IrAPaso2"
+                                disabled="@(_cargando || _import.Lineas.Count == 0)">
+                            Continuar <i class="bi bi-arrow-right"></i>
+                        </button>
+                    </div>
+                }
+            }
+        </div>
+    }
+
+    @* ═══ PASO 2: REVISAR DESTINO ═══ *@
+    @if (_pasoActual == 2 && _import is not null)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2><i class="bi bi-shuffle"></i> Revisar destino</h2>
+                <p>Entrada donde se cargarán las líneas del archivo</p>
+            </div>
+
+            <div class="mapeo-info">
+                <i class="bi bi-info-circle-fill"></i>
+                <span>
+                    Las líneas se importan a la entrada <strong>N° @EntradaId</strong>.
+                    Solo se permite si está en estado <strong>BORRADOR</strong>.
+                </span>
+            </div>
+
+            <div class="preview-table-wrapper">
+                <h4>Destino de la importación</h4>
+                <table class="table modern-table">
+                    <tbody>
+                        <tr><th style="width:240px;">Líneas detectadas</th><td>@_import.Lineas.Count</td></tr>
+                        <tr>
+                            <th>Entrada destino</th>
+                            <td>
+                                @if (_entrada is null)
+                                {
+                                    <span class="text-danger">No encontrada</span>
+                                }
+                                else
+                                {
+                                    <span>N° @_entrada.Numero / @_entrada.Anio · Bodega: @(_entrada.BodegaNombre ?? "—")</span>
+                                    <span class="badge @(_entrada.EsBorrador ? "badge-ok" : "badge-danger") ms-2">@_entrada.Estado</span>
+                                }
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            @if (_entrada is not null && !_entrada.EsBorrador)
+            {
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-octagon-fill"></i>
+                    <div>La entrada no está en BORRADOR. No se puede importar.</div>
+                </div>
+            }
+
+            <div class="wizard-actions">
+                <button class="btn-import-back" @onclick="() => _pasoActual = 1">
+                    <i class="bi bi-arrow-left"></i> Atrás
+                </button>
+                <button class="btn-import-next" @onclick="() => _pasoActual = 3"
+                        disabled="@(_entrada is null || !_entrada.EsBorrador)">
+                    Validar datos <i class="bi bi-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+    }
+
+    @* ═══ PASO 3: VALIDAR ═══ *@
+    @if (_pasoActual == 3 && _import is not null)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2><i class="bi bi-list-check"></i> Validación y previsualización</h2>
+                <p>Revise códigos y cuadre de totales antes de importar</p>
+            </div>
+
+            <div class="kpi-validacion-grid">
+                <div class="kpi-val kpi-val-ok">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <div><strong>@_ok</strong><span>OK</span></div>
+                </div>
+                <div class="kpi-val kpi-val-error">
+                    <i class="bi bi-x-circle-fill"></i>
+                    <div><strong>@_errores</strong><span>Con errores</span></div>
+                </div>
+                <div class="kpi-val kpi-val-info">
+                    <i class="bi bi-list-ol"></i>
+                    <div><strong>@_total</strong><span>Total líneas</span></div>
+                </div>
+                <div class="kpi-val kpi-val-warn">
+                    <i class="bi bi-cash-coin"></i>
+                    <div><strong>@_import.TotalCalculado.ToString("N2")</strong><span>Total calculado</span></div>
+                </div>
+            </div>
+
+            @if (!_import.Cuadra)
+            {
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-octagon-fill"></i>
+                    <div>
+                        <strong>El total del archivo no cuadra.</strong>
+                        <p>Archivo: @(_import.TotalPdf?.ToString("N2") ?? "—") · Calculado: @_import.TotalCalculado.ToString("N2")</p>
+                    </div>
+                </div>
+            }
+
+            @if (_errores > 0)
+            {
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-octagon-fill"></i>
+                    <div>
+                        <strong>Hay @_errores línea(s) con código no encontrado.</strong>
+                        <p>Seleccione el artículo correcto en cada fila para continuar.</p>
+                    </div>
+                </div>
+            }
+            else if (_import.Cuadra)
+            {
+                <div class="alert alert-success">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <div>
+                        <strong>Validación exitosa.</strong>
+                        <p>Se importarán @_ok línea(s).</p>
+                    </div>
+                </div>
+            }
+
+            <div class="preview-table-wrapper">
+                <h4>Detalle de líneas:</h4>
+                <div class="table-responsive">
+                    <table class="table modern-table">
+                        <thead>
+                            <tr>
+                                <th style="width:55px;">Fila</th>
+                                <th style="width:110px;">Código</th>
+                                <th>Descripción</th>
+                                <th style="width:75px;">Cant.</th>
+                                <th style="width:110px;">Vlr. unit.</th>
+                                <th style="width:60px;">IVA</th>
+                                <th style="width:110px;">V. total</th>
+                                <th style="width:260px;">Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in _import.Lineas)
+                            {
+                                <tr class="@(l.BienId > 0 ? "row-ok" : "row-danger")">
+                                    <td><strong>@l.Fila</strong></td>
+                                    <td>@l.CodigoOriginal</td>
+                                    <td>@l.Descripcion</td>
+                                    <td class="text-center">@l.Cantidad.ToString("0.####")</td>
+                                    <td class="text-end">@l.ValorUnitario.ToString("N2")</td>
+                                    <td class="text-center">@l.Iva.ToString("0.##")</td>
+                                    <td class="text-end">@l.ValorTotal.ToString("N2")</td>
+                                    <td>
+                                        @if (l.BienId > 0)
+                                        {
+                                            <span class="badge badge-ok">OK</span>
+                                        }
+                                        else
+                                        {
+                                            <div class="text-danger small">@l.Error</div>
+                                            @if (l.Candidatos.Count > 0)
+                                            {
+                                                <select class="form-select form-select-sm mt-1"
+                                                        @onchange="e => AsignarCandidato(l, e)">
+                                                    <option value="">Seleccione artículo…</option>
+                                                    @foreach (var c in l.Candidatos)
+                                                    {
+                                                        <option value="@c.BienId">@c.BienCodigo · @c.BienNombre</option>
+                                                    }
+                                                </select>
+                                            }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="wizard-actions">
+                <button class="btn-import-back" @onclick="() => _pasoActual = 2">
+                    <i class="bi bi-arrow-left"></i> Atrás
+                </button>
+                <button class="btn-import-next" @onclick="IrAPaso4" disabled="@(!PuedeImportar)">
+                    <i class="bi bi-play-fill"></i> Importar @_ok línea(s)
+                </button>
+            </div>
+        </div>
+    }
+
+    @* ═══ PASO 4: IMPORTANDO ═══ *@
+    @if (_pasoActual == 4)
+    {
+        <div class="wizard-card wizard-card-importing">
+            <div class="importing-content">
+                <div class="importing-spinner">
+                    <div class="spinner-large"></div>
+                </div>
+                <h2>Importando @_ok línea(s)…</h2>
+                <p>Por favor no cierres esta ventana</p>
+
+                <div class="progress-bar-large">
+                    <div class="progress-fill" style="width: @_progreso%"></div>
+                </div>
+                <span class="progress-text">@_progreso%</span>
+            </div>
+        </div>
+    }
+
+    @* ═══ PASO 5: RESULTADO ═══ *@
+    @if (_pasoActual == 5)
+    {
+        <div class="wizard-card">
+            <div class="wizard-card-header">
+                <h2 style="color:#16a34a; display:flex; align-items:center; gap:10px; margin:0 0 4px;">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <span>Importación completada</span>
+                </h2>
+                <p>Se cargaron las líneas del archivo en la entrada N° @EntradaId.</p>
+            </div>
+
+            <div class="resultado-grid">
+                <div class="resultado-item resultado-ok">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <div>
+                        <strong>@_importadas</strong>
+                        <span>Líneas importadas</span>
+                    </div>
+                </div>
+                <div class="resultado-item resultado-info">
+                    <i class="bi bi-cash-coin"></i>
+                    <div>
+                        <strong>@_valorImportado.ToString("N2")</strong>
+                        <span>Valor importado</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="preview-table-wrapper" style="margin-top:18px;">
+                <h4>Adjuntar el archivo a la entrada (opcional)</h4>
+                <AdjuntosUploader @key="EntradaId"
+                                  EntidadTipo="ENTRADA"
+                                  EntidadId="EntradaId"
+                                  SoloLectura="false" />
+            </div>
+
+            <div class="wizard-actions-final">
+                <button class="btn-import-primary" @onclick="Cerrar">
+                    <i class="bi bi-box-arrow-in-down"></i> Volver a la entrada
+                </button>
+                <button class="btn-import-secondary" @onclick="NuevaImportacion">
+                    <i class="bi bi-plus-lg"></i> Nueva importación
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int EntradaId { get; set; }
+
+    [Parameter] public EventCallback<int> OnImportado { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private int _pasoActual = 1;
+    private bool _cargando;
+    private int _progreso;
+    private int _importadas;
+    private decimal _valorImportado;
+
+    private ImportacionEntradaDTO? _import;
+    private EntradaDTO? _entrada;
+
+    private int _ok => _import?.Lineas.Count(l => l.BienId > 0) ?? 0;
+    private int _errores => _import?.Lineas.Count(l => l.BienId <= 0) ?? 0;
+    private int _total => _import?.Lineas.Count ?? 0;
+
+    private bool PuedeImportar =>
+        _import is not null &&
+        _ok > 0 &&
+        _errores == 0 &&
+        _import.Cuadra &&
+        _entrada is not null &&
+        _entrada.EsBorrador;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _entrada = await EntradaRepo.ObtenerPorIdAsync(EntradaId);
+        }
+        catch (Exception ex)
+        {
+            Toast.Error("No se pudo cargar la entrada: " + ex.Message);
+        }
+    }
+
+    // ═══ PASO 1 ═══
+    private async Task OnArchivoSeleccionado(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null) return;
+
+        if (file.Size > 10 * 1024 * 1024)
+        {
+            Toast.Error("El archivo excede los 10 MB permitidos.");
+            return;
+        }
+
+        _cargando = true;
+        StateHasChanged();
+
+        try
+        {
+            using var origen = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await origen.CopyToAsync(ms);
+            ms.Position = 0;
+
+            _import = await ImportService.LeerAsync(ms, file.Name);
+
+            if (_import.Errores.Count > 0)
+                Toast.Warning(_import.Errores[0]);
+            else
+                Toast.Exito($"Archivo leído: {_import.Lineas.Count} línea(s).");
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error al leer el archivo: {ex.Message}");
+            _import = null;
+        }
+        finally
+        {
+            _cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private void LimpiarArchivo()
+    {
+        _import = null;
+        _pasoActual = 1;
+        StateHasChanged();
+    }
+
+    // ═══ PASO 2 ═══
+    private void IrAPaso2() => _pasoActual = 2;
+
+    // ═══ PASO 3 ═══
+    private void AsignarCandidato(ImportacionEntradaLineaDTO linea, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var id) || id <= 0) return;
+
+        var c = linea.Candidatos.FirstOrDefault(x => x.BienId == id);
+        if (c is null) return;
+
+        linea.BienId = c.BienId;
+        linea.TipoBien = c.TipoBien;
+        linea.UnidadMedida = c.UnidadMedida;
+        if (string.IsNullOrWhiteSpace(linea.Descripcion))
+            linea.Descripcion = c.BienNombre ?? c.Descripcion;
+        if (linea.ValorUnitario <= 0 && c.ValorUnitario > 0)
+            linea.ValorUnitario = c.ValorUnitario;
+        linea.Error = null;
+
+        Recalcular();
+        StateHasChanged();
+    }
+
+    private void Recalcular()
+    {
+        if (_import is null) return;
+
+        _import.TotalUnidades = _import.Lineas.Where(l => l.BienId > 0).Sum(l => l.Cantidad);
+        _import.TotalCalculado = _import.Lineas.Where(l => l.BienId > 0)
+            .Sum(l => Math.Round(l.Cantidad * l.ValorUnitario * (1 + l.Iva / 100m), 2));
+    }
+
+    // ═══ PASO 3 → 4: IMPORTAR ═══
+    private async Task IrAPaso4()
+    {
+        if (_import is null || !PuedeImportar) return;
+
+        _pasoActual = 4;
+        _progreso = 10;
+        StateHasChanged();
+
+        try
+        {
+            await Task.Delay(250);
+
+            var lineas = _import.Lineas
+                .Where(l => l.BienId > 0 && l.Cantidad > 0)
+                .Select(l => new EntradaDetalleDTO
+                {
+                    BienId = l.BienId!.Value,
+                    Descripcion = l.Descripcion ?? "",
+                    TipoBien = l.TipoBien ?? "devolutivo",
+                    Cantidad = l.Cantidad,
+                    ValorUnitario = l.ValorUnitario,
+                    Iva = l.Iva
+                })
+                .ToList();
+
+            _progreso = 45;
+            StateHasChanged();
+
+            _importadas = await EntradaRepo.ImportarLineasAsync(EntradaId, lineas);
+            _valorImportado = lineas.Sum(l => Math.Round(l.Cantidad * l.ValorUnitario * (1 + l.Iva / 100m), 2));
+
+            _progreso = 100;
+            StateHasChanged();
+            await Task.Delay(300);
+
+            _pasoActual = 5;
+            await OnImportado.InvokeAsync(EntradaId);
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error al importar: {ex.Message}");
+            _pasoActual = 3;
+            StateHasChanged();
+        }
+    }
+
+    // ═══ ACCIONES ═══
+    private async Task Cerrar() => await OnCerrar.InvokeAsync();
+
+    private void NuevaImportacion()
+    {
+        _pasoActual = 1;
+        _import = null;
+        _importadas = 0;
+        _valorImportado = 0;
+        _progreso = 0;
+        StateHasChanged();
+    }
+
+    private static string GetNombrePaso(int paso) => paso switch
+    {
+        1 => "Cargar",
+        2 => "Mapear",
+        3 => "Validar",
+        4 => "Importar",
+        5 => "Resultado",
+        6 => "Fin",
+        _ => ""
+    };
+}

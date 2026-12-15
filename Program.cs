@@ -18,7 +18,8 @@ QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 QuestPDF.Settings.UseSystemFonts = false;
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    .AddCircuitOptions(options => options.DetailedErrors = true);
 
 builder.Services.Configure<Microsoft.AspNetCore.SignalR.HubOptions>(options =>
 {
@@ -73,6 +74,15 @@ builder.Services.AddScoped<IImportacionRepository, ImportacionRepository>();
 builder.Services.AddScoped<IConciliacionRepository, ConciliacionRepository>();
 builder.Services.AddScoped<IAuditoriaRepository, AuditoriaRepository>();
 builder.Services.AddScoped<ITipoRepository, TipoRepository>();
+builder.Services.AddScoped<IOficinaRepository, OficinaRepository>();
+builder.Services.AddScoped<ISaldoInicialRepository, SaldoInicialRepository>();
+builder.Services.AddScoped<SaldoInicialImportService>();
+
+builder.Services.AddScoped<ConsecutivoRepository>();
+
+builder.Services.AddScoped<IDevolucionRepository, DevolucionRepository>();
+builder.Services.AddScoped<IReasignacionRepository, ReasignacionRepository>();
+
 
 builder.Services.AddScoped<IEstructuraArticuloRepository, EstructuraArticuloRepository>();
 builder.Services.AddScoped<IUnidadMedidaRepository, UnidadMedidaRepository>();
@@ -82,17 +92,43 @@ builder.Services.AddScoped<ISolicitudRepository, SolicitudRepository>();
 builder.Services.AddScoped<IEstadoRepository, EstadoRepository>();
 
 
+builder.Services.AddScoped<ISaldoInicialRepository, SaldoInicialRepository>();
+builder.Services.AddScoped<SaldoInicialImportService>();
 
 // ═══ SERVICIOS DE APOYO ═══
+builder.Services.AddScoped<EntradaImportExcelService>();
+
+
+
+
 builder.Services.AddScoped<ExcelImportService>();
 builder.Services.AddScoped<AuditoriaService>();
 builder.Services.AddScoped<PlantillaNormativaService>();
 builder.Services.AddScoped<QrService>();
+
+builder.Services.AddScoped<SolicitudPdfService>();
+builder.Services.AddScoped<SalidaPdfService>();
+builder.Services.AddScoped<EntradaPdfService>();
+builder.Services.AddScoped<SalidaA22PdfService>();
+
+
+builder.Services.AddScoped<DevolucionA23PdfService>();
+
+
+builder.Services.AddScoped<EntradaImportExcelService>();
+
 builder.Services.AddScoped<ArchivoService>();
 builder.Services.AddScoped<ActaPdfService>();
 builder.Services.AddScoped<ExcelExportService>();
+builder.Services.AddScoped<SolicitudExcelService>();
+
+builder.Services.AddScoped<KardexPdfService>();
+builder.Services.AddScoped<KardexExcelService>();
+
+
 builder.Services.AddScoped<ConfirmService>();
 builder.Services.AddScoped<ToastService>();
+
 
 // ═══ MÓDULOS IA ═══
 builder.Services.AddScoped<AlertasIAService>();

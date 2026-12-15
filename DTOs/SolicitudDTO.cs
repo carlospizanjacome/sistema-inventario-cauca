@@ -33,6 +33,12 @@ public class SolicitudDTO
     public decimal TotalUnidades { get; set; }
     public decimal TotalValor { get; set; }
 
+    public int? OficinaId { get; set; }
+    public string OficinaNombre { get; set; } = "";
+
+
+
+
     public List<SolicitudDetalleDTO> Lineas { get; set; } = new();
 
     public string NumeroCompleto => Numero.HasValue ? $"{Numero.Value:D4}/{Anio}" : "—";

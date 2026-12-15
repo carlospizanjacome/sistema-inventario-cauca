@@ -16,6 +16,9 @@ public class SolicitudDetalleDTO
 
     public int Orden { get; set; }
 
+    // Entrega (columna H del formato F-GBS-BM-01)
+    public decimal? CantidadEntregada { get; set; }
+
     // Aprobación
     public bool Aprobada { get; set; }
     public decimal? CantidadAprobada { get; set; }

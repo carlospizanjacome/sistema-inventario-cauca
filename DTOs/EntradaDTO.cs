@@ -20,6 +20,8 @@ public class EntradaDTO
     [Required(ErrorMessage = "La fecha es obligatoria")]
     public DateTime? Fecha { get; set; } = DateTime.Today;
 
+    public string? OrdenCompra { get; set; }
+
     public DateTime? FechaExpedicion { get; set; }
     public DateTime? FechaVencimiento { get; set; }
 
@@ -54,8 +56,13 @@ public class EntradaDTO
 
     public decimal ValorTotal { get; set; }
 
-    public string Estado { get; set; } = "registrada";   // 'registrada' | 'anulada'
-    public bool Anulada => string.Equals(Estado, "anulada", StringComparison.OrdinalIgnoreCase);
+    // 'BORRADOR' | 'APROBADO' | 'ANULADA'
+    public string Estado { get; set; } = "BORRADOR";
+
+    public bool Anulada => string.Equals(Estado, "ANULADA", StringComparison.OrdinalIgnoreCase);
+    public bool Aprobada => string.Equals(Estado, "APROBADA", StringComparison.OrdinalIgnoreCase);
+
+    public bool EsBorrador => string.Equals(Estado, "BORRADOR", StringComparison.OrdinalIgnoreCase);
 
     // Compatibilidad con código existente (no se persiste)
     public int InstitucionId { get; set; }

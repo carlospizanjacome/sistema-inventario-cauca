@@ -32,8 +32,27 @@ public class MovimientoConsumoDTO
     public decimal SaldoValor { get; set; }
     public decimal Cpp { get; set; }
 
+    // ═══ Documento soporte ═══
     [StringLength(100, ErrorMessage = "El documento no puede superar 100 caracteres")]
     public string? DocumentoReferencia { get; set; }
+
+    public string? DocumentoTipo { get; set; }   // 🆕 corrige CS1061
+    public int? DocumentoId { get; set; }
+
+    // ═══ Trazabilidad kárdex ═══
+    public short? Anio { get; set; }
+    public int? Consecutivo { get; set; }
+    public string? Periodo { get; set; }
+    public int? BodegaId { get; set; }
+    public int? FuncionarioEntregaId { get; set; }
+    public int? UsuarioRegistraId { get; set; }
+    public string? OrigenTipo { get; set; }
+    public int? OrigenId { get; set; }
+    public bool Cerrado { get; set; }
+    public bool Anulada { get; set; }
+    public DateTime? AnuladaFecha { get; set; }
+    public string? AnuladaMotivo { get; set; }
+    public int? AnuladaPor { get; set; }
 
     public int? ProveedorId { get; set; }
     public int? FuncionarioRecibeId { get; set; }
@@ -47,7 +66,7 @@ public class MovimientoConsumoDTO
     public string? UnidadMedida { get; set; }
     public string? ProveedorNombre { get; set; }
     public string? FuncionarioNombre { get; set; }
-    public string? FuncionarioRecibeNombre { get; set; } // 🆕 Para el JOIN
+    public string? FuncionarioRecibeNombre { get; set; }
     public string? DependenciaNombre { get; set; }
 
     public class EntradaConBienDTO

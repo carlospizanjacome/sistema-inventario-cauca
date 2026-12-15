@@ -75,6 +75,16 @@
                     </div>
 
                     <div class="form-group">
+                        <label>Código de la Dependencia</label>
+                        <div class="input-icon">
+                            <i class="bi bi-upc-scan"></i>
+                            <InputText @bind-Value="_model.Codigo" class="form-control" maxlength="10"
+                                       placeholder="Ej: DEP-001" />
+                        </div>
+                        <ValidationMessage For="() => _model.Codigo" />
+                    </div>
+
+                    <div class="form-group">
                         <label>Nombre de la Dependencia *</label>
                         <div class="input-icon">
                             <i class="bi bi-building"></i>
@@ -89,6 +99,11 @@
                         <div class="input-icon">
                             <i class="bi bi-tag"></i>
                             <InputSelect @bind-Value="_model.Tipo" class="form-control">
+                                @if (!string.IsNullOrWhiteSpace(_model.Tipo)
+                                     && !_tiposDependencia.Contains(_model.Tipo!))
+                                {
+                                    <option value="@_model.Tipo">@_model.Tipo</option>
+                                }
                                 @foreach (var tipo in _tiposDependencia)
                                 {
                                     <option value="@tipo">@tipo</option>
@@ -134,7 +149,7 @@
             <table class="table modern-table">
                 <thead>
                     <tr>
-                        <th>Entidad</th>
+                        <th>Código</th>
                         <th>Dependencia</th>
                         <th>Tipo</th>
                         <th>Dirección</th>
@@ -153,7 +168,7 @@
                         @foreach (var s in _dependencias)
                         {
                             <tr class="table-row-hover">
-                                <td>@s.InstitucionNombre</td>
+                                <td>@s.Codigo</td>
                                 <td><strong>@s.Nombre</strong></td>
                                 <td>@s.Tipo</td>
                                 <td>@s.Direccion</td>
@@ -262,6 +277,7 @@
         _model = new DependenciaDTO
         {
             Id = s.Id,
+            Codigo = s.Codigo,
             InstitucionId = s.InstitucionId,
             Nombre = s.Nombre,
             Direccion = s.Direccion,

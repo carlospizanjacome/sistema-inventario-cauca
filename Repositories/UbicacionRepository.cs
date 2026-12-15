@@ -19,10 +19,10 @@ public class UbicacionRepository : IUbicacionRepository
         _sesion = sesion;
     }
 
-    // ✅ CORREGIDO: JOIN con dependencias 
     private const string BaseSelect = @"
         SELECT u.id, u.dependencia_id AS DependenciaId, u.nombre, u.tipo, u.capacidad,
                u.activo, u.created_at AS CreatedAt,
+               u.responsable_id AS ResponsableId,
                u.latitud, u.longitud,
                s.nombre AS DependenciaNombre,
                i.nombre AS InstitucionNombre
@@ -186,8 +186,10 @@ public class UbicacionRepository : IUbicacionRepository
         await ValidarDependenciaAsync(dto.DependenciaId);
 
         const string sql = @"
-            INSERT INTO ubicaciones (dependencia_id, nombre, tipo, capacidad, activo, latitud, longitud)
-            VALUES (@DependenciaId, @Nombre, @Tipo, @Capacidad, @Activo, @Latitud, @Longitud)
+            INSERT INTO ubicaciones
+                (dependencia_id, nombre, tipo, capacidad, activo, responsable_id, latitud, longitud)
+            VALUES
+                (@DependenciaId, @Nombre, @Tipo, @Capacidad, @Activo, @ResponsableId, @Latitud, @Longitud)
             RETURNING id;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -201,7 +203,8 @@ public class UbicacionRepository : IUbicacionRepository
         const string sql = @"
             UPDATE ubicaciones
             SET dependencia_id = @DependenciaId, nombre = @Nombre, tipo = @Tipo,
-                capacidad = @Capacidad, activo = @Activo, latitud = @Latitud, longitud = @Longitud
+                capacidad = @Capacidad, activo = @Activo, responsable_id = @ResponsableId,
+                latitud = @Latitud, longitud = @Longitud
             WHERE id = @Id;";
 
         using var cn = new NpgsqlConnection(_cs);

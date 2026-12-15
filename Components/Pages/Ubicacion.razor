@@ -11,14 +11,13 @@
 
 @inject IUbicacionRepository UbicacionRepo
 @inject IDependenciaRepository DependenciaRepo
-@inject ITipoRepository TipoRepo
 @inject IFuncionarioRepository FuncionarioRepo
 @inject UsuarioSesionService Sesion
 @inject ToastService Toast
 @inject ConfirmService Confirm
 @inject IJSRuntime JS
 
-<PageTitle>Oficinas y Bodegas · Alcaldía de Popayán</PageTitle>
+<PageTitle>Bodegas · Alcaldía de Popayán</PageTitle>
 
 <div class="page-container page-crud @(_mostrarFormulario ? "form-abierto" : "")">
 
@@ -26,13 +25,13 @@
     {
         <div class="page-header">
             <div>
-                <h1><i class="bi bi-geo-alt"></i> Oficinas y Bodegas</h1>
-                <p class="subtitle">Gestión de espacios físicos de la Alcaldía (Oficinas, Bodegas, Almacenes)</p>
+                <h1><i class="bi bi-box-seam"></i> Bodegas</h1>
+                <p class="subtitle">Maestro de bodegas del almacén (solo bodegas)</p>
             </div>
 
             <div class="header-actions">
                 <button class="btn-nuevo" @onclick="AbrirFormulario">
-                    <i class="bi bi-plus-lg"></i> Nueva Ubicación
+                    <i class="bi bi-plus-lg"></i> Nueva Bodega
                 </button>
             </div>
         </div>
@@ -44,14 +43,14 @@
             <div class="form-header">
                 <div class="form-header-left">
                     <i class="bi bi-@(_editando ? "pencil-square" : "plus-circle")"></i>
-                    <span>@(_editando ? "Editar Ubicación" : "Nueva Ubicación")</span>
+                    <span>@(_editando ? "Editar Bodega" : "Nueva Bodega")</span>
                 </div>
 
                 <div class="form-header-center">
-                    <i class="bi bi-geo-alt"></i>
+                    <i class="bi bi-box-seam"></i>
                     <div>
-                        <div class="form-header-title">Oficinas y Bodegas</div>
-                        <div class="form-header-subtitle">Registre la ubicación física dentro de la dependencia</div>
+                        <div class="form-header-title">Bodegas</div>
+                        <div class="form-header-subtitle">Registre la bodega dentro de la dependencia</div>
                     </div>
                 </div>
 
@@ -70,10 +69,10 @@
                             <i class="bi bi-building"></i>
                             <InputSelect @bind-Value="_model.DependenciaId" class="form-control">
                                 <option value="0">— Seleccione —</option>
-                                @foreach (var s in _dependencias)
+                                @foreach (var s in _dependencias.OrderBy(x => x.Id))
                                 {
                                     <option value="@s.Id">
-                                        @s.InstitucionNombre / @s.Nombre
+                                        @s.Id · @s.Nombre
                                     </option>
                                 }
                             </InputSelect>
@@ -82,25 +81,20 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Nombre de la Ubicación *</label>
+                        <label>Nombre de la Bodega *</label>
                         <div class="input-icon">
-                            <i class="bi bi-door-open"></i>
+                            <i class="bi bi-box-seam"></i>
                             <InputText @bind-Value="_model.Nombre" class="form-control"
-                                       placeholder="Ej: Bodega General, Oficina 101" />
+                                       placeholder="Ej: BODEGA-ALMACEN, BODEGA-MUSEOS" />
                         </div>
                         <ValidationMessage For="() => _model.Nombre" />
                     </div>
 
                     <div class="form-group">
                         <label>Tipo</label>
-                        <div class="input-icon">
+                        <div class="input-icon input-readonly">
                             <i class="bi bi-tag"></i>
-                            <InputSelect @bind-Value="_model.Tipo" class="form-control">
-                                @foreach (var tipo in _tiposUbicacion)
-                                {
-                                    <option value="@tipo">@tipo</option>
-                                }
-                            </InputSelect>
+                            <input class="form-control" value="Bodega" disabled />
                         </div>
                     </div>
 
@@ -121,7 +115,7 @@
                                 <option value="">— Sin asignar —</option>
                                 @foreach (var f in _funcionarios)
                                 {
-                                    <option value="@f.Id">@f.NombreCompleto (@f.Cedula)</option>
+                                    <option value="@f.Id">@f.NombreCompleto@(string.IsNullOrWhiteSpace(f.Cedula) ? "" : $" ({f.Cedula})")</option>
                                 }
                             </InputSelect>
                         </div>
@@ -134,31 +128,6 @@
                         </label>
                     </div>
                 </div>
-
-                @if (ResponsableSeleccionado is not null)
-                {
-                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin:0 0 14px;padding:10px 12px;border:1px solid #E3E7EC;border-left:3px solid #1B3A5C;border-radius:6px;background:#F7F9FB;font-size:.8rem;color:#33404F;">
-                        <span style="font-weight:600;color:#1B3A5C;">
-                            <i class="bi bi-person-badge"></i> @ResponsableSeleccionado.NombreCompleto
-                        </span>
-                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.Cargo))
-                        {
-                            <span><i class="bi bi-briefcase" style="color:#6B7684;"></i> @ResponsableSeleccionado.Cargo</span>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.DependenciaNombre))
-                        {
-                            <span><i class="bi bi-building" style="color:#6B7684;"></i> @ResponsableSeleccionado.DependenciaNombre</span>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.Telefono))
-                        {
-                            <span><i class="bi bi-telephone" style="color:#6B7684;"></i> @ResponsableSeleccionado.Telefono</span>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(ResponsableSeleccionado.Email))
-                        {
-                            <span><i class="bi bi-envelope" style="color:#6B7684;"></i> @ResponsableSeleccionado.Email</span>
-                        }
-                    </div>
-                }
 
                 <div class="form-actions">
                     <button type="button" class="btn btn-cancel" @onclick="CerrarFormulario">
@@ -178,7 +147,7 @@
             <div class="filtro-busqueda">
                 <i class="bi bi-search"></i>
                 <input type="text"
-                       placeholder="Buscar ubicación por nombre…"
+                       placeholder="Buscar bodega por nombre…"
                        @bind="_filtroTexto"
                        @bind:event="oninput"
                        @bind:after="BuscarConDebounce" />
@@ -208,12 +177,12 @@
                             }
                         </div>
                         <div class="dropdown-filtro-divider"></div>
-                        @foreach (var d in _dependencias)
+                        @foreach (var d in _dependencias.OrderBy(x => x.Id))
                         {
                             <div class="dropdown-filtro-item @(_dependenciaSeleccionadaId == d.Id ? "active" : "")"
                                  @onclick="() => SeleccionarDependencia(d)">
                                 <i class="bi bi-building"></i>
-                                <span>@d.Nombre</span>
+                                <span>@d.Id · @d.Nombre</span>
                                 @if (_dependenciaSeleccionadaId == d.Id)
                                 {
                                     <i class="bi bi-check2 dropdown-filtro-check"></i>
@@ -223,42 +192,10 @@
                     </div>
                 </details>
 
-                <details class="dropdown-filtro" id="dropdown-tipo-ubicaciones">
-                    <summary class="dropdown-filtro-trigger">
-                        <i class="bi bi-tag"></i>
-                        <span>@(string.IsNullOrEmpty(_tipoSeleccionado) ? "Todos los tipos" : _tipoSeleccionado)</span>
-                        <i class="bi bi-chevron-down dropdown-filtro-chevron"></i>
-                    </summary>
-                    <div class="dropdown-filtro-panel">
-                        <div class="dropdown-filtro-item @(string.IsNullOrEmpty(_tipoSeleccionado) ? "active" : "")"
-                             @onclick="() => SeleccionarTipo(null)">
-                            <i class="bi bi-grid-3x3"></i>
-                            <span>Todos los tipos</span>
-                            @if (string.IsNullOrEmpty(_tipoSeleccionado))
-                            {
-                                <i class="bi bi-check2 dropdown-filtro-check"></i>
-                            }
-                        </div>
-                        <div class="dropdown-filtro-divider"></div>
-                        @foreach (var t in _tiposUbicacion)
-                        {
-                            <div class="dropdown-filtro-item @(_tipoSeleccionado == t ? "active" : "")"
-                                 @onclick="() => SeleccionarTipo(t)">
-                                <i class="bi bi-tag"></i>
-                                <span>@t</span>
-                                @if (_tipoSeleccionado == t)
-                                {
-                                    <i class="bi bi-check2 dropdown-filtro-check"></i>
-                                }
-                            </div>
-                        }
-                    </div>
-                </details>
-
                 <span class="badge-total">
-                    <i class="bi bi-geo-alt"></i>
-                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> ubicaciones
-                    @if (!string.IsNullOrEmpty(_filtroTexto) || _dependenciaSeleccionadaId.HasValue || !string.IsNullOrEmpty(_tipoSeleccionado))
+                    <i class="bi bi-box-seam"></i>
+                    <strong>@(_pagina?.TotalRegistros ?? 0)</strong> bodegas
+                    @if (!string.IsNullOrEmpty(_filtroTexto) || _dependenciaSeleccionadaId.HasValue)
                     {
                         <span class="filtro-activo-tag">· Filtrado</span>
                     }
@@ -271,8 +208,7 @@
                 <thead>
                     <tr>
                         <th>Dependencia</th>
-                        <th>Ubicación</th>
-                        <th>Tipo</th>
+                        <th>Bodega</th>
                         <th>Capacidad</th>
                         <th>Estado</th>
                         <th class="text-center">Acciones</th>
@@ -281,13 +217,13 @@
                 <tbody>
                     @if (_pagina is null)
                     {
-                        <tr><td colspan="6" class="text-center py-3 text-muted">Cargando ubicaciones…</td></tr>
+                        <tr><td colspan="5" class="text-center py-3 text-muted">Cargando bodegas…</td></tr>
                     }
                     else if (!_pagina.Items.Any())
                     {
                         <tr>
-                            <td colspan="6" class="text-center py-3 text-muted">
-                                @(SinFiltros() ? "Sin ubicaciones registradas." : "Sin resultados para los filtros aplicados.")
+                            <td colspan="5" class="text-center py-3 text-muted">
+                                @(SinFiltros() ? "Sin bodegas registradas." : "Sin resultados para los filtros aplicados.")
                             </td>
                         </tr>
                     }
@@ -296,9 +232,8 @@
                         @foreach (var u in _pagina.Items)
                         {
                             <tr class="table-row-hover">
-                                <td>@u.InstitucionNombre / @u.DependenciaNombre</td>
+                                <td>@u.DependenciaId · @u.DependenciaNombre</td>
                                 <td><strong>@u.Nombre</strong></td>
-                                <td>@u.Tipo</td>
                                 <td>@u.Capacidad</td>
                                 <td>
                                     <span class="badge @(u.Activo ? "badge-ok" : "badge-off")">
@@ -331,9 +266,10 @@
 </div>
 
 @code {
+    private const string TipoFijoBodega = "Bodega";
+
     private ResultadoPaginado<UbicacionDTO>? _pagina;
     private List<DependenciaDTO> _dependencias = new();
-    private List<string> _tiposUbicacion = new();
     private List<FuncionarioDTO> _funcionarios = new();
     private UbicacionDTO _model = new();
     private bool _editando = false;
@@ -347,21 +283,15 @@
     private int? _dependenciaSeleccionadaId;
     private string _dependenciaSeleccionadaNombre = string.Empty;
 
-    private string? _tipoSeleccionado;
-
-    private FuncionarioDTO? ResponsableSeleccionado
-        => _funcionarios.FirstOrDefault(f => f.Id == _model.ResponsableId);
-
     protected override async Task OnInitializedAsync()
     {
         _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
-        _tiposUbicacion = (await TipoRepo.ObtenerTiposUbicacionAsync()).ToList();
         _funcionarios = (await FuncionarioRepo.ObtenerTodosAsync()).ToList();
 
         if (!Sesion.VeTodasLasDependencias && _dependencias.Count == 1)
         {
             _dependenciaSeleccionadaId = _dependencias[0].Id;
-            _dependenciaSeleccionadaNombre = _dependencias[0].Nombre;
+            _dependenciaSeleccionadaNombre = $"{_dependencias[0].Id} · {_dependencias[0].Nombre}";
         }
 
         await Cargar();
@@ -374,13 +304,11 @@
             _tamanoPagina,
             string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
             _dependenciaSeleccionadaId,
-            string.IsNullOrWhiteSpace(_tipoSeleccionado) ? null : _tipoSeleccionado);
+            TipoFijoBodega);
     }
 
     private bool SinFiltros()
-        => string.IsNullOrEmpty(_filtroTexto)
-           && _dependenciaSeleccionadaId is null
-           && string.IsNullOrEmpty(_tipoSeleccionado);
+        => string.IsNullOrEmpty(_filtroTexto) && _dependenciaSeleccionadaId is null;
 
     private async Task BuscarConDebounce()
     {
@@ -411,29 +339,15 @@
     private async Task SeleccionarDependencia(DependenciaDTO? dependencia)
     {
         _dependenciaSeleccionadaId = dependencia?.Id;
-        _dependenciaSeleccionadaNombre = dependencia?.Nombre ?? string.Empty;
+        _dependenciaSeleccionadaNombre = dependencia is null
+            ? string.Empty
+            : $"{dependencia.Id} · {dependencia.Nombre}";
         _paginaActual = 1;
 
         try
         {
             await JS.InvokeVoidAsync("eval",
                 "document.getElementById('dropdown-dependencia-ubicaciones')?.removeAttribute('open')");
-        }
-        catch { /* silencioso */ }
-
-        await Cargar();
-        StateHasChanged();
-    }
-
-    private async Task SeleccionarTipo(string? tipo)
-    {
-        _tipoSeleccionado = tipo;
-        _paginaActual = 1;
-
-        try
-        {
-            await JS.InvokeVoidAsync("eval",
-                "document.getElementById('dropdown-tipo-ubicaciones')?.removeAttribute('open')");
         }
         catch { /* silencioso */ }
 
@@ -461,7 +375,7 @@
         _model = new UbicacionDTO
         {
             Activo = true,
-            Tipo = _tiposUbicacion.FirstOrDefault() ?? string.Empty
+            Tipo = TipoFijoBodega
         };
 
         if (!Sesion.VeTodasLasDependencias && _dependencias.Count == 1)
@@ -489,27 +403,29 @@
             return;
         }
 
+        // Blindaje: en esta pantalla solo se crean/editan bodegas
+        _model.Tipo = TipoFijoBodega;
+
         try
         {
             if (_editando)
             {
                 await UbicacionRepo.ActualizarAsync(_model);
-                Toast.Exito($"Ubicación '{_model.Nombre}' actualizada.");
+                Toast.Exito($"Bodega '{_model.Nombre}' actualizada.");
             }
             else
             {
                 await UbicacionRepo.CrearAsync(_model);
-                Toast.Exito($"Ubicación '{_model.Nombre}' creada.");
+                Toast.Exito($"Bodega '{_model.Nombre}' creada.");
 
                 var dependenciaActual = _model.DependenciaId;
-                var tipoActual = _model.Tipo;
                 var capacidadActual = _model.Capacidad;
 
                 _model = new UbicacionDTO
                 {
                     Activo = true,
                     DependenciaId = dependenciaActual,
-                    Tipo = tipoActual,
+                    Tipo = TipoFijoBodega,
                     Capacidad = capacidadActual
                 };
 
@@ -537,7 +453,7 @@
             Id = u.Id,
             DependenciaId = u.DependenciaId,
             Nombre = u.Nombre,
-            Tipo = u.Tipo,
+            Tipo = TipoFijoBodega,
             Capacidad = u.Capacidad,
             ResponsableId = u.ResponsableId,
             Activo = u.Activo
@@ -550,19 +466,19 @@
     private async Task Eliminar(UbicacionDTO u)
     {
         var ok = await Confirm.Peligroso(
-            $"¿Eliminar la ubicación '{u.Nombre}'? Esta acción no se puede deshacer.");
+            $"¿Eliminar la bodega '{u.Nombre}'? Esta acción no se puede deshacer.");
         if (!ok) return;
 
         if (await UbicacionRepo.TieneBienesAsync(u.Id))
         {
-            Toast.Error("No se puede eliminar: la ubicación tiene bienes asignados.");
+            Toast.Error("No se puede eliminar: la bodega tiene bienes asignados.");
             return;
         }
 
         try
         {
             await UbicacionRepo.EliminarAsync(u.Id);
-            Toast.Exito("Ubicación eliminada correctamente");
+            Toast.Exito("Bodega eliminada correctamente");
             await Cargar();
         }
         catch (Exception ex)

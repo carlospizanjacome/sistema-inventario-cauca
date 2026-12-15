@@ -4,7 +4,6 @@ using Almacen.Interfaces;
 using Almacen.Services;
 using Dapper;
 using Npgsql;
-using System.Data;
 
 namespace Almacen.Repositories;
 
@@ -43,61 +42,149 @@ public class DepreciacionRepository : IDepreciacionRepository
         return (sql, parametros);
     }
 
-    // 🚀 CÁLCULO MASIVO EN 1 SEGUNDO (Actualiza todo en un solo viaje)
+    // Condición base tolerante (mayúsculas y nulos)
+    private const string CondBase =
+        " COALESCE(b.activo, TRUE) = TRUE " +
+        " AND LOWER(TRIM(COALESCE(b.tipo_bien, ''))) = 'devolutivo' ";
+
+    // ═══════════════════════════════════════════════════════════
+    // CÁLCULO MASIVO — todo en un solo viaje a Neon
+    // ═══════════════════════════════════════════════════════════
     public async Task<int> EjecutarCalculoMasivoAsync()
     {
         var (filtroSql, parametros) = ConstruirFiltros("b");
 
         var sql = $@"
-            UPDATE bienes b
-            SET 
-                depreciacion_acumulada = GREATEST(0, 
-                    ((b.valor_adquisicion - (b.valor_adquisicion * (COALESCE(v.valor_residual_pct, 0) / 100))) / v.vida_util_meses) 
-                    * (EXTRACT(YEAR FROM AGE(CURRENT_DATE, b.fecha_adquisicion)) * 12 + EXTRACT(MONTH FROM AGE(CURRENT_DATE, b.fecha_adquisicion)))
-                ),
-                valor_neto = GREATEST(0, b.valor_adquisicion - 
-                    ((b.valor_adquisicion - (b.valor_adquisicion * (COALESCE(v.valor_residual_pct, 0) / 100))) / v.vida_util_meses) 
-                    * (EXTRACT(YEAR FROM AGE(CURRENT_DATE, b.fecha_adquisicion)) * 12 + EXTRACT(MONTH FROM AGE(CURRENT_DATE, b.fecha_adquisicion)))
-                ),
-                fecha_ultimo_calculo = NOW(),
-                updated_at = NOW()
-            FROM catalogo_cgn v
-            WHERE b.vida_util_id = v.id 
-              AND b.tipo_bien = 'devolutivo'
-              AND b.activo = true
-              AND b.fecha_adquisicion IS NOT NULL
-              AND v.vida_util_meses > 0
-              {filtroSql};";
+WITH base_calc AS (
+    SELECT b.id::int                                   AS bien_id,
+           b.valor_adquisicion::numeric                AS costo,
+           (CASE WHEN COALESCE(b.valor_residual, 0) > 0
+                 THEN b.valor_residual
+                 ELSE b.valor_adquisicion * COALESCE(v.valor_residual_pct, 0) / 100.0
+            END)::numeric                              AS residual,
+           v.vida_util_meses::int                      AS vida,
+           date_trunc('month', b.fecha_adquisicion)::date AS mes_inicio
+    FROM bienes b
+    JOIN catalogo_cgn v ON v.id = b.vida_util_id
+    WHERE {CondBase}
+      AND COALESCE(b.valor_adquisicion, 0) > 0
+      AND b.fecha_adquisicion IS NOT NULL
+      AND v.vida_util_meses > 0
+      {filtroSql}
+),
+meses AS (
+    SELECT c.bien_id, c.costo, c.residual, c.vida,
+           g.mes::date AS periodo,
+           ROW_NUMBER() OVER (PARTITION BY c.bien_id ORDER BY g.mes) AS n_mes
+    FROM base_calc c
+    CROSS JOIN LATERAL generate_series(
+        c.mes_inicio::timestamp,
+        LEAST(
+            date_trunc('month', CURRENT_DATE)::timestamp,
+            (c.mes_inicio + ((c.vida - 1) || ' months')::interval)::timestamp
+        ),
+        interval '1 month') AS g(mes)
+),
+cuotas AS (
+    SELECT m.bien_id, m.costo, m.residual, m.periodo,
+           ROUND(GREATEST(m.costo - m.residual, 0) / m.vida, 2) AS cuota,
+           ROUND(LEAST(GREATEST(m.costo - m.residual, 0),
+                 (GREATEST(m.costo - m.residual, 0) / m.vida) * m.n_mes), 2)      AS acumulada,
+           ROUND(LEAST(GREATEST(m.costo - m.residual, 0),
+                 (GREATEST(m.costo - m.residual, 0) / m.vida) * (m.n_mes - 1)), 2) AS acumulada_ant
+    FROM meses m
+),
+guardado AS (
+    INSERT INTO depreciacion
+        (bien_id, periodo_anio, periodo_mes, valor_inicial, valor_residual,
+         depreciacion_mes, depreciacion_acumulada, valor_neto)
+    SELECT c.bien_id,
+           EXTRACT(YEAR  FROM c.periodo)::int,
+           EXTRACT(MONTH FROM c.periodo)::int,
+           c.costo,
+           c.residual,
+           (c.acumulada - c.acumulada_ant),
+           c.acumulada,
+           (c.costo - c.acumulada)
+    FROM cuotas c
+    ON CONFLICT (bien_id, periodo_anio, periodo_mes) DO UPDATE
+        SET valor_inicial          = EXCLUDED.valor_inicial,
+            valor_residual         = EXCLUDED.valor_residual,
+            depreciacion_mes       = EXCLUDED.depreciacion_mes,
+            depreciacion_acumulada = EXCLUDED.depreciacion_acumulada,
+            valor_neto             = EXCLUDED.valor_neto
+    RETURNING bien_id, periodo_anio, periodo_mes, depreciacion_acumulada, valor_neto
+),
+ultimo AS (
+    SELECT DISTINCT ON (bien_id)
+           bien_id, depreciacion_acumulada, valor_neto
+    FROM guardado
+    ORDER BY bien_id, periodo_anio DESC, periodo_mes DESC
+)
+UPDATE bienes b
+SET depreciacion_acumulada = u.depreciacion_acumulada,
+    valor_neto             = u.valor_neto,
+    fecha_ultimo_calculo   = NOW(),
+    updated_at             = NOW()
+FROM ultimo u
+WHERE b.id = u.bien_id;";
+
+        var sqlCount = $@"
+SELECT COUNT(*)
+FROM bienes b
+JOIN catalogo_cgn v ON v.id = b.vida_util_id
+WHERE {CondBase}
+  AND COALESCE(b.valor_adquisicion, 0) > 0
+  AND b.fecha_adquisicion IS NOT NULL
+  AND v.vida_util_meses > 0
+  {filtroSql};";
 
         using var cn = new NpgsqlConnection(_cs);
-        return await cn.ExecuteAsync(sql, parametros);
+        await cn.OpenAsync();
+        using var tx = await cn.BeginTransactionAsync();
+
+        await cn.ExecuteAsync(sql, parametros, tx);
+        var total = await cn.ExecuteScalarAsync<int>(sqlCount, parametros, tx);
+
+        await tx.CommitAsync();
+        return total;
     }
 
-    // 🚀 PAGINACIÓN REAL EN SQL (Trae solo 25 registros de la base de datos)
-    public async Task<ResultadoPaginado<BienDepreciacionDTO>> ObtenerResumenBienesPaginadoAsync(int pagina, int tamano, string? filtroTexto, string? filtroEstado)
+    // ═══════════════════════════════════════════════════════════
+    // LISTADO — solo bienes realmente depreciables
+    // ═══════════════════════════════════════════════════════════
+    public async Task<ResultadoPaginado<BienDepreciacionDTO>> ObtenerResumenBienesPaginadoAsync(
+        int pagina, int tamano, string? filtroTexto, string? filtroEstado)
     {
         if (pagina < 1) pagina = 1;
         if (tamano < 1) tamano = 25;
+        if (tamano > 100000) tamano = 100000;
 
         var (filtroSql, parametros) = ConstruirFiltros("b");
 
-        var condiciones = new List<string> {
-            "b.activo = TRUE",
-            "b.tipo_bien = 'devolutivo'",
-            "b.fecha_adquisicion IS NOT NULL"
-        };
+        var condiciones = new List<string> { "1=1" };
+        condiciones.Add(CondBase);
+        condiciones.Add("COALESCE(b.valor_adquisicion, 0) > 0");
+        condiciones.Add("b.fecha_adquisicion IS NOT NULL");
+        condiciones.Add("b.vida_util_id IS NOT NULL");
 
         if (!string.IsNullOrWhiteSpace(filtroTexto))
         {
             condiciones.Add("(b.codigo ILIKE @Buscar OR b.nombre ILIKE @Buscar)");
-            parametros.Add("Buscar", $"%{filtroTexto}%");
+            parametros.Add("Buscar", $"%{filtroTexto.Trim()}%");
         }
 
         if (!string.IsNullOrWhiteSpace(filtroEstado))
         {
-            if (filtroEstado == "activos") condiciones.Add("b.depreciacion_acumulada = 0");
-            else if (filtroEstado == "parcial") condiciones.Add("b.depreciacion_acumulada > 0 AND b.valor_neto > 0");
-            else if (filtroEstado == "completos") condiciones.Add("b.valor_neto = 0");
+            if (filtroEstado == "activos")
+                condiciones.Add("COALESCE(b.depreciacion_acumulada, 0) = 0");
+            else if (filtroEstado == "parcial")
+                condiciones.Add(@"COALESCE(b.depreciacion_acumulada, 0) > 0
+                                  AND COALESCE(b.valor_neto, b.valor_adquisicion)
+                                      > COALESCE(b.valor_residual, 0) + 0.01");
+            else if (filtroEstado == "completos")
+                condiciones.Add(@"COALESCE(b.valor_neto, b.valor_adquisicion)
+                                  <= COALESCE(b.valor_residual, 0) + 0.01");
         }
 
         var whereExtra = " AND " + string.Join(" AND ", condiciones);
@@ -109,22 +196,25 @@ public class DepreciacionRepository : IDepreciacionRepository
 
         var sqlData = $@"
             SELECT
-                b.id                       AS BienId,
-                b.codigo,
-                b.nombre,
-                c.nombre                   AS CategoriaNombre,
-                v.codigo_cgn               AS CodigoCgn,
-                b.fecha_adquisicion::timestamp AS FechaAdquisicion,
-                COALESCE(v.vida_util_meses, 60) AS VidaUtilMeses,
-                b.valor_adquisicion        AS ValorInicial,
-                b.valor_residual           AS ValorResidual,
-                b.depreciacion_acumulada   AS DepreciacionAcumulada,
-                b.valor_neto               AS ValorNeto
+                b.id                            AS BienId,
+                b.codigo                        AS Codigo,
+                b.nombre                        AS Nombre,
+                c.nombre                        AS CategoriaNombre,
+                b.fecha_adquisicion::timestamp  AS FechaAdquisicion,
+                v.vida_util_meses               AS VidaUtilMeses,
+                COALESCE(b.valor_adquisicion, 0)::numeric AS ValorInicial,
+                (CASE WHEN COALESCE(b.valor_residual, 0) > 0
+                      THEN b.valor_residual
+                      ELSE COALESCE(b.valor_adquisicion, 0) * COALESCE(v.valor_residual_pct, 0) / 100
+                 END)::numeric                  AS ValorResidual,
+                COALESCE(b.depreciacion_acumulada, 0)::numeric AS DepreciacionAcumulada,
+                COALESCE(b.valor_neto,
+                         COALESCE(b.valor_adquisicion, 0) - COALESCE(b.depreciacion_acumulada, 0))::numeric AS ValorNeto
             FROM bienes b
-            LEFT JOIN categorias c ON c.id = b.categoria_id
+            LEFT JOIN categorias   c ON c.id = b.categoria_id
             LEFT JOIN catalogo_cgn v ON v.id = b.vida_util_id
             WHERE 1=1 {filtroSql} {whereExtra}
-            ORDER BY b.nombre 
+            ORDER BY b.nombre
             LIMIT @Tamano OFFSET @Offset;";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -132,17 +222,28 @@ public class DepreciacionRepository : IDepreciacionRepository
         var total = await cn.ExecuteScalarAsync<int>(sqlCount, parametros);
         var items = (await cn.QueryAsync<BienDepreciacionDTO>(sqlData, parametros)).ToList();
 
-        // Calculamos los campos visuales SOLO para los 25 registros de esta página
         var hoy = DateTime.Today;
         foreach (var b in items)
         {
-            var meses = b.VidaUtilMeses ?? 60;
-            b.DepreciacionMensual = meses > 0 ? Math.Round((b.ValorInicial - b.ValorResidual) / meses, 2) : 0;
-            b.MesesTranscurridos = b.FechaAdquisicion.HasValue ? ((hoy.Year - b.FechaAdquisicion.Value.Year) * 12) + (hoy.Month - b.FechaAdquisicion.Value.Month) + 1 : 0;
+            var baseDep = Math.Max(0m, b.ValorInicial - b.ValorResidual);
 
-            var valorADepreciar = b.ValorInicial - b.ValorResidual;
-            b.PorcentajeDepreciado = valorADepreciar > 0 ? Math.Round(b.DepreciacionAcumulada / valorADepreciar * 100, 2) : 0;
-            b.CompletamenteDepreciado = b.DepreciacionAcumulada >= valorADepreciar;
+            b.DepreciacionMensual = b.VidaUtilMeses is > 0
+                ? Math.Round(baseDep / b.VidaUtilMeses.Value, 2)
+                : 0m;
+
+            b.MesesTranscurridos = b.FechaAdquisicion.HasValue
+                ? Math.Max(0, ((hoy.Year - b.FechaAdquisicion.Value.Year) * 12)
+                              + (hoy.Month - b.FechaAdquisicion.Value.Month) + 1)
+                : 0;
+
+            if (b.VidaUtilMeses is > 0 && b.MesesTranscurridos > b.VidaUtilMeses.Value)
+                b.MesesTranscurridos = b.VidaUtilMeses.Value;
+
+            b.PorcentajeDepreciado = baseDep > 0
+                ? Math.Min(100m, Math.Round(b.DepreciacionAcumulada / baseDep * 100m, 2))
+                : 0m;
+
+            b.CompletamenteDepreciado = baseDep > 0 && b.DepreciacionAcumulada >= baseDep - 0.01m;
         }
 
         return new ResultadoPaginado<BienDepreciacionDTO>
@@ -154,6 +255,9 @@ public class DepreciacionRepository : IDepreciacionRepository
         };
     }
 
+    // ═══════════════════════════════════════════════════════════
+    // HISTÓRICO
+    // ═══════════════════════════════════════════════════════════
     public async Task<IEnumerable<DepreciacionDTO>> ObtenerHistoricoAsync(int bienId)
     {
         const string sql = @"
@@ -228,10 +332,12 @@ public class DepreciacionRepository : IDepreciacionRepository
         var (filtroSql, parametros) = ConstruirFiltros("b");
 
         var sql = $@"
-            SELECT COUNT(*) FROM bienes b
-            WHERE b.activo = TRUE
-              AND b.tipo_bien = 'devolutivo'
+            SELECT COUNT(*)
+            FROM bienes b
+            WHERE {CondBase}
+              AND COALESCE(b.valor_adquisicion, 0) > 0
               AND b.fecha_adquisicion IS NOT NULL
+              AND b.vida_util_id IS NOT NULL
               {filtroSql};";
 
         using var cn = new NpgsqlConnection(_cs);

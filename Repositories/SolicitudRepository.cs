@@ -43,6 +43,7 @@ public class SolicitudRepository : ISolicitudRepository
         "SELECT s.id, s.numero AS Numero, s.anio AS Anio, " +
         "s.fecha_solicitud::timestamp AS FechaSolicitud, " +
         "s.dependencia_id AS DependenciaId, d.nombre AS DependenciaNombre, " +
+        "s.oficina_id AS OficinaId, COALESCE(u.nombre, '') AS OficinaNombre, " +
         "s.funcionario_id AS FuncionarioId, f.cedula AS FuncionarioCedula, " +
         "f.nombre_completo AS FuncionarioNombre, s.cargo AS Cargo, " +
         "s.usuario_id AS UsuarioId, s.observaciones AS Observaciones, " +
@@ -55,11 +56,12 @@ public class SolicitudRepository : ISolicitudRepository
         "COALESCE(t.valor, 0) AS TotalValor " +
         "FROM solicitudes_bienes s " +
         "LEFT JOIN dependencias d ON d.id = s.dependencia_id " +
+        "LEFT JOIN ubicaciones u ON u.id = s.oficina_id " +
         "LEFT JOIN funcionarios f ON f.id = s.funcionario_id " +
         "LEFT JOIN LATERAL (" +
         "  SELECT COUNT(*)::int AS lineas, " +
         "         COALESCE(SUM(x.cantidad), 0) AS unidades, " +
-        "         COALESCE(SUM(x.valor_total), 0) AS valor " +
+        "         COALESCE(SUM(x.cantidad * x.valor_unitario), 0) AS valor " +
         "  FROM solicitudes_bienes_detalle x WHERE x.solicitud_id = s.id" +
         ") t ON TRUE";
 
@@ -67,7 +69,9 @@ public class SolicitudRepository : ISolicitudRepository
         "SELECT x.id AS Id, x.solicitud_id AS SolicitudId, x.bien_id AS BienId, " +
         "b.codigo AS Codigo, COALESCE(x.descripcion, b.nombre) AS Descripcion, " +
         "x.unidad_medida AS UnidadMedida, x.cantidad AS Cantidad, " +
-        "x.valor_unitario AS ValorUnitario, x.valor_total AS ValorTotal, " +
+        "x.valor_unitario AS ValorUnitario, " +
+        "ROUND(x.cantidad * x.valor_unitario, 2) AS ValorTotal, " +
+        "x.cantidad_entregada AS CantidadEntregada, " +
         "x.orden AS Orden, x.aprobada AS Aprobada, " +
         "x.cantidad_aprobada AS CantidadAprobada, " +
         "b.stock_actual AS StockActual, b.tipo_bien AS TipoBien " +
@@ -200,7 +204,7 @@ public class SolicitudRepository : ISolicitudRepository
     // APROBACIÓN
     // ═══════════════════════════════════════════════════════════
     public async Task<ResultadoPaginado<SolicitudDTO>> ObtenerPendientesAprobacionAsync(
-    FiltroSolicitudDTO filtro, int pagina = 1, int tamano = 25)
+        FiltroSolicitudDTO filtro, int pagina = 1, int tamano = 25)
     {
         if (pagina < 1) pagina = 1;
         if (tamano < 1) tamano = 25;
@@ -388,6 +392,9 @@ UPDATE solicitudes_bienes
         if (dto.DependenciaId == null)
             throw new InvalidOperationException("El centro de costos es obligatorio.");
 
+        if (dto.OficinaId == null)
+            throw new InvalidOperationException("La oficina que solicita es obligatoria.");
+
         if (dto.FuncionarioId == null || dto.FuncionarioId <= 0)
             throw new InvalidOperationException("El solicitante es obligatorio.");
 
@@ -427,9 +434,9 @@ UPDATE solicitudes_bienes
 
             const string sqlCabecera =
                 "INSERT INTO solicitudes_bienes " +
-                "(numero, anio, fecha_solicitud, dependencia_id, funcionario_id, cargo, " +
+                "(numero, anio, fecha_solicitud, dependencia_id, oficina_id, funcionario_id, cargo, " +
                 " usuario_id, observaciones, estado) " +
-                "VALUES (@Numero, @Anio, @Fecha, @DependenciaId, @FuncionarioId, @Cargo, " +
+                "VALUES (@Numero, @Anio, @Fecha, @DependenciaId, @OficinaId, @FuncionarioId, @Cargo, " +
                 " @UsuarioId, @Observaciones, 'borrador') " +
                 "RETURNING id;";
 
@@ -439,6 +446,7 @@ UPDATE solicitudes_bienes
                 Anio = anio,
                 Fecha = (dto.FechaSolicitud ?? DateTime.Today).Date,
                 dto.DependenciaId,
+                dto.OficinaId,
                 dto.FuncionarioId,
                 Cargo = cargo,
                 UsuarioId = _sesion.UsuarioActual?.Id,
@@ -474,6 +482,7 @@ UPDATE solicitudes_bienes
         const string sql =
             "UPDATE solicitudes_bienes SET " +
             "fecha_solicitud = @Fecha, dependencia_id = @DependenciaId, " +
+            "oficina_id = @OficinaId, " +
             "funcionario_id = @FuncionarioId, cargo = @Cargo, observaciones = @Observaciones " +
             "WHERE id = @Id AND estado IN ('borrador', 'enviada');";
 
@@ -483,6 +492,7 @@ UPDATE solicitudes_bienes
             dto.Id,
             Fecha = (dto.FechaSolicitud ?? DateTime.Today).Date,
             dto.DependenciaId,
+            dto.OficinaId,
             dto.FuncionarioId,
             dto.Cargo,
             dto.Observaciones
@@ -526,9 +536,16 @@ UPDATE solicitudes_bienes
                 await cn.ExecuteAsync(
                     "UPDATE solicitudes_bienes_detalle " +
                     "SET cantidad = cantidad + @C, " +
-                    "    valor_unitario = CASE WHEN @V > 0 THEN @V ELSE valor_unitario END " +
+                    "    valor_unitario = CASE WHEN @V > 0 THEN @V ELSE valor_unitario END, " +
+                    "    cantidad_entregada = CASE WHEN @CE > 0 THEN @CE ELSE cantidad_entregada END " +
                     "WHERE id = @Id;",
-                    new { C = linea.Cantidad, V = linea.ValorUnitario, Id = existente.Value }, tx);
+                    new
+                    {
+                        C = linea.Cantidad,
+                        V = linea.ValorUnitario,
+                        CE = linea.CantidadEntregada ?? 0m,
+                        Id = existente.Value
+                    }, tx);
 
                 detalleId = existente.Value;
             }
@@ -556,6 +573,28 @@ UPDATE solicitudes_bienes
         await cn.ExecuteAsync(
             "UPDATE solicitudes_bienes_detalle SET cantidad = @C WHERE id = @Id;",
             new { Id = detalleId, C = cantidad });
+    }
+
+    public async Task ActualizarValorUnitarioAsync(int detalleId, decimal valorUnitario)
+    {
+        if (valorUnitario < 0)
+            throw new InvalidOperationException("El valor unitario no puede ser negativo.");
+
+        using var cn = new NpgsqlConnection(_cs);
+        await cn.ExecuteAsync(
+            "UPDATE solicitudes_bienes_detalle SET valor_unitario = @V WHERE id = @Id;",
+            new { Id = detalleId, V = valorUnitario });
+    }
+
+    public async Task ActualizarCantidadEntregadaAsync(int detalleId, decimal cantidadEntregada)
+    {
+        if (cantidadEntregada < 0)
+            throw new InvalidOperationException("La cantidad entregada no puede ser negativa.");
+
+        using var cn = new NpgsqlConnection(_cs);
+        await cn.ExecuteAsync(
+            "UPDATE solicitudes_bienes_detalle SET cantidad_entregada = @C WHERE id = @Id;",
+            new { Id = detalleId, C = cantidadEntregada });
     }
 
     public async Task<bool> EliminarLineaAsync(int detalleId)
@@ -636,6 +675,65 @@ UPDATE solicitudes_bienes
     }
 
     // ═══════════════════════════════════════════════════════════
+    // CAMBIO DE ESTADO (aprobar / anular desde el formulario)
+    // ═══════════════════════════════════════════════════════════
+    public async Task CambiarEstadoAsync(int id, string estado, int? usuarioId = null)
+    {
+        var destino = (estado ?? "").Trim().ToLowerInvariant();
+
+        if (destino != "aprobada" && destino != "anulada")
+            throw new InvalidOperationException("Estado no válido. Use 'aprobada' o 'anulada'.");
+
+        using var cn = new NpgsqlConnection(_cs);
+        await cn.OpenAsync();
+        using var tx = await cn.BeginTransactionAsync();
+
+        try
+        {
+            var actual = await cn.QueryFirstOrDefaultAsync<string>(
+                "SELECT estado FROM solicitudes_bienes WHERE id = @Id FOR UPDATE;",
+                new { Id = id }, tx);
+
+            if (actual is null)
+                throw new InvalidOperationException("La solicitud no existe.");
+
+            if (string.Equals(actual, "anulada", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La solicitud está anulada; no se puede cambiar.");
+
+            if (destino == "aprobada")
+            {
+                if (actual == "aprobada")
+                    throw new InvalidOperationException("La solicitud ya está aprobada.");
+
+                await cn.ExecuteAsync(@"
+UPDATE solicitudes_bienes
+   SET estado = 'aprobada',
+       fecha_aprobacion = CURRENT_DATE,
+       usuario_aprobacion_id = @UsuarioId,
+       updated_at = now()
+ WHERE id = @Id;",
+                    new { Id = id, UsuarioId = usuarioId ?? _sesion.UsuarioActual?.Id }, tx);
+            }
+            else
+            {
+                await cn.ExecuteAsync(@"
+UPDATE solicitudes_bienes
+   SET estado = 'anulada',
+       updated_at = now()
+ WHERE id = @Id;",
+                    new { Id = id }, tx);
+            }
+
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
     // BUSCADOR DEL MODAL "ASIGNAR ARTÍCULOS" (paginado en servidor)
     // ═══════════════════════════════════════════════════════════
     public async Task<ResultadoPaginado<SolicitudDetalleDTO>> BuscarArticulosParaSolicitudAsync(
@@ -696,6 +794,31 @@ UPDATE solicitudes_bienes
     }
 
     // ═══════════════════════════════════════════════════════════
+    // BUSCAR ARTÍCULO POR CÓDIGO (captura estilo Excel)
+    // ═══════════════════════════════════════════════════════════
+    public async Task<SolicitudDetalleDTO?> ObtenerBienPorCodigoAsync(string codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo)) return null;
+
+        const string sql = @"
+            SELECT b.id AS BienId,
+                   b.codigo AS Codigo,
+                   b.nombre AS Descripcion,
+                   b.unidad_medida AS UnidadMedida,
+                   COALESCE(b.stock_actual, 0) AS StockActual,
+                   COALESCE(NULLIF(b.cpp_actual, 0), b.valor_adquisicion, 0) AS ValorUnitario,
+                   b.tipo_bien AS TipoBien
+            FROM bienes b
+            WHERE b.activo = TRUE
+              AND b.codigo = @Codigo
+            LIMIT 1;";
+
+        using var cn = new NpgsqlConnection(_cs);
+        return await cn.QueryFirstOrDefaultAsync<SolicitudDetalleDTO>(sql, new { Codigo = codigo.Trim() });
+    }
+
+
+    // ═══════════════════════════════════════════════════════════
     // HELPERS
     // ═══════════════════════════════════════════════════════════
     private async Task<int> InsertarLineaAsync(
@@ -704,11 +827,12 @@ UPDATE solicitudes_bienes
     {
         const string sql =
             "INSERT INTO solicitudes_bienes_detalle " +
-            "(solicitud_id, bien_id, descripcion, unidad_medida, cantidad, valor_unitario, orden) " +
+            "(solicitud_id, bien_id, descripcion, unidad_medida, cantidad, cantidad_entregada, valor_unitario, orden) " +
             "SELECT @SolicitudId, b.id, " +
             "       COALESCE(NULLIF(@Descripcion, ''), b.nombre), " +
             "       COALESCE(NULLIF(@Unidad, ''), b.unidad_medida), " +
             "       @Cantidad, " +
+            "       COALESCE(@CantidadEntregada, 0), " +
             "       COALESCE(NULLIF(@ValorUnitario, 0), NULLIF(b.cpp_actual, 0), b.valor_adquisicion, 0), " +
             "       COALESCE((SELECT MAX(x.orden) + 1 FROM solicitudes_bienes_detalle x " +
             "                 WHERE x.solicitud_id = @SolicitudId), 1) " +
@@ -722,6 +846,7 @@ UPDATE solicitudes_bienes
             Descripcion = linea.Descripcion ?? string.Empty,
             Unidad = linea.UnidadMedida ?? string.Empty,
             linea.Cantidad,
+            CantidadEntregada = linea.CantidadEntregada ?? 0m,
             linea.ValorUnitario
         }, tx);
 

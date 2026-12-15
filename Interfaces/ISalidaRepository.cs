@@ -5,6 +5,7 @@ namespace Almacen.Interfaces;
 
 public interface ISalidaRepository
 {
+    // ═════════════════ LISTADOS ═════════════════
     Task<ResultadoPaginado<SalidaDTO>> ObtenerPaginadoAsync(
         int pagina = 1, int tamano = 25, string? filtroTexto = null);
 
@@ -15,18 +16,37 @@ public interface ISalidaRepository
 
     Task<int> ObtenerSiguienteNumeroAsync(int anio);
 
-    /// <summary>Solicitudes aprobadas pendientes de entrega, paginadas y con búsqueda.</summary>
-    Task<ResultadoPaginado<SolicitudPendienteEntregaDTO>> ObtenerSolicitudesAprobadasAsync(
-        int pagina = 1, int tamano = 15, string? filtroTexto = null);
+    Task<bool> EsDocumentoVigenteAsync(int salidaId);
 
-    /// <summary>Líneas aprobadas (cantidad_aprobada &gt; 0) de una solicitud.</summary>
+    // ═════════════════ CATÁLOGOS ═════════════════
+    Task<List<EstadoDTO>> ObtenerEstadosAsync();
+
+    Task<ResultadoPaginado<SolicitudPendienteEntregaDTO>> ObtenerSolicitudesAprobadasAsync(
+        int pagina = 1, int tamano = 10, string? filtro = null);
+
     Task<List<SalidaDetalleDTO>> ObtenerLineasSolicitudAsync(int solicitudId);
 
-    /// <summary>Crea cabecera + líneas y descuenta stock, todo en una transacción.</summary>
+    Task<ResultadoPaginado<SalidaDetalleDTO>> BuscarArticulosDevolutivosAsync(
+        string? filtro = null, int pagina = 1, int tamano = 15);
+
+    // ═════════════════ ESCRITURA ═════════════════
     Task<int> CrearEntregaAsync(SalidaDTO dto);
-
-    /// <summary>Anula, devuelve el stock y regresa la solicitud a 'aprobada'.</summary>
+    Task ActualizarAsync(SalidaDTO dto);
+    Task<int> AprobarConsumoAsync(int id);
+    Task<int> AprobarDevolutivoAsync(int id);
     Task AnularAsync(int id, string motivo);
+    Task EliminarBorradorAsync(int id);
+    Task EliminarLineaAsync(int salidaId, int detalleId);
 
-    Task<List<EstadoSalidaDTO>> ObtenerEstadosAsync();
+    // ═════════════════ CADENA A22 / A23 ═════════════════
+    Task<ResultadoPaginado<DevolutivoDTO>> ObtenerCadenaPaginadoAsync(
+        int pagina = 1, int tamano = 25, string? filtro = null);
+
+    // ═════════════════ DASHBOARD DEVOLUTIVOS ═════════════════
+    Task<ResultadoPaginado<DevolutivoPlacaDTO>> ObtenerDevolutivosPorPlacaPaginadoAsync(
+        int pagina = 1, int tamano = 50, string? filtro = null);
+
+    Task<DevolutivoResumenDTO> ObtenerResumenDevolutivosAsync();
+
+    Task<List<DevolutivoMovimientoDTO>> ObtenerHojaRutaPlacaAsync(string placa);
 }

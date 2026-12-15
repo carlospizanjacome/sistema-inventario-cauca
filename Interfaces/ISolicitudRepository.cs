@@ -31,9 +31,19 @@ public interface ISolicitudRepository
     // ─── Líneas ───
     Task<int> AgregarLineaAsync(int solicitudId, SolicitudDetalleDTO linea);
     Task ActualizarCantidadAsync(int detalleId, decimal cantidad);
+
+    Task ActualizarCantidadEntregadaAsync(int detalleId, decimal cantidadEntregada);
+
+    Task ActualizarValorUnitarioAsync(int detalleId, decimal valorUnitario);
     Task<bool> EliminarLineaAsync(int detalleId);
+
+    Task<SolicitudDetalleDTO?> ObtenerBienPorCodigoAsync(string codigo);
+
+    Task CambiarEstadoAsync(int id, string estado, int? usuarioId = null);
+
 
     // ─── Buscador del modal ───
     Task<ResultadoPaginado<SolicitudDetalleDTO>> BuscarArticulosParaSolicitudAsync(
         string? filtro, string? tipoBien, int pagina = 1, int tamano = 15);
+
 }

@@ -1,4 +1,6 @@
 ﻿@inherits LayoutComponentBase
+@implements IDisposable
+@using Microsoft.AspNetCore.Components.Routing
 @using Almacen.Components.Shared
 @using Almacen.Services
 @using Almacen.DTOs
@@ -6,18 +8,20 @@
 @inject IJSRuntime JS
 @inject UsuarioSesionService Sesion
 @inject NavigationManager Nav
-@inject IDependenciaRepository DependenciaRepo
 
 <div>
     <div class="app-shell @(sidebarCollapsed ? "is-collapsed" : "") @(mobileOpen ? "is-mobile-open" : "")">
 
         <aside class="app-sidebar">
-            <NavMenu Collapsed="sidebarCollapsed" />
+            @* En móvil el menú se abre como cajón: siempre expandido, sin importar
+               lo que el usuario haya elegido en escritorio. *@
+            <NavMenu Collapsed="@(sidebarCollapsed && !mobileOpen)" />
         </aside>
 
         <div class="app-main">
             <header class="app-topbar">
-                <button class="btn-toggle" @onclick="ToggleSidebar" title="Mostrar/ocultar menú">
+                <button class="btn-toggle" type="button" @onclick="ToggleSidebar"
+                        title="Mostrar/ocultar menú" aria-label="Mostrar u ocultar el menú">
                     <i class="bi bi-list"></i>
                 </button>
 
@@ -33,7 +37,7 @@
                         {
                             <div class="context-badge context-super" title="Acceso total al sistema">
                                 <i class="bi bi-shield-fill-check"></i>
-                                <span>Super-Admin · Todas las dependencias</span>
+                                <span>Super-Admin</span>
                             </div>
                         }
                         else if (!string.IsNullOrWhiteSpace(Sesion.InstitucionNombre))
@@ -44,29 +48,14 @@
                             </div>
                         }
 
-                        @* ⬇️ SELECTOR GLOBAL DE DEPENDENCIA ⬇️ *@
-                        @if (Sesion.PuedeVerTodasLasDependencias)
+                        @* Etiqueta estática para usuarios con una dependencia asignada *@
+                        @if (!string.IsNullOrWhiteSpace(Sesion.DependenciaNombre))
                         {
-                            <div class="context-badge context-dependencia" style="padding: 2px 10px; background: #f8fafc; border: 1px solid #e2e8f0;">
-                                <i class="bi bi-building-fill" style="color: #4f46e5;"></i>
-                                <select @bind="_dependenciaSeleccionadaId" @bind:after="CambiarDependenciaFiltro" style="border: none; background: transparent; color: #0f172a; font-size: 0.85rem; font-weight: 600; outline: none; cursor: pointer; margin-left: 6px;">
-                                    <option value="-1">🌟 Todas las dependencias</option>
-                                    @foreach (var d in _dependencias)
-                                    {
-                                        <option value="@d.Id">@d.Nombre</option>
-                                    }
-                                </select>
-                            </div>
-                        }
-                        else if (!string.IsNullOrWhiteSpace(Sesion.DependenciaNombre))
-                        {
-                            @* Etiqueta estática para usuarios con una dependencia asignada *@
                             <div class="context-badge context-dependencia" title="Dependencia: @Sesion.DependenciaNombre">
                                 <i class="bi bi-building-fill"></i>
                                 <span>@Sesion.DependenciaNombre</span>
                             </div>
                         }
-                        @* ⬆️ FIN DEL SELECTOR ⬆️ *@
 
                         <div class="context-user">
                             <div class="context-avatar" title="@Sesion.UsuarioActual.NombreCompleto">
@@ -80,7 +69,8 @@
                                     @(Sesion.UsuarioActual.NombreRol ?? "Usuario")
                                 </span>
                             </div>
-                            <button class="btn-icon" @onclick="CerrarSesion" title="Cerrar sesión">
+                            <button class="btn-icon" type="button" @onclick="CerrarSesion"
+                                    title="Cerrar sesión" aria-label="Cerrar sesión">
                                 <i class="bi bi-box-arrow-right"></i>
                             </button>
                         </div>
@@ -88,10 +78,10 @@
                 }
 
                 <div class="topbar-actions">
-                    <button class="btn-icon" title="Notificaciones">
+                    <button class="btn-icon" type="button" title="Notificaciones" aria-label="Notificaciones">
                         <i class="bi bi-bell"></i>
                     </button>
-                    <button class="btn-icon" title="Ayuda">
+                    <button class="btn-icon" type="button" title="Ayuda" aria-label="Ayuda">
                         <i class="bi bi-question-circle"></i>
                     </button>
                 </div>
@@ -123,43 +113,32 @@
 
     private int _layoutKey = 0;
 
-    private List<DependenciaDTO> _dependencias = new();
-    private int _dependenciaSeleccionadaId = -1;
-
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        if (Sesion.PuedeVerTodasLasDependencias)
-        {
-            try
-            {
-                _dependencias = (await DependenciaRepo.ObtenerTodasAsync()).ToList();
-
-                _dependenciaSeleccionadaId = Sesion.VeTodasLasDependencias ? -1 : (Sesion.DependenciaId ?? -1);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("Error cargando dependencias en layout: " + ex.Message);
-            }
-        }
-    }
-
-    private void CambiarDependenciaFiltro()
-    {
-        int? dependenciaId = _dependenciaSeleccionadaId == -1 ? null : _dependenciaSeleccionadaId;
-        string? dependenciaNombre = _dependenciaSeleccionadaId == -1 ? null : _dependencias.FirstOrDefault(d => d.Id == _dependenciaSeleccionadaId)?.Nombre;
-
-        Sesion.CambiarDependenciaFiltro(dependenciaId, dependenciaNombre);
-
-        _layoutKey++;
+        Nav.LocationChanged += OnLocationChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+
         try
         {
             var saved = await JS.InvokeAsync<string?>("almacenLayout.getStorageItem", "sidebarCollapsed");
-            if (saved == "true") { sidebarCollapsed = true; StateHasChanged(); }
+
+            if (saved == "true")
+            {
+                sidebarCollapsed = true;
+            }
+            else if (saved is null)
+            {
+                // El usuario aún no eligió: en pantallas medianas (p. ej. 1366 px)
+                // arrancamos colapsado para que las tablas tengan espacio.
+                var ancho = await JS.InvokeAsync<int>("almacenLayout.getViewportWidth");
+                sidebarCollapsed = ancho >= 768 && ancho < 1440;
+            }
+
+            StateHasChanged();
         }
         catch { }
     }
@@ -170,7 +149,10 @@
         try { width = await JS.InvokeAsync<int>("almacenLayout.getViewportWidth"); }
         catch { width = 1280; }
 
-        if (width < 768) { mobileOpen = !mobileOpen; }
+        if (width < 768)
+        {
+            mobileOpen = !mobileOpen;
+        }
         else
         {
             sidebarCollapsed = !sidebarCollapsed;
@@ -184,6 +166,15 @@
     }
 
     private void CloseMobileSidebar() => mobileOpen = false;
+
+    // En móvil, al navegar a otra página se cierra el cajón del menú.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (!mobileOpen) return;
+
+        mobileOpen = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void CerrarSesion()
     {
@@ -201,4 +192,6 @@
 
         return (partes[0].Substring(0, 1) + partes[1].Substring(0, 1)).ToUpper();
     }
+
+    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
 }
