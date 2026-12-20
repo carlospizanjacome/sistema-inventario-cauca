@@ -29,5 +29,9 @@ namespace Almacen.Interfaces
 
         /// <summary>Borrado lógico. Devuelve false si tiene bienes o subcategorías activas.</summary>
         Task<bool> EliminarAsync(int id);
+
+        /// <summary>Siguiente codigo_grupo que asignaria la BD a un hijo de este padre (vista previa, no reserva).</summary>
+        Task<string?> SiguienteCodigoGrupoAsync(int padreId);
+
     }
 }

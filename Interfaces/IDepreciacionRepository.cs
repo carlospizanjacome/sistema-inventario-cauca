@@ -5,16 +5,28 @@ namespace Almacen.Interfaces;
 
 public interface IDepreciacionRepository
 {
-    // Nuevo método paginado (rápido)
-    Task<ResultadoPaginado<BienDepreciacionDTO>> ObtenerResumenBienesPaginadoAsync(int pagina, int tamano, string? filtroTexto, string? filtroEstado);
+    // ── Listado ───────────────────────────────────────────────
+    Task<ResultadoPaginado<BienDepreciacionDTO>> ObtenerResumenBienesPaginadoAsync(
+        int pagina, int tamano, string? filtroTexto, string? filtroEstado);
 
-    // Nuevo método masivo (1 segundo en lugar de 10)
-    Task<int> EjecutarCalculoMasivoAsync();
+    /// <summary>Totales (no solo de la página) sobre el mismo filtro del listado.</summary>
+    Task<TotalesDepreciacionDTO> ObtenerTotalesAsync(string? filtroTexto, string? filtroEstado);
 
-    // Métodos del histórico
+    /// <summary>Cuántos devolutivos NO entran al cálculo y por qué.</summary>
+    Task<DiagnosticoDepreciacionDTO> ObtenerDiagnosticoAsync();
+
+    // ── Cálculo por período (toda la institución) ─────────────
+    /// <summary>
+    /// Calcula la depreciación hasta el período indicado. Es idempotente: no modifica
+    /// filas ya calculadas ni períodos CONTABILIZADOS/CERRADOS; solo completa lo que falta.
+    /// </summary>
+    Task<ResultadoCalculoPeriodoDTO> EjecutarCalculoPeriodoAsync(int anio, int mes);
+
+    Task<IEnumerable<PeriodoDepreciacionDTO>> ObtenerPeriodosAsync();
+    Task ContabilizarPeriodoAsync(int anio, int mes);
+    Task CerrarPeriodoAsync(int anio, int mes);
+    Task<IEnumerable<ComprobanteDepreciacionDTO>> ObtenerComprobanteAsync(int anio, int mes);
+
+    // ── Histórico por bien ────────────────────────────────────
     Task<IEnumerable<DepreciacionDTO>> ObtenerHistoricoAsync(int bienId);
-    Task<DepreciacionDTO?> ObtenerUltimoPeriodoAsync(int bienId);
-    Task GuardarDepreciacionAsync(int bienId, IEnumerable<DepreciacionDTO> registros);
-    Task ActualizarCamposBienAsync(int bienId, decimal depreciacionAcumulada, decimal valorNeto);
-    Task<int> ContarBienesDepreciablesAsync();
 }

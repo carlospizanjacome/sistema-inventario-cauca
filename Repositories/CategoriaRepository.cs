@@ -181,89 +181,75 @@ namespace Almacen.Repositories
         {
             using var connection = Connection;
 
-            // El tipo NO viene de la UI: lo impone catalogo_cgn.tipo
-            var tipoBien = await ValidarJerarquiaAsync(connection, categoria);
+            // Sigue validando CGN y que el padre sea del mismo tipo.
+            _ = await ValidarJerarquiaAsync(connection, categoria);
 
+            // NO se envía codigo_grupo, nivel ni tipo_bien: los pone el trigger
+            // trg_categorias_codigo_auto a partir de padre_id.
             const string sql = @"
                 INSERT INTO categorias
-                    (nombre, descripcion, codigo_cgn, codigo_grupo, padre_id, tipo, tipo_bien, estado)
+                    (nombre, descripcion, codigo_cgn, padre_id, estado, orden, fecha_creacion)
                 VALUES
-                    (@Nombre, @Descripcion, @CodigoCgn, @CodigoGrupo, @PadreId, @TipoBien, @TipoBien, @Estado)
+                    (@Nombre, @Descripcion, @CodigoCgn, @PadreId, @Estado, 0, NOW())
                 RETURNING id;";
 
-            return await connection.ExecuteScalarAsync<int>(sql, new
+            var parametros = new
             {
                 categoria.Nombre,
                 categoria.Descripcion,
                 categoria.CodigoCgn,
-                CodigoGrupo = string.IsNullOrWhiteSpace(categoria.CodigoGrupo) ? null : categoria.CodigoGrupo.Trim(),
                 categoria.PadreId,
-                TipoBien = tipoBien,
                 categoria.Estado
-            });
+            };
+
+            // El bloqueo por padre en la base evita códigos repetidos; si aun así
+            // ocurre una colisión (23505), se reintenta recalculando el código.
+            for (var intento = 1; ; intento++)
+            {
+                try
+                {
+                    return await connection.ExecuteScalarAsync<int>(sql, parametros);
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && intento < 3)
+                {
+                    await Task.Delay(50 * intento);
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
+                {
+                    // Mensajes propios del trigger (padre inactivo, clase sin hijos, 98 hijos...)
+                    throw new InvalidOperationException(ex.MessageText);
+                }
+            }
         }
 
         public async Task<bool> ActualizarAsync(Categoria categoria)
         {
             using var connection = Connection;
 
-            var tipoBien = await ValidarJerarquiaAsync(connection, categoria);
-
-            // Evita ciclos: el nuevo padre no puede ser descendiente de esta categoría
-            if (categoria.PadreId.HasValue)
-            {
-                const string sqlCiclo = @"
-                    WITH RECURSIVE sub AS (
-                        SELECT id FROM categorias WHERE padre_id = @Id
-                        UNION ALL
-                        SELECT c.id FROM categorias c JOIN sub s ON c.padre_id = s.id
-                    )
-                    SELECT COUNT(*)::int FROM sub WHERE id = @PadreId;";
-
-                var esCiclo = await connection.ExecuteScalarAsync<int>(sqlCiclo,
-                    new { Id = categoria.Id, PadreId = categoria.PadreId });
-
-                if (esCiclo > 0)
-                    throw new InvalidOperationException(
-                        "No se puede asignar ese grupo como padre: crearía un ciclo en la estructura.");
-            }
-
-            // Si cambia el tipo, sus subcategorías quedarían en una rama mixta
-            const string sqlHijasTipo = @"
-                SELECT COUNT(*)::int FROM categorias
-                 WHERE padre_id = @Id
-                   AND COALESCE(tipo_bien, tipo) <> @TipoBien;";
-
-            var hijasOtroTipo = await connection.ExecuteScalarAsync<int>(sqlHijasTipo,
-                new { Id = categoria.Id, TipoBien = tipoBien });
-
-            if (hijasOtroTipo > 0)
-                throw new InvalidOperationException(
-                    "No se puede cambiar el tipo de esta categoría: tiene subcategorías de otro tipo.");
-
+            // codigo_grupo, padre_id y tipo_bien son inmutables (trg_categorias_inmutable).
             const string sql = @"
                 UPDATE categorias
-                   SET nombre       = @Nombre,
-                       descripcion  = @Descripcion,
-                       codigo_cgn   = @CodigoCgn,
-                       codigo_grupo = @CodigoGrupo,
-                       padre_id     = @PadreId,
-                       tipo         = @TipoBien,
-                       tipo_bien    = @TipoBien,
-                       estado       = @Estado
+                   SET nombre      = @Nombre,
+                       descripcion = @Descripcion,
+                       codigo_cgn  = @CodigoCgn,
+                       estado      = @Estado
                  WHERE id = @Id;";
 
-            return await connection.ExecuteAsync(sql, new
+            try
             {
-                categoria.Id,
-                categoria.Nombre,
-                categoria.Descripcion,
-                categoria.CodigoCgn,
-                CodigoGrupo = string.IsNullOrWhiteSpace(categoria.CodigoGrupo) ? null : categoria.CodigoGrupo.Trim(),
-                categoria.PadreId,
-                TipoBien = tipoBien,
-                categoria.Estado
-            }) > 0;
+                return await connection.ExecuteAsync(sql, new
+                {
+                    categoria.Id,
+                    categoria.Nombre,
+                    categoria.Descripcion,
+                    categoria.CodigoCgn,
+                    categoria.Estado
+                }) > 0;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
+            {
+                throw new InvalidOperationException(ex.MessageText);
+            }
         }
 
         public async Task<bool> EliminarAsync(int id)
@@ -330,6 +316,30 @@ namespace Almacen.Repositories
                                   WHERE codigo_cgn = @Codigo AND activo = TRUE;";
 
             return await connection.ExecuteScalarAsync<string?>(sql, new { Codigo = codigoCgn.Trim() });
+        }
+
+        /// <summary>
+        /// Vista previa del codigo_grupo que la base asignaría a un hijo de este padre. No reserva el código.
+        /// </summary>
+        public async Task<string?> SiguienteCodigoGrupoAsync(int padreId)
+        {
+            const string sql = "SELECT public.fn_siguiente_codigo_categoria(@PadreId);";
+            using var connection = Connection;
+
+            try
+            {
+                return await connection.ExecuteScalarAsync<string>(sql, new { PadreId = padreId });
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.RaiseException)
+            {
+                // Mensaje limpio para mostrar bajo el campo (sin el prefijo P0001)
+                throw new InvalidOperationException(ex.MessageText);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UndefinedFunction)
+            {
+                throw new InvalidOperationException(
+                    "Falta instalar la función fn_siguiente_codigo_categoria en la base de datos (ejecute autocodigo_categorias.sql).");
+            }
         }
     }
 }

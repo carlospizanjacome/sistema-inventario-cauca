@@ -21,29 +21,132 @@
 
 <PageTitle>Depreciación · Almacén</PageTitle>
 
-<div class="page-container page-crud">
+<div class="page-container page-crud dep-page">
 
-    @* ═══════════ HEADER ═══════════ *@
-    <div class="page-header">
-        <div>
+    @* ═══════════ CABECERA + PERÍODO (una sola fila) ═══════════ *@
+    <div class="dep-head">
+        <div class="dep-title">
             <h1><i class="bi bi-graph-down-arrow"></i> Depreciación NICSP</h1>
-            <p class="subtitle">Cálculo de depreciación lineal según Resolución 533/2015 (Contaduría General)</p>
+            <p class="subtitle">Línea recta por período · Resolución 533/2015 (Contaduría General)</p>
         </div>
-        <div class="header-actions">
+
+        <div class="dep-controls">
+            <div class="filtro-select-inline">
+                <i class="bi bi-calendar3"></i>
+                <select @bind="_mes" @bind:after="RefrescarPeriodo">
+                    @for (var m = 1; m <= 12; m++)
+                    {
+                        <option value="@m">@NombreMes(m)</option>
+                    }
+                </select>
+            </div>
+
+            <div class="filtro-select-inline dep-sel-anio">
+                <select @bind="_anio" @bind:after="RefrescarPeriodo">
+                    @foreach (var a in _anios)
+                    {
+                        <option value="@a">@a</option>
+                    }
+                </select>
+            </div>
+
+            <span class="badge @ClaseBadgeEstado(_periodoActual?.Estado)">
+                @(_periodoActual?.Estado ?? "SIN CALCULAR")
+            </span>
+
+            @if (puedeCalcular && (_periodoActual is null || !_periodoActual.EstaBloqueado))
+            {
+                <button class="btn-calculate" @onclick="EjecutarCalculo" disabled="@_calculando">
+                    <i class="bi @(_calculando ? "bi-hourglass-split" : "bi-calculator-fill")"></i>
+                    @(_calculando ? "Calculando…" : "Calcular período")
+                </button>
+            }
+
+            @if (_periodoActual is not null)
+            {
+                <button class="btn-export-cgn" @onclick="VerComprobante" disabled="@_trabajando">
+                    <i class="bi bi-receipt"></i> Comprobante
+                </button>
+            }
+
+            @if (puedeCalcular && _periodoActual is { Estado: "CALCULADO" })
+            {
+                <button class="btn-export-cgn" @onclick="ContabilizarPeriodo" disabled="@_trabajando">
+                    <i class="bi bi-journal-check"></i> Contabilizar
+                </button>
+            }
+
+            @if (puedeCerrar && _periodoActual is { Estado: "CONTABILIZADO" })
+            {
+                <button class="btn-export-cgn" @onclick="CerrarPeriodo" disabled="@_trabajando">
+                    <i class="bi bi-lock-fill"></i> Cerrar período
+                </button>
+            }
+
             <button class="btn-export-cgn" @onclick="ExportarExcel" disabled="@_exportando">
                 <i class="bi @(_exportando ? "bi-hourglass-split" : "bi-file-earmark-excel")"></i>
                 @(_exportando ? "Generando…" : "Exportar CGN")
             </button>
-
-            @if (puedeCalcular)
-            {
-                <button class="btn-calculate" @onclick="EjecutarCalculo" disabled="@_calculando">
-                    <i class="bi @(_calculando ? "bi-hourglass-split" : "bi-calculator-fill")"></i>
-                    @(_calculando ? "Calculando…" : "Ejecutar Cálculo")
-                </button>
-            }
         </div>
     </div>
+
+    @* ═══════════ DIAGNÓSTICO (compacto; el detalle se despliega) ═══════════ *@
+    @if (_diag is not null && (_diag.TotalConProblemas > 0 || _diag.ClaseNoDepreciable > 0))
+    {
+        <div class="dep-alert">
+            <div class="dep-alert-head">
+                @if (_diag.TotalConProblemas > 0)
+                {
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                    <span>
+                        <strong>@_diag.TotalConProblemas.ToString("N0", CulturaCOP)</strong> de
+                        @_diag.TotalDevolutivos.ToString("N0", CulturaCOP) devolutivos no entran al cálculo por datos incompletos
+                    </span>
+                }
+                else
+                {
+                    <i class="bi bi-info-circle"></i>
+                    <span>@_diag.ClaseNoDepreciable bien(es) en clases que no se deprecian</span>
+                }
+                <button type="button" @onclick="() => _diagAbierto = !_diagAbierto">
+                    @(_diagAbierto ? "Ocultar detalle" : "Ver detalle")
+                </button>
+            </div>
+
+            @if (_diagAbierto)
+            {
+                <div class="dep-alert-body">
+                    @if (_diag.SinClasificar > 0)
+                    {
+                        <span class="dep-chip">@_diag.SinClasificar.ToString("N0", CulturaCOP) sin clasificar en el catálogo CGN</span>
+                    }
+                    @if (_diag.SinVidaUtil > 0)
+                    {
+                        <span class="dep-chip">@_diag.SinVidaUtil.ToString("N0", CulturaCOP) con vida útil en 0</span>
+                    }
+                    @if (_diag.ClaseNoImputable > 0)
+                    {
+                        <span class="dep-chip">@_diag.ClaseNoImputable.ToString("N0", CulturaCOP) en clase no hoja (grupo/bodega/contracuenta): reclasificar</span>
+                    }
+                    @if (_diag.SinValor > 0)
+                    {
+                        <span class="dep-chip">@_diag.SinValor.ToString("N0", CulturaCOP) sin valor de adquisición</span>
+                    }
+                    @if (_diag.SinFecha > 0)
+                    {
+                        <span class="dep-chip">@_diag.SinFecha.ToString("N0", CulturaCOP) sin fecha de adquisición ni de servicio</span>
+                    }
+                    @if (_diag.ClaseNoDepreciable > 0)
+                    {
+                        <span class="dep-chip info">@_diag.ClaseNoDepreciable.ToString("N0", CulturaCOP) en clases que no se deprecian (terrenos, en curso, históricos): normal</span>
+                    }
+                </div>
+                <div style="margin-top: 4px; font-size: .75rem; opacity: .8;">
+                    Un mismo bien puede aparecer en varias causas (por ejemplo, sin valor y sin fecha a la vez).
+                </div>
+            }
+        </div>
+    }
 
     @* ═══════════ CONTENIDO ═══════════ *@
     @if (_cargando && _pagina == null)
@@ -55,45 +158,37 @@
     }
     else if (_pagina != null)
     {
-        @* ─── KPIs compactos ─── *@
-        <section class="kpi-grid kpi-grid-compact" style="flex-shrink: 0; margin-bottom: 20px;">
-            <div class="kpi-card kpi-card-compact kpi-indigo">
-                <div class="kpi-icon"><i class="bi bi-box-seam"></i></div>
-                <div class="kpi-body">
-                    <span class="kpi-label">Bienes depreciables (Total)</span>
-                    <span class="kpi-value">@_pagina.TotalRegistros</span>
-                </div>
+        @* ─── Totales (del filtro completo) en una sola franja ─── *@
+        <div class="dep-stats">
+            <div class="dep-stat">
+                <small>Bienes depreciables</small>
+                <strong>@_pagina.TotalRegistros.ToString("N0", CulturaCOP)</strong>
             </div>
-
-            <div class="kpi-card kpi-card-compact kpi-blue">
-                <div class="kpi-icon"><i class="bi bi-currency-dollar"></i></div>
-                <div class="kpi-body">
-                    <span class="kpi-label">Valor histórico (Página)</span>
-                    <span class="kpi-value">@_pagina.Items.Sum(x => x.ValorInicial).ToString("C0", CulturaCOP)</span>
-                </div>
+            <div class="dep-stat">
+                <small>Valor histórico</small>
+                <strong>@((_totales?.ValorHistorico ?? 0m).ToString("C0", CulturaCOP))</strong>
             </div>
-
-            <div class="kpi-card kpi-card-compact kpi-orange">
-                <div class="kpi-icon"><i class="bi bi-graph-down-arrow"></i></div>
-                <div class="kpi-body">
-                    <span class="kpi-label">Depreciación acum. (Página)</span>
-                    <span class="kpi-value">@_pagina.Items.Sum(x => x.DepreciacionAcumulada).ToString("C0", CulturaCOP)</span>
-                </div>
+            <div class="dep-stat">
+                <small>Depreciación acumulada</small>
+                <strong style="color: #d97706;">@((_totales?.DepreciacionAcumulada ?? 0m).ToString("C0", CulturaCOP))</strong>
             </div>
-
-            <div class="kpi-card kpi-card-compact kpi-green">
-                <div class="kpi-icon"><i class="bi bi-piggy-bank"></i></div>
-                <div class="kpi-body">
-                    <span class="kpi-label">Valor neto (Página)</span>
-                    <span class="kpi-value">@_pagina.Items.Sum(x => x.ValorNeto).ToString("C0", CulturaCOP)</span>
-                </div>
+            <div class="dep-stat">
+                <small>Valor neto en libros</small>
+                <strong style="color: #059669;">@((_totales?.ValorNeto ?? 0m).ToString("C0", CulturaCOP))</strong>
             </div>
-        </section>
+            @if (_periodoActual is not null)
+            {
+                <div class="dep-stat dep-stat-periodo"
+                     title="@TooltipPeriodo(_periodoActual)">
+                    <small>Depreciación @EtiquetaPeriodo · @_periodoActual.TotalBienes bienes</small>
+                    <strong>@_periodoActual.TotalDepreciacion.ToString("C0", CulturaCOP)</strong>
+                </div>
+            }
+        </div>
 
-        @* ─── CARD TABLE CON FILTROS ESTÁNDAR ─── *@
-        <div class="card-table">
+        @* ─── TABLA ─── *@
+        <div class="card-table-fija">
 
-            <!-- Filtros y buscador -->
             <div class="filtros-tabla" style="flex-shrink: 0;">
                 <div class="filtro-busqueda">
                     <i class="bi bi-search"></i>
@@ -115,7 +210,7 @@
                         <i class="bi bi-funnel"></i>
                         <select @bind="_filtroEstado" @bind:after="BuscarConDebounce">
                             <option value="">Todos los estados</option>
-                            <option value="activos">Sin depreciar</option>
+                            <option value="sin_depreciar">Sin depreciar</option>
                             <option value="parcial">Parcialmente depreciados</option>
                             <option value="completos">Completamente depreciados</option>
                         </select>
@@ -128,21 +223,20 @@
                 </div>
             </div>
 
-            <!-- Tabla -->
-            <div class="table-responsive" style="flex: 1; overflow-y: auto; min-height: 0;">
-                <table class="table modern-table">
+            <div class="table-responsive">
+                <table class="table modern-table dep-table">
                     <thead>
                         <tr>
                             <th>Código</th>
                             <th>Bien</th>
                             <th>Categoría</th>
-                            <th class="text-center">Vida Útil</th>
-                            <th class="text-end">Valor Histórico</th>
-                            <th class="text-end">Deprec. Mes</th>
-                            <th class="text-end">Deprec. Acum.</th>
-                            <th class="text-end">Valor Neto</th>
-                            <th class="text-center">%</th>
-                            <th class="text-center" style="width: 90px;">Acciones</th>
+                            <th class="text-center">Vida útil</th>
+                            <th class="text-end">Valor histórico</th>
+                            <th class="text-end">Deprec. mes</th>
+                            <th class="text-end">Deprec. acum.</th>
+                            <th class="text-end">Valor neto</th>
+                            <th>Avance</th>
+                            <th class="text-center" style="width: 70px;"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -161,9 +255,13 @@
                                 <tr class="table-row-hover">
                                     <td><code>@b.Codigo</code></td>
                                     <td>
-                                        <div class="table-cell-primary">
+                                        <div class="dep-nombre" title="@b.Nombre">
                                             <strong>@b.Nombre</strong>
-                                            @if (b.FechaAdquisicion.HasValue)
+                                            @if (b.FechaServicio.HasValue)
+                                            {
+                                                <small>Servicio: @b.FechaServicio.Value.ToString("dd/MM/yyyy")</small>
+                                            }
+                                            else if (b.FechaAdquisicion.HasValue)
                                             {
                                                 <small>Adquirido: @b.FechaAdquisicion.Value.ToString("dd/MM/yyyy")</small>
                                             }
@@ -171,9 +269,9 @@
                                     </td>
                                     <td>@b.CategoriaNombre</td>
                                     <td class="text-center">
-                                        @if (b.VidaUtilMeses.HasValue)
+                                        @if (b.VidaUtilMeses is > 0)
                                         {
-                                            <span class="text-mono">@b.VidaUtilMeses.Value m</span>
+                                            <span class="text-mono" title="@b.VidaUtilMeses.Value meses">@FormatoVida(b.VidaUtilMeses.Value)</span>
                                         }
                                         else
                                         {
@@ -183,22 +281,16 @@
                                     <td class="text-end num">@b.ValorInicial.ToString("C0", CulturaCOP)</td>
                                     <td class="text-end num text-warning">@b.DepreciacionMensual.ToString("C0", CulturaCOP)</td>
                                     <td class="text-end num text-warning">@b.DepreciacionAcumulada.ToString("C0", CulturaCOP)</td>
-                                    <td class="text-end num text-success">
-                                        <strong>@b.ValorNeto.ToString("C0", CulturaCOP)</strong>
+                                    <td class="text-end num text-success"><strong>@b.ValorNeto.ToString("C0", CulturaCOP)</strong></td>
+                                    <td class="num">
+                                        <span class="dep-bar @(b.CompletamenteDepreciado ? "ok" : "")"><span style="width: @(Ancho(b.PorcentajeDepreciado))%"></span></span>@b.PorcentajeDepreciado.ToString("0.#", CulturaCOP)%
                                     </td>
                                     <td class="text-center">
-                                        <span class="badge @GetClaseBadgePorcentaje(b)">
-                                            @b.PorcentajeDepreciado.ToString("N1")%
-                                        </span>
-                                    </td>
-                                    <td class="text-center">
-                                        <div class="action-buttons" style="display: flex; gap: 5px; justify-content: center;">
-                                            <button class="btn-action btn-action-edit"
-                                                    @onclick="() => VerHistorico(b)"
-                                                    title="Ver histórico">
-                                                <i class="bi bi-clock-history"></i>
-                                            </button>
-                                        </div>
+                                        <button class="btn-action btn-action-edit"
+                                                @onclick="() => VerHistorico(b)"
+                                                title="Ver histórico">
+                                            <i class="bi bi-clock-history"></i>
+                                        </button>
                                     </td>
                                 </tr>
                             }
@@ -207,10 +299,9 @@
                 </table>
             </div>
 
-            <!-- Paginador -->
             @if (_pagina is not null && _pagina.TotalRegistros > 0)
             {
-                <div style="flex-shrink: 0; padding: 10px 15px; border-top: 1px solid #e5e7eb; background: #fff;">
+                <div style="flex-shrink: 0; padding: 8px 15px; border-top: 1px solid #e5e7eb; background: #fff;">
                     <Paginador T="BienDepreciacionDTO"
                                Resultado="_pagina"
                                OnCambioPagina="CambioPagina"
@@ -253,7 +344,7 @@
                         <div class="empty-state">
                             <i class="bi bi-inbox"></i>
                             <h4>Sin histórico de depreciación</h4>
-                            <p>Ejecuta el cálculo para generar los registros mensuales.</p>
+                            <p>Calcula un período para generar los registros mensuales.</p>
                         </div>
                     }
                     else
@@ -294,6 +385,76 @@
             </div>
         </div>
     }
+
+    @* ═══════════ MODAL COMPROBANTE ═══════════ *@
+    @if (_modalComprobante)
+    {
+        <div class="modal-backdrop-custom" @onclick="CerrarComprobante">
+            <div class="modal-content-custom" @onclick:stopPropagation="true">
+                <div class="modal-header-custom">
+                    <div>
+                        <h4><i class="bi bi-receipt"></i> Comprobante de depreciación</h4>
+                        <p class="modal-subtitle">Período @EtiquetaPeriodo · Débito gasto / Crédito depreciación acumulada</p>
+                    </div>
+                    <button class="modal-close-custom" @onclick="CerrarComprobante" title="Cerrar">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <div class="modal-body-custom">
+                    @if (!_comprobante.Any())
+                    {
+                        <div class="empty-state">
+                            <i class="bi bi-inbox"></i>
+                            <h4>Sin movimientos en este período</h4>
+                        </div>
+                    }
+                    else
+                    {
+                        @if (_comprobante.Any(c => string.IsNullOrWhiteSpace(c.CuentaGasto) || string.IsNullOrWhiteSpace(c.CuentaDepAcum)))
+                        {
+                            <p class="text-danger">
+                                <i class="bi bi-exclamation-triangle-fill"></i>
+                                Hay clases del catálogo sin cuentas contables configuradas (cuenta_gasto / cuenta_dep_acum).
+                            </p>
+                        }
+
+                        <div class="table-responsive" style="max-height: 60vh;">
+                            <table class="table modern-table table-compact">
+                                <thead>
+                                    <tr>
+                                        <th>Débito (gasto)</th>
+                                        <th>Crédito (dep. acumulada)</th>
+                                        <th class="text-center">Dependencia</th>
+                                        <th class="text-center">Bienes</th>
+                                        <th class="text-end">Valor</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var c in _comprobante)
+                                    {
+                                        <tr class="table-row-hover">
+                                            <td><code>@(c.CuentaGasto ?? "—")</code></td>
+                                            <td><code>@(c.CuentaDepAcum ?? "—")</code></td>
+                                            <td class="text-center">@(c.DependenciaId?.ToString() ?? "—")</td>
+                                            <td class="text-center">@c.Bienes</td>
+                                            <td class="text-end num">@c.Valor.ToString("C0", CulturaCOP)</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td colspan="4" class="text-end"><strong>Total</strong></td>
+                                        <td class="text-end num"><strong>@_comprobante.Sum(c => c.Valor).ToString("C0", CulturaCOP)</strong></td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
@@ -302,21 +463,42 @@
     private int _tamanoPagina = 25;
     private bool _cargando = true;
     private bool _calculando = false;
+    private bool _trabajando = false;
 
     private string _filtroTexto = string.Empty;
     private string _filtroEstado = string.Empty;
     private CancellationTokenSource? _debounceCts;
 
+    // Período
+    private int _anio;
+    private int _mes;
+    private readonly List<int> _anios = Enumerable.Range(DateTime.Today.Year - 10, 11).Reverse().ToList();
+    private List<PeriodoDepreciacionDTO> _periodos = new();
+    private PeriodoDepreciacionDTO? _periodoActual;
+
+    // Totales y diagnóstico
+    private TotalesDepreciacionDTO? _totales;
+    private DiagnosticoDepreciacionDTO? _diag;
+
+    // Modal histórico
     private bool _modalAbierto = false;
     private bool _cargandoHistorico = false;
     private BienDepreciacionDTO? _bienSeleccionado;
     private List<DepreciacionDTO> _historico = new();
 
+    // Modal comprobante
+    private bool _modalComprobante = false;
+    private List<ComprobanteDepreciacionDTO> _comprobante = new();
+
+    private bool _diagAbierto = false;
     private bool puedeCalcular;
+    private bool puedeCerrar;
     private bool _exportando = false;
 
     private static readonly System.Globalization.CultureInfo CulturaCOP =
         System.Globalization.CultureInfo.GetCultureInfo("es-CO");
+
+    private string EtiquetaPeriodo => $"{_mes:00}/{_anio}";
 
     protected override async Task OnInitializedAsync()
     {
@@ -327,6 +509,14 @@
         }
 
         puedeCalcular = await Seguridad.TienePermisoAsync("depreciacion.calcular");
+        puedeCerrar = await Seguridad.TienePermisoAsync("depreciacion.cerrar");
+
+        // Por defecto, el último mes completo (la depreciación se causa al cierre de mes)
+        var anterior = DateTime.Today.AddMonths(-1);
+        _anio = anterior.Year;
+        _mes = anterior.Month;
+
+        await CargarContexto();
         await Cargar();
     }
 
@@ -334,7 +524,27 @@
     {
         _cargando = true;
         _pagina = await DepRepo.ObtenerResumenBienesPaginadoAsync(_paginaActual, _tamanoPagina, _filtroTexto, _filtroEstado);
+        _totales = await DepRepo.ObtenerTotalesAsync(_filtroTexto, _filtroEstado);
         _cargando = false;
+    }
+
+    private async Task CargarContexto()
+    {
+        try
+        {
+            _diag = await DepRepo.ObtenerDiagnosticoAsync();
+            _periodos = (await DepRepo.ObtenerPeriodosAsync()).ToList();
+            RefrescarPeriodo();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"No se pudo cargar el estado de períodos: {ex.Message}");
+        }
+    }
+
+    private void RefrescarPeriodo()
+    {
+        _periodoActual = _periodos.FirstOrDefault(p => p.Anio == _anio && p.Mes == _mes);
     }
 
     private async Task BuscarConDebounce()
@@ -376,15 +586,20 @@
         _ = BuscarConDebounce();
     }
 
+    // ═══════════ CÁLCULO / CONTABILIZAR / CERRAR ═══════════
+
     private async Task EjecutarCalculo()
     {
+        var etiqueta = EtiquetaPeriodo;
         var ok = await Confirm.Preguntar(new ConfirmOpciones
         {
-            Titulo = "Ejecutar Depreciación",
-            Mensaje = "Se calculará la depreciación de todos los bienes en la base de datos. Este proceso es rápido y seguro. ¿Desea continuar?",
+            Titulo = $"Calcular depreciación {etiqueta}",
+            Mensaje = $"Se calculará la depreciación de toda la institución hasta {etiqueta}. " +
+                      "Los períodos ya calculados no se modifican y los períodos contabilizados o cerrados quedan intactos; " +
+                      "solo se completan los meses que falten. ¿Desea continuar?",
             Icono = "bi-calculator-fill",
             ColorBoton = "#4f46e5",
-            TextoConfirmar = "Sí, ejecutar",
+            TextoConfirmar = "Sí, calcular",
             TextoCancelar = "Cancelar"
         });
         if (!ok) return;
@@ -394,8 +609,14 @@
 
         try
         {
-            var actualizados = await DepRepo.EjecutarCalculoMasivoAsync();
-            Toast.Exito($"Depreciación calculada exitosamente para {actualizados} bienes.");
+            var r = await DepRepo.EjecutarCalculoPeriodoAsync(_anio, _mes);
+
+            if (r.FilasInsertadas == 0)
+                Toast.Warning($"El período {etiqueta} ya estaba calculado; no hubo cambios.");
+            else
+                Toast.Exito($"Período {etiqueta}: {r.BienesEnPeriodo} bienes, depreciación del mes {r.DepreciacionPeriodo.ToString("C0", CulturaCOP)}.");
+
+            await CargarContexto();
             await Cargar();
         }
         catch (Exception ex)
@@ -407,6 +628,93 @@
             _calculando = false;
         }
     }
+
+    private async Task ContabilizarPeriodo()
+    {
+        var etiqueta = EtiquetaPeriodo;
+        var ok = await Confirm.Preguntar(new ConfirmOpciones
+        {
+            Titulo = $"Contabilizar {etiqueta}",
+            Mensaje = $"El período {etiqueta} quedará bloqueado: no se podrá recalcular. " +
+                      "Revise antes el comprobante. ¿Desea continuar?",
+            Icono = "bi-journal-check",
+            ColorBoton = "#d97706",
+            TextoConfirmar = "Sí, contabilizar",
+            TextoCancelar = "Cancelar"
+        });
+        if (!ok) return;
+
+        await EjecutarAccionPeriodo(() => DepRepo.ContabilizarPeriodoAsync(_anio, _mes),
+            $"Período {etiqueta} contabilizado.");
+    }
+
+    private async Task CerrarPeriodo()
+    {
+        var etiqueta = EtiquetaPeriodo;
+        var ok = await Confirm.Preguntar(new ConfirmOpciones
+        {
+            Titulo = $"Cerrar {etiqueta}",
+            Mensaje = $"Al cerrar el período {etiqueta} no se podrán agregar movimientos de depreciación en él. " +
+                      "Los bienes registrados con retraso se causarán en el primer período abierto. ¿Desea continuar?",
+            Icono = "bi-lock-fill",
+            ColorBoton = "#dc2626",
+            TextoConfirmar = "Sí, cerrar",
+            TextoCancelar = "Cancelar"
+        });
+        if (!ok) return;
+
+        await EjecutarAccionPeriodo(() => DepRepo.CerrarPeriodoAsync(_anio, _mes),
+            $"Período {etiqueta} cerrado.");
+    }
+
+    private async Task EjecutarAccionPeriodo(Func<Task> accion, string mensajeExito)
+    {
+        _trabajando = true;
+        StateHasChanged();
+
+        try
+        {
+            await accion();
+            Toast.Exito(mensajeExito);
+            await CargarContexto();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error: {ex.Message}");
+        }
+        finally
+        {
+            _trabajando = false;
+        }
+    }
+
+    private async Task VerComprobante()
+    {
+        _trabajando = true;
+        StateHasChanged();
+
+        try
+        {
+            _comprobante = (await DepRepo.ObtenerComprobanteAsync(_anio, _mes)).ToList();
+            _modalComprobante = true;
+        }
+        catch (Exception ex)
+        {
+            Toast.Error($"Error al cargar el comprobante: {ex.Message}");
+        }
+        finally
+        {
+            _trabajando = false;
+        }
+    }
+
+    private void CerrarComprobante()
+    {
+        _modalComprobante = false;
+        _comprobante.Clear();
+    }
+
+    // ═══════════ HISTÓRICO ═══════════
 
     private async Task VerHistorico(BienDepreciacionDTO b)
     {
@@ -437,6 +745,34 @@
         _bienSeleccionado = null;
         _historico.Clear();
     }
+
+    // ═══════════ HELPERS ═══════════
+
+    private static string TooltipPeriodo(PeriodoDepreciacionDTO p)
+    {
+        if (string.IsNullOrWhiteSpace(p.CalculadoPor) || !p.CalculadoEn.HasValue) return string.Empty;
+        return $"Calculado por {p.CalculadoPor} el {p.CalculadoEn.Value.ToLocalTime():dd/MM/yyyy HH:mm}";
+    }
+
+    private static string FormatoVida(int meses) =>
+        meses % 12 == 0 ? $"{meses / 12} años" : $"{meses} m";
+
+    private static string Ancho(decimal pct) =>
+        Math.Clamp((double)pct, 0, 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string NombreMes(int mes)
+    {
+        var n = CulturaCOP.DateTimeFormat.GetMonthName(mes);
+        return string.IsNullOrEmpty(n) ? mes.ToString() : char.ToUpper(n[0]) + n[1..];
+    }
+
+    private static string ClaseBadgeEstado(string? estado) => estado switch
+    {
+        "CERRADO" => "badge-ok",
+        "CONTABILIZADO" => "badge-warn",
+        "CALCULADO" => "badge-info",
+        _ => "badge-warn"
+    };
 
     private static string GetClaseBadgePorcentaje(BienDepreciacionDTO b)
     {

@@ -732,12 +732,22 @@ WHERE b.id = @BienId;",
                 else
                 {
                     await cn.ExecuteAsync(
-                        "UPDATE bienes SET " +
-                        "cantidad = COALESCE(cantidad, 0) + @Cantidad, " +
-                        "stock_actual = COALESCE(stock_actual, 0) + @Cantidad, " +
-                        "dependencia_id = COALESCE(dependencia_id, @DependenciaId), " +
-                        "updated_at = NOW() WHERE id = @BienId;",
-                        new { Cantidad = cantidad, BienId = (int)l.bien_id, DependenciaId = dep }, tx);
+    "UPDATE bienes SET " +
+    "cantidad = COALESCE(cantidad, 0) + @Cantidad, " +
+    "stock_actual = COALESCE(stock_actual, 0) + @Cantidad, " +
+    "dependencia_id = COALESCE(dependencia_id, @DependenciaId), " +
+    "valor_adquisicion = COALESCE(NULLIF(valor_adquisicion, 0), @ValorUnitario), " +
+    "fecha_adquisicion = COALESCE(fecha_adquisicion, @Fecha), " +
+    "updated_at = NOW() WHERE id = @BienId;",
+    new
+    {
+        Cantidad = cantidad,
+        BienId = (int)l.bien_id,
+        DependenciaId = dep,
+        ValorUnitario = (decimal)l.valor_unitario,
+        Fecha = cab.Fecha.Date
+    }, tx);
+
                 }
             }
 

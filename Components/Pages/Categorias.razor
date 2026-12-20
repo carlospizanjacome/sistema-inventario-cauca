@@ -88,12 +88,14 @@
                                                 <div class="cat-segment">
                                                     <button type="button"
                                                             class="cat-seg @(_tipoFiltro == "devolutivo" ? "on" : "")"
-                                                            @onclick='() => CambiarTipoFiltro("devolutivo")'>
+                                                            @onclick='() => CambiarTipoFiltro("devolutivo")'
+                                                            disabled="@_editando">
                                                         <i class="bi bi-box-seam"></i> Devolutivo
                                                     </button>
                                                     <button type="button"
                                                             class="cat-seg @(_tipoFiltro == "consumo" ? "on" : "")"
-                                                            @onclick='() => CambiarTipoFiltro("consumo")'>
+                                                            @onclick='() => CambiarTipoFiltro("consumo")'
+                                                            disabled="@_editando">
                                                         <i class="bi bi-bag"></i> Consumo
                                                     </button>
                                                 </div>
@@ -138,11 +140,15 @@
                                             <label>Código de grupo</label>
                                             <div class="input-icon">
                                                 <i class="bi bi-hash"></i>
-                                                <InputText class="form-control" @bind-Value="categoriaDTO.CodigoGrupo"
-                                                           placeholder="Ej: 20601" />
+                                                <input type="text" class="form-control"
+                                                       value="@CodigoGrupoVista" readonly
+                                                       placeholder="— elija el padre —" />
                                             </div>
-                                            <small class="form-hint">Solo números.</small>
-                                            <ValidationMessage For="() => categoriaDTO.CodigoGrupo" />
+                                            <small class="form-hint">Automático: código del padre + 2 dígitos. El definitivo lo asigna la base al guardar.</small>
+                                            @if (!string.IsNullOrWhiteSpace(_errorCodigo))
+                                            {
+                                                <small class="text-danger d-block">@_errorCodigo</small>
+                                            }
                                         </div>
                                     </div>
                                 </section>
@@ -169,8 +175,11 @@
                                             <label>Padre</label>
                                             <div class="input-icon">
                                                 <i class="bi bi-diagram-2"></i>
-                                                <InputSelect class="form-control" @bind-Value="categoriaDTO.PadreId">
-                                                    <option value="">— Ninguno (Grupo, nivel 1) —</option>
+                                                <InputSelect class="form-control"
+                                                             @bind-Value="categoriaDTO.PadreId"
+                                                             @bind-Value:after="CambioPadreAsync"
+                                                             disabled="@_editando">
+                                                    <option value="">— Seleccione padre —</option>
                                                     @foreach (var p in PadresDisponibles())
                                                     {
                                                         <option value="@p.Id">@(p.CodigoGrupo ?? "—") · @p.Nombre</option>
@@ -479,6 +488,13 @@
     private string? _errorNivel;
     private HashSet<int> _excluidosPadre = new();
 
+    private string? _siguienteCodigo;
+    private string? _errorCodigo;
+
+    private string? CodigoGrupoVista
+        => _editando ? categoriaDTO.CodigoGrupo
+                     : (categoriaDTO.PadreId is int p && p > 0 ? _siguienteCodigo : null);
+
     private string? TipoDerivado => TipoDesdeCgn(categoriaDTO.CodigoCgn);
 
     private int NivelSeleccionado
@@ -724,6 +740,28 @@
         }
 
         _errorNivel = null;
+        _siguienteCodigo = null;
+        _errorCodigo = null;
+    }
+
+    private async Task CambioPadreAsync()
+    {
+        _errorCodigo = null;
+        _siguienteCodigo = null;
+
+        if (categoriaDTO.PadreId is int pid && pid > 0)
+        {
+            try
+            {
+                _siguienteCodigo = await CategoriaRepository.SiguienteCodigoGrupoAsync(pid);
+            }
+            catch (Exception ex)
+            {
+                _errorCodigo = ex.Message;
+            }
+        }
+
+        ValidarNivel();
     }
 
     private async Task CambiarTipoTabla(string tipo)
@@ -775,7 +813,7 @@
         StateHasChanged();
     }
 
-    private void AbrirFormulario(Categoria? padre)
+    private async Task AbrirFormulario(Categoria? padre)
     {
         Limpiar();
         _mostrarFormulario = true;
@@ -789,6 +827,9 @@
 
         RecalcularExcluidos();
         ValidarNivel();
+
+        if (categoriaDTO.PadreId is int pid && pid > 0)
+            await CambioPadreAsync();
     }
 
     private void CerrarFormulario()
@@ -809,16 +850,16 @@
         var tipo = TipoDerivado;
         if (tipo is null) { Toast.Error("Código CGN no válido."); return; }
 
-        string? codigoGrupo = null;
-        if (!string.IsNullOrWhiteSpace(categoriaDTO.CodigoGrupo))
-            codigoGrupo = categoriaDTO.CodigoGrupo.Trim();
-
-        if (codigoGrupo is not null)
+        if (_editando && !string.Equals(tipo, categoriaDTO.TipoBien, StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var ch in codigoGrupo)
-            {
-                if (!char.IsDigit(ch)) { Toast.Error("El código de grupo debe ser numérico."); return; }
-            }
+            Toast.Error("No se puede cambiar el tipo de una categoría existente.");
+            return;
+        }
+
+        if (!_editando && categoriaDTO.PadreId is null)
+        {
+            Toast.Error("Seleccione la categoría padre.");
+            return;
         }
 
         ValidarNivel();
@@ -826,20 +867,13 @@
 
         try
         {
-            if (codigoGrupo is not null &&
-                await CategoriaRepository.ExisteCodigoGrupoAsync(codigoGrupo, categoriaDTO.Id))
-            {
-                Toast.Error($"El código '{codigoGrupo}' ya está en uso.");
-                return;
-            }
-
             var modelo = new Categoria
             {
                 Id = categoriaDTO.Id,
                 Nombre = nombre,
                 Descripcion = categoriaDTO.Descripcion,
                 CodigoCgn = categoriaDTO.CodigoCgn.Trim(),
-                CodigoGrupo = codigoGrupo,
+                CodigoGrupo = _editando ? categoriaDTO.CodigoGrupo : null,
                 PadreId = categoriaDTO.PadreId,
                 TipoBien = tipo,
                 Estado = categoriaDTO.Estado
@@ -852,8 +886,15 @@
             }
             else
             {
-                await CategoriaRepository.CrearAsync(modelo);
-                Toast.Exito($"Categoría '{modelo.Nombre}' creada.");
+                var nuevoId = await CategoriaRepository.CrearAsync(modelo);
+
+                // El código definitivo lo asigna la base: se lee para confirmarlo en pantalla.
+                var creada = await CategoriaRepository.ObtenerPorIdAsync(nuevoId);
+                var codigo = creada?.CodigoGrupo;
+
+                Toast.Exito(string.IsNullOrWhiteSpace(codigo)
+                    ? $"Categoría '{modelo.Nombre}' creada."
+                    : $"Categoría '{modelo.Nombre}' creada con código {codigo}.");
             }
 
             await Cargar();
@@ -882,6 +923,7 @@
         categoriaDTO.CodigoGrupo = categoria.CodigoGrupo;
         categoriaDTO.PadreId = categoria.PadreId;
         categoriaDTO.Estado = categoria.Estado;
+        categoriaDTO.TipoBien = categoria.TipoBien;
         _tipoFiltro = categoria.TipoBien ?? "devolutivo";
 
         RecalcularExcluidos();
@@ -925,11 +967,14 @@
         categoriaDTO.CodigoGrupo = null;
         categoriaDTO.PadreId = null;
         categoriaDTO.Estado = true;
+        categoriaDTO.TipoBien = null;
 
         _editando = false;
         _tipoFiltro = "devolutivo";
         _excluidosPadre = new HashSet<int>();
         _errorNivel = null;
+        _siguienteCodigo = null;
+        _errorCodigo = null;
     }
 
     private void ValidarNivel()
