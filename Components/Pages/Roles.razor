@@ -137,14 +137,14 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table modern-table">
+            <table class="table modern-table tabla-roles">
                 <thead>
                     <tr>
-                        <th style="width: 56px;"></th>
-                        <th>Rol</th>
-                        <th>Descripción</th>
+                        <th class="text-center">ID</th>
+                        <th><i class="bi bi-person-badge"></i> Rol</th>
+                        <th><i class="bi bi-card-text"></i> Descripción</th>
                         <th class="text-center">Estado</th>
-                        <th class="text-center" style="width: 120px;">Acciones</th>
+                        <th class="text-center">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -152,61 +152,53 @@
                     {
                         <tr><td colspan="5" class="text-center py-3 text-muted">Cargando roles…</td></tr>
                     }
-                    else if (!roles.Any())
-                    {
-                        <tr><td colspan="5" class="text-center py-3 text-muted">No existen roles registrados.</td></tr>
-                    }
                     else if (!_rolesFiltrados!.Any())
                     {
-                        <tr><td colspan="5" class="text-center py-3 text-muted">Sin resultados para "@_filtroTexto".</td></tr>
+                        <tr><td colspan="5" class="text-center py-3 text-muted">Sin roles para mostrar.</td></tr>
                     }
                     else
                     {
                         @foreach (var rol in _rolesFiltrados!)
                         {
-                            <tr class="table-row-hover">
+                            <tr @key="rol.Id">
+                                <td class="col-id">@rol.Id</td>
                                 <td>
-                                    <div class="role-avatar-circle">
-                                        @ObtenerIniciales(rol.Nombre)
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="role-cell-info">
+                                    <div class="r-nombre">
+                                        <span class="r-avatar">@ObtenerIniciales(rol.Nombre)</span>
                                         <strong>@rol.Nombre</strong>
-                                        <small>System ID: @rol.Id</small>
                                     </div>
                                 </td>
-                                <td>@rol.Descripcion</td>
+                                <td class="col-desc">@rol.Descripcion</td>
                                 <td class="text-center">
-                                    <span class="badge @(rol.Activo ? "badge-ok" : "badge-off")">
+                                    <span class="r-estado @(rol.Activo ? "on" : "off")">
                                         @(rol.Activo ? "Activo" : "Inactivo")
                                     </span>
                                 </td>
-                                <td class="text-center">
-                                    <div class="action-buttons">
-                                        @if (puedeEditar)
-                                        {
-                                            <button class="btn-action btn-action-edit"
-                                                    @onclick="() => EditarRol(rol)"
-                                                    title="Editar rol">
-                                                <i class="bi bi-pencil-fill"></i>
-                                            </button>
-                                        }
-                                        @if (puedeEliminar)
-                                        {
-                                            <button class="btn-action btn-action-delete"
-                                                    @onclick="() => ConfirmarEliminar(rol.Id, rol.Nombre)"
-                                                    title="Eliminar rol">
-                                                <i class="bi bi-trash-fill"></i>
-                                            </button>
-                                        }
-                                    </div>
+                                <td class="text-center col-acciones">
+                                    @if (puedeEditar)
+                                    {
+                                        <button class="btn-action btn-action-edit" @onclick="() => EditarRol(rol)" title="Editar rol">
+                                            <i class="bi bi-pencil-fill"></i>
+                                        </button>
+                                    }
+                                    @if (puedeEliminar && rol.Nombre != "Super-Admin")
+                                    {
+                                        <button class="btn-action btn-action-delete" @onclick="() => ConfirmarEliminar(rol.Id, rol.Nombre)" title="Eliminar rol">
+                                            <i class="bi bi-trash-fill"></i>
+                                        </button>
+                                    }
                                 </td>
                             </tr>
                         }
                     }
                 </tbody>
             </table>
+        </div>
+
+        <div class="r-resumen">
+            <span>Registros: <strong>@(_rolesFiltrados?.Count() ?? 0)</strong></span>
+            <span>Activos: <strong>@(_rolesFiltrados?.Count(r => r.Activo) ?? 0)</strong></span>
+            <span>Inactivos: <strong>@(_rolesFiltrados?.Count(r => !r.Activo) ?? 0)</strong></span>
         </div>
     </div>
 </div>

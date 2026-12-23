@@ -1051,3 +1051,53 @@
     border-radius: 2px;
     font-weight: 600;
 }
+/* ── Tabla de artículos, estilo Excel ── */
+.card-table .tabla-bienes {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+}
+
+    .card-table .tabla-bienes thead th {
+        background: #DDE5F0 !important;
+        border-right: 1px solid #C3CEDD !important;
+        border-bottom: 1px solid #C3CEDD !important;
+        padding: 7px 8px !important;
+        font-size: 10.5px !important;
+        font-weight: 800 !important;
+        color: #44536A !important;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .card-table .tabla-bienes tbody td {
+        border-right: 1px solid #D7DEE9 !important;
+        border-bottom: 1px solid #D7DEE9 !important;
+        padding: 2px 8px !important;
+        height: 32px;
+        vertical-align: middle;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .card-table .tabla-bienes tbody tr:nth-child(even) td {
+        background: #F7F9FC;
+    }
+
+    .card-table .tabla-bienes tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+    .card-table .tabla-bienes .col-nombre {
+        width: 100%;
+        min-width: 260px;
+        white-space: normal;
+    }
+
+    .card-table .tabla-bienes .btn-icon {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+    }

@@ -1,0 +1,56 @@
+/* CSS for Dependencias component */
+/* ── Tabla de dependencias, estilo Excel ── */
+.page-crud .card-table .tabla-dependencias {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .page-crud .card-table .tabla-dependencias thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #1B3A5C !important;
+        color: #fff !important;
+        border-right: 1px solid #35557A !important;
+        padding: 9px 10px !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .page-crud .card-table .tabla-dependencias tbody td {
+        border-right: 1px solid #D7DEE9 !important;
+        border-bottom: 1px solid #D7DEE9 !important;
+        padding: 4px 10px !important;
+        height: 34px;
+        vertical-align: middle;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .page-crud .card-table .tabla-dependencias tbody tr:nth-child(even) td {
+        background: #F5F8FC;
+    }
+
+    .page-crud .card-table .tabla-dependencias tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+    /* Nombre y dirección toman el espacio libre */
+    .page-crud .card-table .tabla-dependencias td:nth-child(2),
+    .page-crud .card-table .tabla-dependencias td:nth-child(4) {
+        width: 50%;
+        white-space: normal;
+    }
+
+    .page-crud .card-table .tabla-dependencias .btn-icon {
+        width: 27px;
+        height: 27px;
+        padding: 0;
+    }

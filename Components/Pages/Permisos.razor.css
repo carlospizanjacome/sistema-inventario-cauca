@@ -1,0 +1,169 @@
+/* CSS for Permisos component */
+/* ── Tabla de permisos, Excel elegante ── */
+.page-crud .card-table {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+    .page-crud .card-table .table-responsive {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: auto;
+    }
+
+.card-table .tabla-permisos {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .card-table .tabla-permisos thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: linear-gradient(180deg, #24496F, #1B3A5C) !important;
+        color: #fff !important;
+        border-right: 1px solid rgba(255, 255, 255, .14) !important;
+        border-bottom: 3px solid #C9A227 !important;
+        padding: 10px 12px !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: .07em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+        .card-table .tabla-permisos thead th i {
+            margin-right: 5px;
+            opacity: .7;
+        }
+
+    .card-table .tabla-permisos tbody td {
+        border-right: 1px solid #E1E7EF !important;
+        border-bottom: 1px solid #E1E7EF !important;
+        padding: 3px 12px !important;
+        height: 34px;
+        vertical-align: middle;
+        background: #fff;
+        color: #2B3848;
+        white-space: nowrap;
+        transition: background .12s;
+    }
+
+    .card-table .tabla-permisos tbody tr:nth-child(even) td {
+        background: #F7F9FC;
+    }
+
+    .card-table .tabla-permisos tbody tr:hover td {
+        background: #EAF2FF;
+    }
+
+        .card-table .tabla-permisos tbody tr:hover td:first-child {
+            box-shadow: inset 3px 0 0 #C9A227;
+        }
+
+    .card-table .tabla-permisos .col-num {
+        text-align: center;
+        color: #7C8899;
+        font-weight: 700;
+        background: #EEF2F7;
+    }
+
+    .card-table .tabla-permisos .col-desc {
+        width: 100%;
+        white-space: normal;
+        color: #4A5C74;
+    }
+
+.tabla-permisos code {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #1B3A5C;
+    background: transparent;
+    padding: 0;
+}
+
+.tabla-permisos .p-modulo {
+    display: inline-block;
+    padding: 2px 10px;
+    border: 1px solid #BCD0F5;
+    border-radius: 5px;
+    background: #EAF1FE;
+    color: #2450A6;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.tabla-permisos .p-estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+
+    .tabla-permisos .p-estado::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+
+    .tabla-permisos .p-estado.on {
+        color: #1E7145;
+    }
+
+        .tabla-permisos .p-estado.on::before {
+            background: #22C55E;
+            box-shadow: 0 0 0 3px rgba(34, 197, 94, .18);
+        }
+
+    .tabla-permisos .p-estado.off {
+        color: #9B2C2C;
+    }
+
+        .tabla-permisos .p-estado.off::before {
+            background: #DC2626;
+            box-shadow: 0 0 0 3px rgba(220, 38, 38, .15);
+        }
+
+.tabla-permisos .col-acciones .btn-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin: 0 2px;
+    padding: 0;
+    font-size: 12px;
+    background: #fff;
+    border: 1px solid #DDE3EA;
+    border-radius: 6px;
+}
+
+.tabla-permisos .btn-action-edit {
+    color: #2450A6;
+}
+
+.tabla-permisos .btn-action-delete {
+    color: #C0392B;
+}
+
+.p-resumen {
+    display: flex;
+    justify-content: flex-end;
+    gap: 22px;
+    flex-shrink: 0;
+    padding: 8px 16px;
+    border-top: 2px solid #C3CEDD;
+    background: #F1F4F9;
+    font-size: 12px;
+    color: #4A5C74;
+}
+
+    .p-resumen strong {
+        color: #1B3A5C;
+    }

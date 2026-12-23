@@ -420,3 +420,58 @@
         right: 0 !important;
     }
 }
+/* ── Tabla estilo Excel ── */
+.card-table .tabla-maestro {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .card-table .tabla-maestro thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #1B3A5C !important;
+        color: #fff !important;
+        border-right: 1px solid #35557A !important;
+        padding: 9px 10px !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .card-table .tabla-maestro tbody td {
+        border-right: 1px solid #D7DEE9 !important;
+        border-bottom: 1px solid #D7DEE9 !important;
+        padding: 3px 10px !important;
+        height: 32px;
+        font-size: 12.5px !important;
+        vertical-align: middle;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .card-table .tabla-maestro tbody tr:nth-child(even) td {
+        background: #F5F8FC;
+    }
+
+    .card-table .tabla-maestro tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+    .card-table .tabla-maestro td.col-texto {
+        white-space: normal;
+        min-width: 170px;
+    }
+
+    .card-table .tabla-maestro .btn-icon,
+    .card-table .tabla-maestro .btn-action {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+    }

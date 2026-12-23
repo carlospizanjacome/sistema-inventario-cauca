@@ -1011,3 +1011,71 @@
         width: 100% !important;
     }
 }
+
+/* ── Listado de tomas, estilo Excel ── */
+.page-crud .card-table .tomas-table {
+    table-layout: auto !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    margin: 0 !important;
+    font-variant-numeric: tabular-nums;
+}
+
+    .page-crud .card-table .tomas-table thead th {
+        width: auto !important;
+        background: #1B3A5C !important;
+        color: #fff !important;
+        border-right: 1px solid #35557A !important;
+        border-bottom: 1px solid #35557A !important;
+        padding: 9px 8px !important;
+        font-size: 10px !important;
+        letter-spacing: .03em !important;
+    }
+
+    .page-crud .card-table .tomas-table tbody td {
+        border-right: 1px solid #D7DEE9 !important;
+        border-bottom: 1px solid #D7DEE9 !important;
+        padding: 4px 8px !important;
+        height: 34px;
+        font-size: 12.5px !important;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .page-crud .card-table .tomas-table tbody tr:nth-child(even) td {
+        background: #F5F8FC;
+    }
+
+    .page-crud .card-table .tomas-table tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+    /* Nombre ocupa el espacio libre */
+    .page-crud .card-table .tomas-table td:nth-child(2) {
+        width: 100% !important;
+        min-width: 180px;
+        white-space: normal;
+    }
+
+    .page-crud .card-table .tomas-table td.num {
+        padding-right: 8px !important;
+        font-size: 12.5px !important;
+    }
+
+    .page-crud .card-table .tomas-table .nombre-principal,
+    .page-crud .card-table .tomas-table .celda-fecha,
+    .page-crud .card-table .tomas-table .codigo-badge {
+        font-size: 12.5px !important;
+    }
+
+    .page-crud .card-table .tomas-table .estado-badge {
+        min-width: 0 !important;
+        padding: 3px 10px !important;
+        font-size: 10.5px !important;
+    }
+
+    .page-crud .card-table .tomas-table .btn-action {
+        width: 27px !important;
+        height: 27px !important;
+        font-size: 12px !important;
+    }

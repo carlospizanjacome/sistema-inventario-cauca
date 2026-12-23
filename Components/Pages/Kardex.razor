@@ -124,11 +124,12 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table modern-table">
+            <table class="table modern-table tabla-kardex">
                 <thead>
                     <tr>
+                        <th>Código</th>
                         <th>Bien</th>
-                        <th>Tipo</th>
+                        <th class="text-center">Tipo</th>
                         <th>Fecha</th>
                         <th class="text-end">Cant.</th>
                         <th class="text-end">Costo u.</th>
@@ -141,35 +142,31 @@
                 <tbody>
                     @if (_paginaKardex is null)
                     {
-                        <tr><td colspan="9" class="text-center py-3 text-muted">Cargando movimientos...</td></tr>
+                        <tr><td colspan="10" class="text-center py-3 text-muted">Cargando movimientos...</td></tr>
                     }
                     else if (!_paginaKardex.Items.Any())
                     {
-                        <tr><td colspan="9" class="text-center py-3 text-muted">Sin movimientos registrados.</td></tr>
+                        <tr><td colspan="10" class="text-center py-3 text-muted">Sin movimientos registrados.</td></tr>
                     }
                     else
                     {
                         @foreach (var m in _paginaKardex.Items)
                         {
-                            <tr class="table-row-hover">
-                                <td>
-                                    <div class="table-cell-primary">
-                                        <strong>@m.BienNombre</strong>
-                                        <small>@m.BienCodigo</small>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="badge @(m.TipoMovimiento == "ENTRADA" ? "badge-ok" : "badge-danger")">
+                            <tr>
+                                <td><code>@m.BienCodigo</code></td>
+                                <td class="col-bien">@m.BienNombre</td>
+                                <td class="text-center">
+                                    <span class="badge @(m.TipoMovimiento is "ENTRADA" or "SALDO_INICIAL" or "AJUSTE_POS" ? "badge-ok" : "badge-danger")">
                                         @m.TipoMovimiento
                                     </span>
                                 </td>
-                                <td class="text-mono">@m.FechaMovimiento?.ToString("dd/MM/yyyy")</td>
-                                <td class="text-end num">@m.Cantidad.ToString("N2")</td>
-                                <td class="text-end num">@m.CostoUnitario.ToString("C2", CulturaCOP)</td>
-                                <td class="text-end num">@m.ValorMovimiento.ToString("C0", CulturaCOP)</td>
-                                <td class="text-end num"><strong>@m.SaldoCantidad.ToString("N2")</strong></td>
-                                <td class="text-end num">@m.Cpp.ToString("C2", CulturaCOP)</td>
-                                <td class="text-mono">@m.DocumentoReferencia</td>
+                                <td>@m.FechaMovimiento?.ToString("dd/MM/yyyy")</td>
+                                <td class="text-end">@m.Cantidad.ToString("N2")</td>
+                                <td class="text-end">@m.CostoUnitario.ToString("C2", CulturaCOP)</td>
+                                <td class="text-end">@m.ValorMovimiento.ToString("C0", CulturaCOP)</td>
+                                <td class="text-end col-saldo">@m.SaldoCantidad.ToString("N2")</td>
+                                <td class="text-end">@m.Cpp.ToString("C2", CulturaCOP)</td>
+                                <td>@m.DocumentoReferencia</td>
                             </tr>
                         }
                     }

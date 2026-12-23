@@ -217,113 +217,78 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table modern-table">
+            <table class="table modern-table tabla-usuarios">
                 <thead>
                     <tr>
-                        <th style="width: 56px;"></th>
-                        <th>Usuario</th>
-                        <th>Email</th>
-                        <th>Rol</th>
-                        <th>Entidad</th>
-                        <th>Dependencia</th>
+                        <th class="text-center">ID</th>
+                        <th><i class="bi bi-person"></i> Usuario</th>
+                        <th><i class="bi bi-envelope"></i> Email</th>
+                        <th><i class="bi bi-person-badge"></i> Rol</th>
+                        <th><i class="bi bi-diagram-3"></i> Dependencia</th>
                         <th class="text-center">Estado</th>
-                        <th class="text-center" style="width: 120px;">Acciones</th>
+                        <th class="text-center">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (usuarios == null)
                     {
-                        <tr><td colspan="8" class="text-center py-3 text-muted">Cargando usuarios…</td></tr>
-                    }
-                    else if (!usuarios.Any())
-                    {
-                        <tr><td colspan="8" class="text-center py-3 text-muted">No existen usuarios registrados.</td></tr>
+                        <tr><td colspan="7" class="text-center py-3 text-muted">Cargando usuarios…</td></tr>
                     }
                     else if (!_usuariosFiltrados!.Any())
                     {
-                        <tr><td colspan="8" class="text-center py-3 text-muted">Sin resultados para "@_filtroTexto".</td></tr>
+                        <tr><td colspan="7" class="text-center py-3 text-muted">Sin usuarios para mostrar.</td></tr>
                     }
                     else
                     {
                         @foreach (var usuario in _usuariosFiltrados!)
                         {
-                            <tr class="table-row-hover">
+                            var rol = usuario.EsSuperAdmin ? "Super-Admin" : usuario.NombreRol;
+
+                            <tr @key="usuario.Id">
+                                <td class="col-id">@usuario.Id</td>
                                 <td>
-                                    <div class="user-avatar-circle">
-                                        @ObtenerIniciales(usuario.NombreCompleto)
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="user-cell-info">
+                                    <div class="u-nombre">
+                                        <span class="u-avatar">@ObtenerIniciales(usuario.NombreCompleto)</span>
                                         <strong>@usuario.NombreCompleto</strong>
-                                        <small>ID: @usuario.Id</small>
                                     </div>
                                 </td>
-                                <td>@usuario.Email</td>
+                                <td class="col-email">@usuario.Email</td>
                                 <td>
-                                    @if (!string.IsNullOrWhiteSpace(usuario.NombreRol))
-                                    {
-                                        <span class="role-badge">@usuario.NombreRol</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">Sin rol</span>
-                                    }
+                                    <span class="u-rol @(usuario.EsSuperAdmin ? "oro" : rol == "Almacenista" ? "azul" : "verde")">
+                                        @(string.IsNullOrWhiteSpace(rol) ? "Sin rol" : rol)
+                                    </span>
                                 </td>
-                                <td>
-                                    @if (usuario.EsSuperAdmin)
-                                    {
-                                        <span class="badge-super-admin">
-                                            <i class="bi bi-shield-fill-check"></i> Super-Admin
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-secondary">@(usuario.InstitucionNombre ?? "Sin entidad")</span>
-                                    }
-                                </td>
-                                <td>
-                                    @if (!string.IsNullOrWhiteSpace(usuario.DependenciaNombre))
-                                    {
-                                        <span class="badge-dependencia">
-                                            <i class="bi bi-geo-alt-fill"></i> @usuario.DependenciaNombre
-                                        </span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
+                                <td>@(string.IsNullOrWhiteSpace(usuario.DependenciaNombre) ? "—" : usuario.DependenciaNombre)</td>
                                 <td class="text-center">
-                                    <span class="badge @(usuario.Activo ? "badge-ok" : "badge-off")">
+                                    <span class="u-estado @(usuario.Activo ? "on" : "off")">
                                         @(usuario.Activo ? "Activo" : "Inactivo")
                                     </span>
                                 </td>
-                                <td class="text-center">
-                                    <div class="action-buttons">
-                                        @if (puedeEditar)
-                                        {
-                                            <button class="btn-action btn-action-edit"
-                                                    @onclick="() => EditarUsuario(usuario)"
-                                                    title="Editar usuario">
-                                                <i class="bi bi-pencil-fill"></i>
-                                            </button>
-                                        }
-                                        @if (puedeEliminar && !usuario.EsSuperAdmin)
-                                        {
-                                            <button class="btn-action btn-action-delete"
-                                                    @onclick="() => ConfirmarEliminar(usuario.Id, usuario.NombreCompleto)"
-                                                    title="Eliminar usuario">
-                                                <i class="bi bi-trash-fill"></i>
-                                            </button>
-                                        }
-                                    </div>
+                                <td class="text-center col-acciones">
+                                    @if (puedeEditar)
+                                    {
+                                        <button class="btn-action btn-action-edit" @onclick="() => EditarUsuario(usuario)" title="Editar usuario">
+                                            <i class="bi bi-pencil-fill"></i>
+                                        </button>
+                                    }
+                                    @if (puedeEliminar && !usuario.EsSuperAdmin)
+                                    {
+                                        <button class="btn-action btn-action-delete" @onclick="() => ConfirmarEliminar(usuario.Id, usuario.NombreCompleto)" title="Eliminar usuario">
+                                            <i class="bi bi-trash-fill"></i>
+                                        </button>
+                                    }
                                 </td>
                             </tr>
                         }
                     }
                 </tbody>
             </table>
+        </div>
+
+        <div class="u-resumen">
+            <span>Registros: <strong>@(_usuariosFiltrados?.Count() ?? 0)</strong></span>
+            <span>Activos: <strong>@(_usuariosFiltrados?.Count(u => u.Activo) ?? 0)</strong></span>
+            <span>Inactivos: <strong>@(_usuariosFiltrados?.Count(u => !u.Activo) ?? 0)</strong></span>
         </div>
     </div>
 </div>

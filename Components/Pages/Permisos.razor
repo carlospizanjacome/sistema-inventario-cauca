@@ -174,67 +174,67 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table modern-table">
+            <table class="table modern-table tabla-permisos">
                 <thead>
                     <tr>
-                        <th>Código</th>
-                        <th>Módulo</th>
-                        <th>Descripción</th>
+                        <th class="text-center">#</th>
+                        <th><i class="bi bi-key"></i> Código</th>
+                        <th><i class="bi bi-grid"></i> Módulo</th>
+                        <th><i class="bi bi-card-text"></i> Descripción</th>
                         <th class="text-center">Estado</th>
-                        <th class="text-center" style="width: 120px;">Acciones</th>
+                        <th class="text-center">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (permisos == null)
                     {
-                        <tr><td colspan="5" class="text-center py-3 text-muted">Cargando permisos…</td></tr>
-                    }
-                    else if (!permisos.Any())
-                    {
-                        <tr><td colspan="5" class="text-center py-3 text-muted">No existen permisos registrados.</td></tr>
+                        <tr><td colspan="6" class="text-center py-3 text-muted">Cargando permisos…</td></tr>
                     }
                     else if (!_permisosFiltrados!.Any())
                     {
-                        <tr><td colspan="5" class="text-center py-3 text-muted">Sin resultados para "@_filtroTexto".</td></tr>
+                        <tr><td colspan="6" class="text-center py-3 text-muted">Sin permisos para mostrar.</td></tr>
                     }
                     else
                     {
-                        @foreach (var permiso in _permisosFiltrados!)
+                        var fila = 0;
+
+                        @foreach (var permiso in _permisosFiltrados!.OrderBy(p => p.Modulo).ThenBy(p => p.Codigo))
                         {
-                            <tr class="table-row-hover">
+                            <tr @key="permiso.Id">
+                                <td class="col-num">@(++fila)</td>
                                 <td><code>@permiso.Codigo</code></td>
-                                <td><span class="badge badge-neutral">@permiso.Modulo</span></td>
-                                <td>@permiso.Descripcion</td>
+                                <td><span class="p-modulo">@permiso.Modulo</span></td>
+                                <td class="col-desc">@permiso.Descripcion</td>
                                 <td class="text-center">
-                                    <span class="badge @(permiso.Activo ? "badge-ok" : "badge-off")">
+                                    <span class="p-estado @(permiso.Activo ? "on" : "off")">
                                         @(permiso.Activo ? "Activo" : "Inactivo")
                                     </span>
                                 </td>
-                                <td class="text-center">
-                                    <div class="action-buttons">
-                                        @if (puedeEditar)
-                                        {
-                                            <button class="btn-action btn-action-edit"
-                                                    @onclick="() => EditarPermiso(permiso)"
-                                                    title="Editar permiso">
-                                                <i class="bi bi-pencil-fill"></i>
-                                            </button>
-                                        }
-                                        @if (puedeEliminar)
-                                        {
-                                            <button class="btn-action btn-action-delete"
-                                                    @onclick="() => ConfirmarEliminar(permiso.Id, permiso.Codigo)"
-                                                    title="Eliminar permiso">
-                                                <i class="bi bi-trash-fill"></i>
-                                            </button>
-                                        }
-                                    </div>
+                                <td class="text-center col-acciones">
+                                    @if (puedeEditar)
+                                    {
+                                        <button class="btn-action btn-action-edit" @onclick="() => EditarPermiso(permiso)" title="Editar permiso">
+                                            <i class="bi bi-pencil-fill"></i>
+                                        </button>
+                                    }
+                                    @if (puedeEliminar)
+                                    {
+                                        <button class="btn-action btn-action-delete" @onclick="() => ConfirmarEliminar(permiso.Id, permiso.Codigo)" title="Eliminar permiso">
+                                            <i class="bi bi-trash-fill"></i>
+                                        </button>
+                                    }
                                 </td>
                             </tr>
                         }
                     }
                 </tbody>
             </table>
+        </div>
+
+        <div class="p-resumen">
+            <span>Registros: <strong>@(_permisosFiltrados?.Count() ?? 0)</strong></span>
+            <span>Módulos: <strong>@(_permisosFiltrados?.Select(p => p.Modulo).Distinct().Count() ?? 0)</strong></span>
+            <span>Activos: <strong>@(_permisosFiltrados?.Count(p => p.Activo) ?? 0)</strong></span>
         </div>
     </div>
 </div>

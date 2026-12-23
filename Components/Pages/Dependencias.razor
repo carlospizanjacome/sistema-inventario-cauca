@@ -145,8 +145,30 @@
     }
 
     <div class="card-table">
+        <div class="filtros-tabla">
+            <div class="filtro-busqueda">
+                <i class="bi bi-search"></i>
+                <input type="text"
+                       placeholder="Buscar por código, nombre o tipo…"
+                       @bind="_filtroTexto"
+                       @bind:event="oninput" />
+                @if (!string.IsNullOrEmpty(_filtroTexto))
+                {
+                    <button class="filtro-clear" @onclick="LimpiarFiltro" title="Limpiar">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                }
+            </div>
+            <div class="filtro-info">
+                <span class="badge-total">
+                    <i class="bi bi-buildings"></i>
+                    <strong>@Filtradas.Count()</strong> dependencias
+                </span>
+            </div>
+        </div>
+
         <div class="table-responsive">
-            <table class="table modern-table">
+            <table class="table modern-table tabla-dependencias">
                 <thead>
                     <tr>
                         <th>Código</th>
@@ -159,15 +181,15 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (_dependencias.Count == 0)
+                    @if (!Filtradas.Any())
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Sin dependencias registradas.</td></tr>
+                        <tr><td colspan="7" class="text-center py-3 text-muted">Sin dependencias para mostrar.</td></tr>
                     }
                     else
                     {
-                        @foreach (var s in _dependencias)
+                        @foreach (var s in Filtradas)
                         {
-                            <tr class="table-row-hover">
+                            <tr class="table-row-hover" @key="s.Id">
                                 <td>@s.Codigo</td>
                                 <td><strong>@s.Nombre</strong></td>
                                 <td>@s.Tipo</td>
@@ -202,6 +224,23 @@
     private DependenciaDTO _model = new();
     private bool _editando = false;
     private bool _mostrarFormulario = false;
+    private string _filtroTexto = string.Empty;
+
+    private IEnumerable<DependenciaDTO> Filtradas
+    {
+        get
+        {
+            var f = _filtroTexto.Trim();
+            if (f.Length == 0) return _dependencias;
+
+            return _dependencias.Where(d =>
+                (d.Codigo?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (d.Nombre?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (d.Tipo?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+    }
+
+    private void LimpiarFiltro() => _filtroTexto = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {

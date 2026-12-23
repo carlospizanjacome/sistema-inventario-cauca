@@ -393,46 +393,43 @@
             }
 
             <div class="table-responsive">
-                <table class="table modern-table">
+                <table class="table modern-table tabla-salidas">
                     <thead>
                         <tr>
-                            <th style="width:110px;">N°</th>
-                            <th style="width:100px;">Fecha</th>
-                            <th style="width:110px;">Solicitud</th>
+                            <th>N°</th>
+                            <th>Fecha</th>
+                            <th>Solicitud</th>
                             <th>Centro de costos</th>
+                            <th>Cédula</th>
                             <th>Recibe</th>
-                            <th class="text-center" style="width:65px;">Ítems</th>
-                            <th class="text-end" style="width:120px;">Total</th>
-                            <th class="text-center" style="width:95px;">Estado</th>
-                            <th class="text-center" style="width:140px;">Acciones</th>
+                            <th class="text-center">Ítems</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-center">Estado</th>
+                            <th class="text-center">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (_pagina is null)
                         {
-                            <tr><td colspan="9" class="text-center py-3 text-muted">Cargando salidas…</td></tr>
+                            <tr><td colspan="10" class="text-center py-3 text-muted">Cargando salidas…</td></tr>
                         }
                         else if (!_pagina.Items.Any())
                         {
-                            <tr><td colspan="9" class="text-center py-3 text-muted">Sin salidas de consumo registradas.</td></tr>
+                            <tr><td colspan="10" class="text-center py-3 text-muted">Sin salidas de consumo registradas.</td></tr>
                         }
                         else
                         {
                             @foreach (var s in _pagina.Items)
                             {
-                                <tr class="table-row-hover" @key="s.Id">
+                                <tr @key="s.Id">
                                     <td><code>@s.NumeroCompleto</code></td>
                                     <td>@s.Fecha.ToString("dd/MM/yyyy")</td>
                                     <td>@(string.IsNullOrWhiteSpace(s.NumeroSolicitud) ? "—" : s.NumeroSolicitud)</td>
-                                    <td>@(s.CentroCostos ?? "—")</td>
-                                    <td>
-                                        <div class="table-cell-primary">
-                                            <strong>@(s.FuncionarioRecibeNombre ?? "—")</strong>
-                                            <small>@s.FuncionarioRecibeCedula</small>
-                                        </div>
-                                    </td>
-                                    <td class="text-center"><span class="badge badge-neutral">@s.TotalLineas</span></td>
-                                    <td class="text-end">@s.Total.ToString("N2")</td>
+                                    <td class="col-texto">@(s.CentroCostos ?? "—")</td>
+                                    <td>@s.FuncionarioRecibeCedula</td>
+                                    <td class="col-texto">@(s.FuncionarioRecibeNombre ?? "—")</td>
+                                    <td class="text-center">@s.TotalLineas</td>
+                                    <td class="text-end col-total">@s.Total.ToString("N2")</td>
                                     <td class="text-center">
                                         <span class="badge @(s.Anulada ? "badge-off" : EstadoClase(s.Estado))">
                                             @(s.Anulada ? "Anulada" : EstadoTexto(s.Estado))

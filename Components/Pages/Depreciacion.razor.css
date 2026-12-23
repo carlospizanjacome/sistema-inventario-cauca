@@ -441,3 +441,82 @@
         width: 100%;
     }
 }
+
+/* ── Tabla de depreciación, estilo Excel ── */
+.card-table-fija .modern-table.dep-table {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+    .card-table-fija .modern-table.dep-table thead th {
+        background: #1B3A5C !important;
+        color: #fff !important;
+        border-right: 1px solid #35557A !important;
+        padding: 7px 8px !important;
+        font-size: 10px !important;
+        font-weight: 700 !important;
+        letter-spacing: .04em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .card-table-fija .modern-table.dep-table tbody td {
+        border-right: 1px solid #D7DEE9 !important;
+        border-bottom: 1px solid #D7DEE9 !important;
+        padding: 2px 8px !important;
+        height: 30px;
+        font-size: 12px;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .card-table-fija .modern-table.dep-table tbody tr:nth-child(even) td {
+        background: #F5F8FC;
+    }
+
+    .card-table-fija .modern-table.dep-table tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+/* Bien y fecha en la misma línea */
+.dep-table .dep-nombre {
+    max-width: 360px;
+}
+
+    .dep-table .dep-nombre small {
+        display: inline;
+        margin-left: 8px;
+    }
+
+/* Categoría en una sola línea */
+.dep-table td:nth-child(3) {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dep-table .btn-action {
+    width: 25px;
+    height: 25px;
+    padding: 0;
+}
+
+/* ── Compactar para que se vean más filas ── */
+.dep-stats .dep-stat {
+    padding: 3px 12px;
+}
+
+.card-table-fija > .filtros-tabla {
+    padding: 6px 10px !important;
+}
+
+.card-table-fija .filtro-busqueda input {
+    height: 32px;
+}
+
+.card-table-fija > .table-responsive + div {
+    padding: 0 10px !important;
+}

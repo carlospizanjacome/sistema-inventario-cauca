@@ -779,3 +779,74 @@
         outline: none;
         box-shadow: 0 0 0 3px rgba(31, 122, 77, .25);
     }
+/* ── Barra de búsqueda en una sola línea ── */
+.sol-page .card-table .filtros-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+}
+
+.sol-page .card-table .filtro-busqueda-principal {
+    position: relative;
+    flex: 1;
+    max-width: 500px;
+}
+
+/* ── Listado de actas, estilo Excel ── */
+.sol-page .tabla-saldo {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .sol-page .tabla-saldo thead th {
+        background: #1B3A5C !important;
+        color: #fff !important;
+        border: 1px solid #35557A !important;
+        padding: 9px 10px !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .sol-page .tabla-saldo tbody td {
+        border: 1px solid #D7DEE9 !important;
+        padding: 4px 10px !important;
+        height: 34px;
+        vertical-align: middle;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .sol-page .tabla-saldo tbody tr:nth-child(even) td {
+        background: #F5F8FC;
+    }
+
+    .sol-page .tabla-saldo tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+    /* Dependencia y responsable toman el espacio libre */
+    .sol-page .tabla-saldo td:nth-child(4),
+    .sol-page .tabla-saldo td:nth-child(5) {
+        width: 50%;
+        white-space: normal;
+    }
+
+    /* Total destacado */
+    .sol-page .tabla-saldo td:nth-child(7) {
+        font-weight: 700;
+        color: #1B3A5C;
+    }
+
+    .sol-page .tabla-saldo .btn-icon {
+        width: 27px;
+        height: 27px;
+        padding: 0;
+    }

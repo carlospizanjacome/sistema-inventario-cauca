@@ -826,5 +826,80 @@
         }
 }
 
+/* ── Barra de búsqueda en una sola línea ── */
+.sol-page .card-table .filtros-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px;
+}
+
+.sol-page .card-table .filtro-busqueda-principal {
+    position: relative;
+    flex: 1;
+    max-width: 500px;
+}
+
+.sol-page .card-table .filtros-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* ── Listado de salidas, estilo Excel ── */
+.sol-page .tabla-salidas {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .sol-page .tabla-salidas thead th {
+        background: #1B3A5C !important;
+        color: #fff !important;
+        border: 1px solid #35557A !important;
+        padding: 9px 10px !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .sol-page .tabla-salidas tbody td {
+        border: 1px solid #D7DEE9 !important;
+        padding: 4px 10px !important;
+        height: 34px;
+        vertical-align: middle;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .sol-page .tabla-salidas tbody tr:nth-child(even) td {
+        background: #F5F8FC;
+    }
+
+    .sol-page .tabla-salidas tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+    .sol-page .tabla-salidas td.col-texto {
+        white-space: normal;
+        min-width: 160px;
+    }
+
+    .sol-page .tabla-salidas td.col-total {
+        font-weight: 700;
+        color: #1B3A5C;
+    }
+
+    .sol-page .tabla-salidas .btn-icon {
+        width: 27px;
+        height: 27px;
+        padding: 0;
+    }
+
 
 

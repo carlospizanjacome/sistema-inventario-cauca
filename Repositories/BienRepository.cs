@@ -15,6 +15,7 @@ namespace Almacen.Repositories
         private const string PREFIJO_DEVO = "DEVO";
         private const string PREFIJO_CONS = "CONS";
         private const string SQLSTATE_UNIQUE_VIOLATION = "23505";
+        private const string INDICE_NOMBRE_UNICO = "ux_bienes_nombre_unico";
 
         private readonly IConfiguration _configuration;
         private readonly UsuarioSesionService _sesion;
@@ -190,6 +191,13 @@ namespace Almacen.Repositories
                         return await connection.ExecuteScalarAsync<int>(sql, bien);
                     }
                     catch (PostgresException ex)
+                        when (ex.SqlState == SQLSTATE_UNIQUE_VIOLATION
+                              && ex.ConstraintName == INDICE_NOMBRE_UNICO)
+                    {
+                        throw new InvalidOperationException(
+                            $"Ya existe un artículo activo con el nombre '{bien.Nombre}'. No se puede duplicar.");
+                    }
+                    catch (PostgresException ex)
                         when (ex.SqlState == SQLSTATE_UNIQUE_VIOLATION && intento < maxIntentos)
                     {
                         bien.Codigo = string.Empty;
@@ -207,6 +215,10 @@ namespace Almacen.Repositories
             }
             catch (PostgresException ex) when (ex.SqlState == SQLSTATE_UNIQUE_VIOLATION)
             {
+                if (ex.ConstraintName == INDICE_NOMBRE_UNICO)
+                    throw new InvalidOperationException(
+                        $"Ya existe un artículo activo con el nombre '{bien.Nombre}'. No se puede duplicar.");
+
                 throw new InvalidOperationException(
                     $"El código '{bien.Codigo}' ya existe. No se puede duplicar un artículo.");
             }

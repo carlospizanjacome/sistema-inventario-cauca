@@ -261,76 +261,58 @@
                 </span>
             </div>
         </div>
-
         <div class="table-responsive">
-            <table class="table modern-table">
+            <table class="table modern-table tabla-maestro">
                 <thead>
                     <tr>
-                        <th style="width:160px;">NIT</th>
+                        <th>NIT</th>
                         <th>Nombre</th>
                         <th>Ciudad</th>
                         <th>Contacto</th>
-                        <th style="width:110px;">Estado</th>
-                        <th class="text-center" style="width:110px;">Acciones</th>
+                        <th>Teléfono</th>
+                        <th>Email</th>
+                        <th class="text-center">Estado</th>
+                        <th class="text-center">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (_pagina is null)
                     {
-                        <tr><td colspan="6" class="text-center py-3 text-muted">Cargando...</td></tr>
+                        <tr><td colspan="8" class="text-center py-3 text-muted">Cargando...</td></tr>
                     }
                     else if (!_pagina.Items.Any())
                     {
-                        <tr><td colspan="6" class="text-center py-3 text-muted">Sin proveedores para mostrar.</td></tr>
+                        <tr><td colspan="8" class="text-center py-3 text-muted">Sin proveedores para mostrar.</td></tr>
                     }
                     else
                     {
                         @foreach (var p in _pagina.Items)
                         {
-                            <tr class="table-row-hover" @key="p.Id">
+                            <tr @key="p.Id">
                                 <td><code>@p.Nit@(string.IsNullOrWhiteSpace(p.Dv) ? "" : "-" + p.Dv)</code></td>
-                                <td>
-                                    <div class="table-cell-primary">
-                                        <strong>@p.Nombre</strong>
-                                    </div>
-                                </td>
+                                <td class="col-texto"><strong>@p.Nombre</strong></td>
                                 <td>@(string.IsNullOrWhiteSpace(p.Ciudad) ? "—" : p.Ciudad)</td>
-                                <td>
-                                    <div class="contact-cell">
-                                        @if (!string.IsNullOrWhiteSpace(p.Contacto))
-                                        {
-                                            <span><i class="bi bi-person"></i> @p.Contacto</span>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(p.Telefono))
-                                        {
-                                            <span><i class="bi bi-telephone"></i> @p.Telefono</span>
-                                        }
-                                        @if (!string.IsNullOrWhiteSpace(p.Email))
-                                        {
-                                            <span><i class="bi bi-envelope"></i> @p.Email</span>
-                                        }
-                                    </div>
-                                </td>
-                                <td>
+                                <td>@p.Contacto</td>
+                                <td>@p.Telefono</td>
+                                <td>@p.Email</td>
+                                <td class="text-center">
                                     <span class="badge @(p.Activo ? "badge-ok" : "badge-off")">
                                         @(p.Activo ? "Activo" : "Inactivo")
                                     </span>
                                 </td>
                                 <td class="text-center">
-                                    <div class="action-buttons">
-                                        @if (puedeEditar)
-                                        {
-                                            <button class="btn-action btn-action-edit" @onclick="() => Editar(p)" title="Editar">
-                                                <i class="bi bi-pencil-fill"></i>
-                                            </button>
-                                        }
-                                        @if (puedeEliminar)
-                                        {
-                                            <button class="btn-action btn-action-delete" @onclick="() => Eliminar(p)" title="Eliminar">
-                                                <i class="bi bi-trash-fill"></i>
-                                            </button>
-                                        }
-                                    </div>
+                                    @if (puedeEditar)
+                                    {
+                                        <button class="btn-action btn-action-edit me-1" @onclick="() => Editar(p)" title="Editar">
+                                            <i class="bi bi-pencil-fill"></i>
+                                        </button>
+                                    }
+                                    @if (puedeEliminar)
+                                    {
+                                        <button class="btn-action btn-action-delete" @onclick="() => Eliminar(p)" title="Eliminar">
+                                            <i class="bi bi-trash-fill"></i>
+                                        </button>
+                                    }
                                 </td>
                             </tr>
                         }

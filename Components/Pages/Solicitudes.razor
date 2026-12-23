@@ -479,56 +479,45 @@
             }
 
             <div class="table-responsive">
-                <table class="table modern-table">
+                <table class="table modern-table tabla-solicitudes">
                     <thead>
                         <tr>
-                            <th style="width:110px;">Nro.</th>
-                            <th style="width:120px;">Fecha</th>
-                            <th>Centro de costos / Oficina</th>
+                            <th>Nro.</th>
+                            <th>Fecha</th>
+                            <th>Centro de costos</th>
+                            <th>Oficina</th>
+                            <th>Cédula</th>
                             <th>Solicitante</th>
                             <th>Cargo</th>
-                            <th class="text-center" style="width:80px;">Ítems</th>
-                            <th class="text-end" style="width:130px;">Total</th>
-                            <th class="text-center" style="width:110px;">Estado</th>
-                            <th class="text-center" style="width:110px;">Acciones</th>
+                            <th class="text-center">Ítems</th>
+                            <th class="text-end">Total</th>
+                            <th class="text-center">Estado</th>
+                            <th class="text-center">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (_pagina is null || _cargando)
                         {
-                            <tr><td colspan="9" class="text-center py-3 text-muted">Cargando solicitudes…</td></tr>
+                            <tr><td colspan="11" class="text-center py-3 text-muted">Cargando solicitudes…</td></tr>
                         }
                         else if (!_pagina.Items.Any())
                         {
-                            <tr><td colspan="9" class="text-center py-3 text-muted">Sin solicitudes para mostrar.</td></tr>
+                            <tr><td colspan="11" class="text-center py-3 text-muted">Sin solicitudes para mostrar.</td></tr>
                         }
                         else
                         {
                             @foreach (var s in _pagina.Items)
                             {
-                                <tr class="table-row-hover" @key="s.Id">
+                                <tr @key="s.Id">
                                     <td><code>@s.NumeroCompleto</code></td>
                                     <td>@(s.FechaSolicitud?.ToString("dd/MM/yyyy") ?? "—")</td>
-                                    <td>
-                                        <span class="badge-sede">
-                                            <i class="bi bi-building"></i> @(s.DependenciaNombre ?? "—")
-                                        </span>
-                                        @if (!string.IsNullOrWhiteSpace(s.OficinaNombre))
-                                        {
-                                            <div style="font-size:.75rem;color:#6B7684;margin-top:2px;">
-                                                <i class="bi bi-door-open"></i> @s.OficinaNombre
-                                            </div>
-                                        }
-                                    </td>
-                                    <td>
-                                        <div class="table-cell-primary">
-                                            <strong>@s.FuncionarioNombre</strong>
-                                            <small>@s.FuncionarioCedula</small>
-                                        </div>
-                                    </td>
-                                    <td>@(string.IsNullOrWhiteSpace(s.Cargo) ? "—" : s.Cargo)</td>
-                                    <td class="text-center"><span class="badge badge-neutral">@s.TotalLineas</span></td>
-                                    <td class="text-end">@s.TotalValor.ToString("N0")</td>
+                                    <td class="col-texto">@(s.DependenciaNombre ?? "—")</td>
+                                    <td class="col-texto">@(string.IsNullOrWhiteSpace(s.OficinaNombre) ? "—" : s.OficinaNombre)</td>
+                                    <td>@s.FuncionarioCedula</td>
+                                    <td class="col-texto">@s.FuncionarioNombre</td>
+                                    <td class="col-texto">@(string.IsNullOrWhiteSpace(s.Cargo) ? "—" : s.Cargo)</td>
+                                    <td class="text-center">@s.TotalLineas</td>
+                                    <td class="text-end col-total">@s.TotalValor.ToString("N0")</td>
                                     <td class="text-center">
                                         <span class="badge @EstadoClase(s.Estado)">@EstadoTexto(s.Estado)</span>
                                     </td>

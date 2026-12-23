@@ -273,3 +273,54 @@
                 max-height: 60vh !important;
             }
 }
+
+/* ── Tabla de entidad, estilo Excel ── */
+.page-crud .card-table .tabla-entidad {
+    width: 100%;
+    margin: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+    .page-crud .card-table .tabla-entidad thead th {
+        background: #1B3A5C !important;
+        color: #fff !important;
+        border-right: 1px solid #35557A !important;
+        padding: 9px 10px !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+
+    .page-crud .card-table .tabla-entidad tbody td {
+        border-right: 1px solid #D7DEE9 !important;
+        border-bottom: 1px solid #D7DEE9 !important;
+        padding: 4px 10px !important;
+        height: 34px;
+        vertical-align: middle;
+        background: #fff;
+        white-space: nowrap;
+    }
+
+    .page-crud .card-table .tabla-entidad tbody tr:nth-child(even) td {
+        background: #F5F8FC;
+    }
+
+    .page-crud .card-table .tabla-entidad tbody tr:hover td {
+        background: #EAF1FF;
+    }
+
+    .page-crud .card-table .tabla-entidad td.col-texto {
+        white-space: normal;
+        min-width: 160px;
+    }
+
+    .page-crud .card-table .tabla-entidad .btn-action {
+        width: 27px;
+        height: 27px;
+        padding: 0;
+    }

@@ -272,49 +272,40 @@
         </div>
 
         <div class="table-responsive">
-            <table class="table modern-table">
+            <table class="table modern-table tabla-maestro">
                 <thead>
                     <tr>
                         <th>Cédula</th>
                         <th>Nombre</th>
                         <th>Cargo</th>
                         <th>Dependencia</th>
-                        <th>Contacto</th>
-                        <th>Estado</th>
+                        <th>Email</th>
+                        <th>Teléfono</th>
+                        <th class="text-center">Estado</th>
                         <th class="text-center">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (_pagina is null)
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Cargando...</td></tr>
+                        <tr><td colspan="8" class="text-center py-3 text-muted">Cargando...</td></tr>
                     }
                     else if (!_pagina.Items.Any())
                     {
-                        <tr><td colspan="7" class="text-center py-3 text-muted">Sin funcionarios registrados.</td></tr>
+                        <tr><td colspan="8" class="text-center py-3 text-muted">Sin funcionarios registrados.</td></tr>
                     }
                     else
                     {
                         @foreach (var f in _pagina.Items)
                         {
-                            <tr class="table-row-hover">
-                                <td><code>@f.Cedula</code></td>
-                                <td><strong>@f.NombreCompleto</strong></td>
-                                <td>@f.Cargo</td>
-                                <td>@f.DependenciaNombre</td>
-                                <td>
-                                    <div class="contact-cell">
-                                        @if (!string.IsNullOrEmpty(f.Email))
-                                        {
-                                            <span><i class="bi bi-envelope"></i> @f.Email</span>
-                                        }
-                                        @if (!string.IsNullOrEmpty(f.Telefono))
-                                        {
-                                            <span><i class="bi bi-telephone"></i> @f.Telefono</span>
-                                        }
-                                    </div>
-                                </td>
-                                <td>
+                            <tr @key="f.Id">
+                                <td>@(string.IsNullOrWhiteSpace(f.Cedula) ? "—" : f.Cedula)</td>
+                                <td class="col-texto"><strong>@f.NombreCompleto</strong></td>
+                                <td class="col-texto">@f.Cargo</td>
+                                <td class="col-texto">@f.DependenciaNombre</td>
+                                <td>@f.Email</td>
+                                <td>@f.Telefono</td>
+                                <td class="text-center">
                                     <span class="badge @(f.Activo ? "badge-ok" : "badge-off")">
                                         @(f.Activo ? "Activo" : "Inactivo")
                                     </span>

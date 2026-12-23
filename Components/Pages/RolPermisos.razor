@@ -164,150 +164,127 @@
                 </div>
             </section>
 
-            @* ═══════════════ MATRIZ POR MÓDULO ═══════════════ *@
-            var gruposModulo = PermisosFiltrados.GroupBy(x => x.Modulo).OrderBy(g => g.Key).ToList();
+            @* ═══════════════ MATRIZ ÚNICA ═══════════════ *@
+            var gruposModulo = PermisosFiltrados.GroupBy(x => x.Modulo ?? "Sin módulo").OrderBy(g => g.Key).ToList();
+            var editable = puedeAsignarPermisos && NombreRolSeleccionado != "Super-Admin";
 
             @if (!gruposModulo.Any())
             {
                 <div class="rp-empty">
                     <i class="bi bi-search"></i>
                     <h4>No encontramos permisos</h4>
-                    <p>Prueba con otro término o quita los filtros activos.</p>
                     <button type="button" class="rp-chip" @onclick="QuitarFiltros">Quitar filtros</button>
                 </div>
             }
             else
             {
-                @foreach (var grupoModulo in gruposModulo)
-                {
-                    var nombreModulo = grupoModulo.Key ?? "Sin módulo";
-                    var permisosModulo = grupoModulo.ToList();
-                    var asignadosModulo = permisosModulo.Count(p => p.Asignado);
-                    var cambiosModulo = permisosModulo.Count(EsCambio);
-                    var pctModulo = permisosModulo.Count == 0 ? 0 : (int)Math.Round(asignadosModulo * 100.0 / permisosModulo.Count);
-                    var abierto = !colapsados.Contains(nombreModulo);
+                <div class="mx-wrap">
+                    <table class="mx">
+                        <thead>
+                            <tr>
+                                <th class="mx-comp">Componente</th>
+                                <th>Ver</th>
+                                <th>Crear</th>
+                                <th>Editar</th>
+                                <th>Eliminar</th>
+                                <th class="mx-otras">Otras acciones</th>
+                                <th>Todo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var grupo in gruposModulo)
+                            {
+                                var modulo = grupo.Key;
+                                var lista = grupo.ToList();
+                                var marcados = lista.Count(p => p.Asignado);
+                                var cambios = lista.Count(EsCambio);
+                                var abierto = !colapsados.Contains(modulo);
+                                var estadoModulo = EstadoTri(lista);
 
-                    var acciones = permisosModulo
-                        .Select(p => ObtenerAccion(p.Codigo))
-                        .Where(a => !string.IsNullOrEmpty(a))
-                        .Distinct()
-                        .OrderBy(OrdenAccion)
-                        .ToList();
-
-                    var componentes = permisosModulo
-                        .GroupBy(p => ObtenerComponente(p.Codigo))
-                        .OrderBy(g => g.Key)
-                        .ToList();
-
-                    <section class="rp-module @(abierto ? "is-open" : "")">
-                        <button type="button"
-                                class="rp-module-head"
-                                aria-expanded="@abierto"
-                                @onclick="() => AlternarModulo(nombreModulo)">
-                            <span class="rp-module-folder"><i class="bi bi-folder2-open"></i></span>
-                            <span class="rp-module-text">
-                                <strong>
-                                    @nombreModulo
-                                    @if (cambiosModulo > 0)
-                                    {
-                                        <span class="rp-modified" title="Cambios sin guardar en este módulo">@cambiosModulo @(cambiosModulo == 1 ? "cambio" : "cambios")</span>
-                                    }
-                                </strong>
-                                <small>@componentes.Count @(componentes.Count == 1 ? "componente" : "componentes")</small>
-                            </span>
-                            <span class="rp-module-progress" aria-hidden="true">
-                                <span class="rp-bar"><span class="rp-bar-fill" style="width:@pctModulo%"></span></span>
-                            </span>
-                            <span class="rp-module-count @(asignadosModulo == permisosModulo.Count ? "is-full" : asignadosModulo == 0 ? "is-empty" : "")">
-                                @asignadosModulo/@permisosModulo.Count
-                            </span>
-                            <i class="bi bi-chevron-down rp-chevron"></i>
-                        </button>
-
-                        @if (abierto)
-                        {
-                            <div class="rp-table-wrap">
-                                <table class="rp-table">
-                                    <thead>
-                                        <tr>
-                                            <th class="rp-col-comp">Componente</th>
-                                            @foreach (var accion in acciones)
+                                <tr class="mx-modulo" @key="modulo">
+                                    <td colspan="6">
+                                        <button type="button" aria-expanded="@abierto" @onclick="() => AlternarModulo(modulo)">
+                                            <i class="bi @(abierto ? "bi-chevron-down" : "bi-chevron-right")"></i>
+                                            @modulo
+                                            <span class="mx-cuenta">@marcados / @lista.Count</span>
+                                            @if (cambios > 0)
                                             {
-                                                var itemsColumna = permisosModulo.Where(p => ObtenerAccion(p.Codigo) == accion).ToList();
-                                                var estadoColumna = EstadoTri(itemsColumna);
-                                                <th class="rp-col-action">
-                                                    <div class="rp-th @(EsDestructiva(accion) ? "is-danger" : "")">
-                                                        <i class="bi @IconoAccion(accion)"></i>
-                                                        <span>@NombreAccion(accion)</span>
-                                                        @if (puedeAsignarPermisos)
-                                                        {
-                                                            <button type="button"
-                                                                    class="rp-tri @estadoColumna"
-                                                                    title="@(estadoColumna == "is-all" ? "Quitar" : "Marcar") toda la columna"
-                                                                    aria-label="@(estadoColumna == "is-all" ? "Quitar" : "Marcar") toda la columna @NombreAccion(accion)"
-                                                                    aria-pressed="@(estadoColumna == "is-all" ? "true" : estadoColumna == "is-partial" ? "mixed" : "false")"
-                                                                    @onclick="() => ToggleLote(itemsColumna, !EsTodos(estadoColumna))"></button>
-                                                        }
-                                                    </div>
-                                                </th>
+                                                <span class="rp-modified">@cambios sin guardar</span>
                                             }
-                                            <th class="rp-col-row">Todo</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach (var comp in componentes)
+                                        </button>
+                                    </td>
+                                    <td>
+                                        @if (editable)
                                         {
-                                            var permisosFila = comp.ToList();
-                                            var estadoFila = EstadoTri(permisosFila);
-                                            <tr>
-                                                <td class="rp-col-comp">
-                                                    <div class="rp-comp">
-                                                        <strong>@comp.Key</strong>
-                                                        <small>Gestión de @comp.Key.Replace('_', ' ')</small>
-                                                    </div>
-                                                </td>
-                                                @foreach (var accion in acciones)
-                                                {
-                                                    var perm = permisosFila.FirstOrDefault(p => ObtenerAccion(p.Codigo) == accion);
-                                                    <td class="rp-col-action">
-                                                        @if (perm != null)
-                                                        {
-                                                            <label class="rp-switch @(EsDestructiva(accion) ? "is-danger" : "") @(EsCambio(perm) ? "is-changed" : "")"
-                                                                   title="@perm.Descripcion">
-                                                                <input type="checkbox"
-                                                                       checked="@perm.Asignado"
-                                                                       disabled="@(!puedeAsignarPermisos)"
-                                                                       aria-label="@NombreAccion(accion) en @comp.Key"
-                                                                       @onchange="e => TogglePermiso(perm, (bool)(e.Value ?? false))" />
-                                                                <span class="rp-slider"></span>
-                                                            </label>
-                                                        }
-                                                        else
-                                                        {
-                                                            <span class="rp-na" aria-label="No aplica">·</span>
-                                                        }
-                                                    </td>
-                                                }
-                                                <td class="rp-col-row">
-                                                    @if (puedeAsignarPermisos)
+                                            <button type="button" class="rp-tri @estadoModulo" title="Todo el módulo"
+                                                    @onclick="() => ToggleLote(lista, !EsTodos(estadoModulo))"></button>
+                                        }
+                                    </td>
+                                </tr>
+
+                                if (abierto)
+                                {
+                                    foreach (var comp in lista.GroupBy(p => ObtenerComponente(p.Codigo)).OrderBy(g => g.Key))
+                                    {
+                                        var fila = comp.ToList();
+                                        var estadoFila = EstadoTri(fila);
+                                        var principales = new[] { "ver", "crear", "editar|actualizar", "eliminar|borrar" }
+                                            .Select(c => fila.FirstOrDefault(p => c.Split('|').Contains(ObtenerAccion(p.Codigo))))
+                                            .ToList();
+                                        var otras = fila.Except(principales.OfType<PermisoRolDTO>())
+                                            .OrderBy(p => OrdenAccion(ObtenerAccion(p.Codigo)))
+                                            .ToList();
+
+                                        <tr @key="comp.Key">
+                                            <td class="mx-comp">@NombreComponente(comp.Key)</td>
+                                            @foreach (var perm in principales)
+                                            {
+                                                <td>
+                                                    @if (perm is null)
                                                     {
-                                                        <button type="button"
-                                                                class="rp-tri @estadoFila"
-                                                                title="@(estadoFila == "is-all" ? "Quitar" : "Marcar") toda la fila"
-                                                                aria-label="@(estadoFila == "is-all" ? "Quitar" : "Marcar") toda la fila @comp.Key"
-                                                                aria-pressed="@(estadoFila == "is-all" ? "true" : estadoFila == "is-partial" ? "mixed" : "false")"
-                                                                @onclick="() => ToggleLote(permisosFila, !EsTodos(estadoFila))"></button>
+                                                        <span class="rp-na">·</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <input type="checkbox"
+                                                               class="mx-box @(EsCambio(perm) ? "is-changed" : "")"
+                                                               title="@perm.Descripcion"
+                                                               aria-label="@perm.Codigo"
+                                                               checked="@perm.Asignado"
+                                                               disabled="@(!editable)"
+                                                               @onchange="e => TogglePermiso(perm, (bool)(e.Value ?? false))" />
                                                     }
                                                 </td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
-                    </section>
-                }
+                                            }
+                                            <td class="mx-otras">
+                                                @foreach (var p in otras)
+                                                {
+                                                    <button type="button"
+                                                            class="mx-tag @(p.Asignado ? "on" : "") @(EsCambio(p) ? "is-changed" : "")"
+                                                            title="@p.Descripcion"
+                                                            aria-pressed="@(p.Asignado ? "true" : "false")"
+                                                            disabled="@(!editable)"
+                                                            @onclick="() => TogglePermiso(p, !p.Asignado)">
+                                                        @NombreAccion(ObtenerAccion(p.Codigo))
+                                                    </button>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (editable)
+                                                {
+                                                    <button type="button" class="rp-tri @estadoFila" title="Toda la fila"
+                                                            @onclick="() => ToggleLote(fila, !EsTodos(estadoFila))"></button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
+
         }
     }
     else
@@ -736,4 +713,14 @@
             guardando = false;
         }
     }
+
+    private static string NombreComponente(string c) => c switch
+    {
+        "vidas_utiles" => "Vidas útiles",
+        "depreciacion" => "Depreciación",
+        "toma_fisica" => "Toma física",
+        "alertas_ia" => "Alertas IA",
+        "asistente_ia" => "Asistente IA",
+        _ => c.Length == 0 ? "—" : char.ToUpper(c[0]) + c[1..].Replace('_', ' ')
+    };
 }
