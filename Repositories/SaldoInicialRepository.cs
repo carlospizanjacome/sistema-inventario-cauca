@@ -112,6 +112,9 @@ public class SaldoInicialRepository : ISaldoInicialRepository
                        det.costo_unitario                    AS CostoUnitario,
                        det.placa                             AS Placa,
                        det.serie                             AS Serie,
+                       det.modelo                            AS Modelo,
+                       det.fecha_adquisicion::timestamp      AS FechaAdquisicion,
+                       det.fecha_entrada::timestamp          AS FechaEntrada,
                        det.orden                             AS Orden
                 FROM actas_apertura_detalle det
                 JOIN bienes b ON b.id = det.bien_id
@@ -183,6 +186,9 @@ public class SaldoInicialRepository : ISaldoInicialRepository
                    det.costo_unitario                    AS CostoUnitario,
                    det.placa                             AS Placa,
                    det.serie                             AS Serie,
+                   det.modelo                            AS Modelo,
+                   det.fecha_adquisicion::timestamp      AS FechaAdquisicion,
+                   det.fecha_entrada::timestamp          AS FechaEntrada,
                    det.orden                             AS Orden
             FROM actas_apertura_detalle det
             JOIN bienes b ON b.id = det.bien_id
@@ -314,31 +320,42 @@ public class SaldoInicialRepository : ISaldoInicialRepository
         NpgsqlConnection cn, NpgsqlTransaction tx,
         int actaId, IEnumerable<ActaAperturaDetalleDTO> lineas)
     {
-        const string sqlDet = @"
+        var lista = lineas.ToList();
+        if (lista.Count == 0) return;
+
+        const string sql = @"
             INSERT INTO actas_apertura_detalle
                 (acta_id, bien_id, codigo, descripcion, cantidad, costo_unitario,
-                 tipo_bien, placa, serie, orden)
-            VALUES
-                (@ActaId, @BienId, @Codigo, @Descripcion, @Cantidad, @CostoUnitario,
-                 @TipoBien, @Placa, @Serie, @Orden);";
+                 tipo_bien, placa, serie, modelo, fecha_adquisicion, fecha_entrada, orden)
+            SELECT @ActaId, x.bien_id, x.codigo, x.descripcion, x.cantidad, x.costo_unitario,
+                   x.tipo_bien, x.placa, x.serie, x.modelo, x.fecha_adquisicion, x.fecha_entrada, x.orden
+              FROM jsonb_to_recordset(CAST(@Json AS jsonb)) AS x(
+                   bien_id int, codigo text, descripcion text, cantidad numeric,
+                   costo_unitario numeric, tipo_bien text, placa text, serie text,
+                   modelo text, fecha_adquisicion date, fecha_entrada date, orden int);";
 
         int orden = 0;
-        foreach (var ln in lineas)
+        var payload = lista.Select(ln => new
         {
-            await cn.ExecuteAsync(sqlDet, new
-            {
-                ActaId = actaId,
-                ln.BienId,
-                Codigo = ln.BienCodigo,
-                Descripcion = ln.BienNombre,
-                ln.Cantidad,
-                ln.CostoUnitario,
-                TipoBien = string.IsNullOrWhiteSpace(ln.TipoBien) ? "consumo" : ln.TipoBien,
-                ln.Placa,
-                ln.Serie,
-                Orden = ln.Orden > 0 ? ln.Orden : ++orden
-            }, tx);
-        }
+            bien_id = ln.BienId,
+            codigo = ln.BienCodigo,
+            descripcion = ln.BienNombre,
+            cantidad = ln.Cantidad,
+            costo_unitario = ln.CostoUnitario,
+            tipo_bien = string.IsNullOrWhiteSpace(ln.TipoBien) ? "consumo" : ln.TipoBien,
+            placa = ln.Placa,
+            serie = ln.Serie,
+            modelo = ln.Modelo,
+            fecha_adquisicion = ln.FechaAdquisicion?.ToString("yyyy-MM-dd"),
+            fecha_entrada = ln.FechaEntrada?.ToString("yyyy-MM-dd"),
+            orden = ln.Orden > 0 ? ln.Orden : ++orden
+        }).ToList();
+
+        await cn.ExecuteAsync(sql, new
+        {
+            ActaId = actaId,
+            Json = System.Text.Json.JsonSerializer.Serialize(payload)
+        }, tx);
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -402,38 +419,35 @@ public class SaldoInicialRepository : ISaldoInicialRepository
             if (lineas.Count == 0)
                 throw new InvalidOperationException("El acta no tiene artículos.");
 
+            var inactivo = lineas.FirstOrDefault(l => !l.Activo);
+            if (inactivo is not null)
+                throw new InvalidOperationException($"El artículo '{inactivo.Descripcion}' está inactivo.");
+
             short anio = (short)acta.FechaCorte.Year;
             string periodo = acta.FechaCorte.ToString("yyyyMM");
             string docRef = $"ACTA {acta.Numero}/{acta.Anio}";
 
-            foreach (var ln in lineas)
+            // ── Devolutivos: UN solo UPDATE para todos (agrupado por bien) ──
+            await cn.ExecuteAsync(@"
+                UPDATE bienes b
+                   SET stock_actual = COALESCE(b.stock_actual, 0) + x.cantidad,
+                       cantidad     = COALESCE(b.cantidad, 0) + x.cantidad,
+                       valor_stock  = COALESCE(b.valor_stock, 0) + x.valor,
+                       updated_at   = NOW()
+                  FROM (
+                      SELECT d.bien_id,
+                             SUM(d.cantidad) AS cantidad,
+                             SUM(ROUND(d.cantidad * d.costo_unitario, 2)) AS valor
+                        FROM actas_apertura_detalle d
+                       WHERE d.acta_id = @Id
+                         AND LOWER(COALESCE(NULLIF(d.tipo_bien, ''), 'consumo')) = 'devolutivo'
+                       GROUP BY d.bien_id
+                  ) x
+                 WHERE b.id = x.bien_id;", new { Id = id }, tx);
+
+            // ── Consumo: igual que antes (kardex) ──
+            foreach (var ln in lineas.Where(l => !string.Equals(l.BienTipo, "devolutivo", StringComparison.OrdinalIgnoreCase)))
             {
-                if (!ln.Activo)
-                    throw new InvalidOperationException($"El artículo '{ln.Descripcion}' está inactivo.");
-
-                bool esDevolutivo = string.Equals(ln.BienTipo, "devolutivo", StringComparison.OrdinalIgnoreCase);
-
-                if (esDevolutivo)
-                {
-                    // Devolutivo: solo stock, NUNCA kardex.
-                    await cn.ExecuteAsync(@"
-                        UPDATE bienes
-                           SET stock_actual = COALESCE(stock_actual, 0) + @Cantidad,
-                               cantidad     = COALESCE(cantidad, 0) + @Cantidad,
-                               valor_stock  = COALESCE(valor_stock, 0) + @Valor,
-                               updated_at   = NOW()
-                         WHERE id = @BienId;",
-                        new
-                        {
-                            ln.Cantidad,
-                            Valor = Math.Round(ln.Cantidad * ln.CostoUnitario, 2),
-                            ln.BienId
-                        }, tx);
-
-                    continue;
-                }
-
-                // Consumo: sin movimientos previos.
                 int previos = await cn.ExecuteScalarAsync<int>(
                     "SELECT COUNT(*) FROM kardex WHERE bien_id = @BienId;",
                     new { ln.BienId }, tx);
@@ -500,6 +514,26 @@ public class SaldoInicialRepository : ISaldoInicialRepository
                      WHERE id = @BienId;",
                     new { Stock = nuevoStock, Valor = nuevoValor, Cpp = cpp, ln.BienId }, tx);
             }
+
+            // Carga inicial: 1 fila de detalle = 1 placa (solo devolutivos).
+            await cn.ExecuteAsync("SELECT fn_generar_placas_acta_apertura(@Id);", new { Id = id }, tx);
+
+            // Valor y fecha de adquisición a nivel de bien (para el módulo de depreciación).
+            await cn.ExecuteAsync(@"
+                UPDATE bienes b
+                   SET valor_adquisicion = x.valor_unitario,
+                       fecha_adquisicion = x.fecha_min,
+                       updated_at        = NOW()
+                  FROM (
+                      SELECT d.bien_id,
+                             ROUND(AVG(d.costo_unitario), 2) AS valor_unitario,
+                             MIN(d.fecha_adquisicion)         AS fecha_min
+                        FROM actas_apertura_detalle d
+                       WHERE d.acta_id = @Id
+                         AND LOWER(COALESCE(NULLIF(d.tipo_bien, ''), 'consumo')) = 'devolutivo'
+                       GROUP BY d.bien_id
+                  ) x
+                 WHERE b.id = x.bien_id;", new { Id = id }, tx);
 
             await cn.ExecuteAsync(@"
                 UPDATE actas_apertura
@@ -652,6 +686,15 @@ public class SaldoInicialRepository : ISaldoInicialRepository
                          WHERE id = @BienId;",
                         new { Stock = nuevoStock, Valor = nuevoValor, ln.BienId }, tx);
                 }
+
+                // Carga inicial: las placas generadas por esta acta quedan anuladas.
+                await cn.ExecuteAsync(@"
+                    UPDATE public.placas p
+                       SET estado = 'anulada'
+                      FROM public.actas_apertura_detalle d
+                     WHERE d.id = p.acta_detalle_id
+                       AND d.acta_id = @Id
+                       AND p.origen = 'saldo_inicial';", new { Id = id }, tx);
             }
 
             await cn.ExecuteAsync(@"
@@ -708,6 +751,24 @@ public class SaldoInicialRepository : ISaldoInicialRepository
         using var cn = new NpgsqlConnection(_cs);
         var r = await cn.QueryAsync<BienActaDTO>(sql, new { Codigos = arr });
         return r.ToList();
+    }
+
+    public async Task<HashSet<string>> BuscarPlacasExistentesAsync(IEnumerable<string> placas)
+    {
+        var arr = placas
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => p.Trim())
+            .Distinct()
+            .ToArray();
+
+        if (arr.Length == 0) return new HashSet<string>();
+
+        using var cn = new NpgsqlConnection(_cs);
+        var r = await cn.QueryAsync<string>(
+            "SELECT placa FROM public.placas WHERE placa = ANY(@Placas);",
+            new { Placas = arr });
+
+        return r.ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     public async Task<ResultadoPaginado<EntradaDetalleDTO>> BuscarArticulosAsync(

@@ -77,12 +77,18 @@ public class SalidaRepository : ISalidaRepository
                    JOIN salidas_detalle x2 ON x2.salida_id = s2.id
                    WHERE s2.id > s.id
                      AND NOT COALESCE(s2.anulada, false)
-                     AND COALESCE(NULLIF(TRIM(x2.placa), ''), 'BIEN-' || x2.bien_id)
+                     AND COALESCE(x2.placa_id::text,
+                                  NULLIF(TRIM(x2.placa), ''),
+                                  'BIEN-' || x2.bien_id)
                          IN (
-                             SELECT COALESCE(NULLIF(TRIM(y.placa), ''), 'BIEN-' || y.bien_id)
+                             SELECT COALESCE(y.placa_id::text,
+                                             NULLIF(TRIM(y.placa), ''),
+                                             'BIEN-' || y.bien_id)
                              FROM salidas_detalle y
                              WHERE y.salida_id = s.id
-                               AND (y.bien_id IS NOT NULL OR NULLIF(TRIM(y.placa), '') IS NOT NULL))
+                               AND (y.placa_id IS NOT NULL
+                                    OR y.bien_id IS NOT NULL
+                                    OR NULLIF(TRIM(y.placa), '') IS NOT NULL))
                ) AS EsUltimo,
                COALESCE(t.lineas, 0)   AS TotalLineas,
                COALESCE(t.unidades, 0) AS TotalUnidades
@@ -113,6 +119,7 @@ public class SalidaRepository : ISalidaRepository
                COALESCE(sd.orden, 0)                  AS Orden,
                b.stock_actual                         AS StockActual,
                b.tipo_bien                            AS TipoBien,
+               sd.placa_id                            AS PlacaId,
                sd.placa                               AS Placa,
                sd.serie                               AS Serie,
                sd.marca                               AS Marca,
@@ -271,12 +278,18 @@ public class SalidaRepository : ISalidaRepository
                 JOIN salidas_detalle x2 ON x2.salida_id = s2.id
                 WHERE s2.id > @Id
                   AND NOT COALESCE(s2.anulada, false)
-                  AND COALESCE(NULLIF(TRIM(x2.placa), ''), 'BIEN-' || x2.bien_id)
+                  AND COALESCE(x2.placa_id::text,
+                               NULLIF(TRIM(x2.placa), ''),
+                               'BIEN-' || x2.bien_id)
                       IN (
-                          SELECT COALESCE(NULLIF(TRIM(y.placa), ''), 'BIEN-' || y.bien_id)
+                          SELECT COALESCE(y.placa_id::text,
+                                          NULLIF(TRIM(y.placa), ''),
+                                          'BIEN-' || y.bien_id)
                           FROM salidas_detalle y
                           WHERE y.salida_id = @Id
-                            AND (y.bien_id IS NOT NULL OR NULLIF(TRIM(y.placa), '') IS NOT NULL))
+                            AND (y.placa_id IS NOT NULL
+                                 OR y.bien_id IS NOT NULL
+                                 OR NULLIF(TRIM(y.placa), '') IS NOT NULL))
             );";
 
         using var cn = new NpgsqlConnection(_cs);
@@ -513,6 +526,70 @@ public class SalidaRepository : ISalidaRepository
         };
     }
 
+    // ═════════════════ PLACAS DISPONIBLES PARA A22 (por placa_id) ═════════════════
+    public async Task<ResultadoPaginado<PlacaDisponibleDTO>> BuscarPlacasDisponiblesAsync(
+        string? filtro = null, int pagina = 1, int tamano = 15)
+    {
+        if (pagina < 1) pagina = 1;
+        if (tamano < 1) tamano = 15;
+        if (tamano > 200) tamano = 200;
+
+        const string whereSql = @"
+            FROM placas p
+            JOIN bienes b ON b.id = p.bien_id
+            LEFT JOIN ubicaciones u ON u.id = p.bodega_id
+            LEFT JOIN dependencias d ON d.id = p.dependencia_id
+            WHERE p.estado IN ('en_bodega','devuelta')
+              AND b.activo = TRUE
+              AND LOWER(COALESCE(b.tipo_bien,'')) = 'devolutivo'
+              AND (CAST(@Filtro AS text) IS NULL
+                   OR p.placa ILIKE @Filtro
+                   OR b.codigo ILIKE @Filtro
+                   OR b.nombre ILIKE @Filtro
+                   OR COALESCE(p.serie,'') ILIKE @Filtro)";
+
+        var sqlCount = "SELECT COUNT(*) " + whereSql + ";";
+
+        var sqlData = @"
+            SELECT p.id                AS Id,
+                   p.placa             AS Placa,
+                   p.bien_id           AS BienId,
+                   b.codigo            AS BienCodigo,
+                   b.nombre            AS BienNombre,
+                   b.unidad_medida     AS UnidadMedida,
+                   p.serie             AS Serie,
+                   p.marca             AS Marca,
+                   p.modelo            AS Modelo,
+                   p.estado_fisico     AS EstadoFisico,
+                   COALESCE(p.valor_adquisicion, 0) AS ValorAdquisicion,
+                   p.fecha_adquisicion::timestamp AS FechaAdquisicion,
+                   p.bodega_id         AS BodegaId,
+                   u.nombre            AS BodegaNombre,
+                   p.dependencia_id    AS DependenciaId,
+                   d.nombre            AS DependenciaNombre,
+                   p.estado            AS Estado
+            " + whereSql + @"
+            ORDER BY b.nombre, p.placa
+            LIMIT @Tamano OFFSET @Offset;";
+
+        var dp = new DynamicParameters();
+        dp.Add("Filtro", string.IsNullOrWhiteSpace(filtro) ? null : $"%{filtro.Trim()}%", System.Data.DbType.String);
+        dp.Add("Tamano", tamano);
+        dp.Add("Offset", (pagina - 1) * tamano);
+
+        using var cn = new NpgsqlConnection(_cs);
+        var total = await cn.ExecuteScalarAsync<int>(sqlCount, dp);
+        var items = (await cn.QueryAsync<PlacaDisponibleDTO>(sqlData, dp)).ToList();
+
+        return new ResultadoPaginado<PlacaDisponibleDTO>
+        {
+            Items = items,
+            TotalRegistros = total,
+            PaginaActual = pagina,
+            TamanoPagina = tamano
+        };
+    }
+
     public async Task<int> CrearEntregaAsync(SalidaDTO dto)
     {
         if (dto is null) throw new ArgumentNullException(nameof(dto));
@@ -670,7 +747,7 @@ public class SalidaRepository : ISalidaRepository
         string tipoConsecutivo = esDevolutivo ? "A22" : "SALIDA_CONSUMO";
 
         if (esDevolutivo)
-            await ValidarCustodiaUnicaAsync(cn, tx, salidaId);
+            await ValidarPlacasDeSalidaAsync(cn, tx, salidaId);
 
         int anio = cab.Anio ?? cab.Fecha.Year;
         int n = await _consecutivos.ObtenerSiguienteAsync(cn, tx, tipoConsecutivo, anio);
@@ -688,6 +765,7 @@ public class SalidaRepository : ISalidaRepository
         var lineas = (await cn.QueryAsync<LineaAprobar>(@"
             SELECT id AS Id, bien_id AS BienId, cantidad AS Cantidad,
                    COALESCE(origen_bodega, false) AS OrigenBodega,
+                   placa_id AS PlacaId,
                    COALESCE(descripcion, '') AS Descripcion
             FROM salidas_detalle
             WHERE salida_id = @Id
@@ -709,16 +787,13 @@ public class SalidaRepository : ISalidaRepository
         {
             if (esDevolutivo)
             {
-                if (l.OrigenBodega)
-                {
-                    await cn.ExecuteAsync(@"
-                        UPDATE bienes
-                           SET stock_actual = GREATEST(0, COALESCE(stock_actual, 0) - @Cant),
-                               cantidad = GREATEST(0, COALESCE(cantidad, 0) - @Cant),
-                               updated_at = NOW()
-                         WHERE id = @BienId;",
-                        new { Cant = l.Cantidad, BienId = l.BienId }, tx);
-                }
+                await cn.ExecuteAsync(@"
+                    UPDATE placas
+                       SET estado = 'en_custodia',
+                           dependencia_id = @DependenciaId,
+                           updated_at = NOW()
+                     WHERE id = @PlacaId;",
+                    new { DependenciaId = cab.DependenciaId, l.PlacaId }, tx);
             }
             else
             {
@@ -755,21 +830,25 @@ public class SalidaRepository : ISalidaRepository
             {
                 bool esDevolutivo = string.Equals(cab.TipoSalida, "DEVOLUTIVO", StringComparison.OrdinalIgnoreCase);
 
-                var lineas = (await cn.QueryAsync<LineaAprobar>(@"
-                    SELECT id AS Id, bien_id AS BienId, cantidad AS Cantidad,
-                           COALESCE(origen_bodega, false) AS OrigenBodega,
-                           COALESCE(descripcion, '') AS Descripcion
-                    FROM salidas_detalle WHERE salida_id = @Id;",
-                    new { Id = id }, tx)).ToList();
-
-                foreach (var l in lineas)
+                if (esDevolutivo)
                 {
-                    if (esDevolutivo && !l.OrigenBodega)
-                        continue;
+                    await RevertirPlacasDeSalidaAsync(cn, tx, id);
+                }
+                else
+                {
+                    var lineas = (await cn.QueryAsync<LineaAprobar>(@"
+                        SELECT id AS Id, bien_id AS BienId, cantidad AS Cantidad,
+                               COALESCE(origen_bodega, false) AS OrigenBodega,
+                               COALESCE(descripcion, '') AS Descripcion
+                        FROM salidas_detalle WHERE salida_id = @Id;",
+                        new { Id = id }, tx)).ToList();
 
-                    await RevertirSalidaAsync(cn, tx, id, cab.Fecha.Date,
-                        cab.NumeroSalida ?? 0, cab.DependenciaId,
-                        l.BienId, l.Cantidad, motivo);
+                    foreach (var l in lineas)
+                    {
+                        await RevertirSalidaAsync(cn, tx, id, cab.Fecha.Date,
+                            cab.NumeroSalida ?? 0, cab.DependenciaId,
+                            l.BienId, l.Cantidad, motivo);
+                    }
                 }
             }
 
@@ -885,6 +964,78 @@ public class SalidaRepository : ISalidaRepository
         };
     }
 
+    // ═════════════════ DOCUMENTOS A22 (pestaña "Por documento") ═════════════════
+    public async Task<ResultadoPaginado<DevolutivoDTO>> ObtenerDocumentosA22PaginadoAsync(
+        int pagina = 1, int tamano = 15, string? filtro = null)
+    {
+        if (pagina < 1) pagina = 1;
+        if (tamano < 1) tamano = 15;
+        if (tamano > 200) tamano = 200;
+
+        const string docs = @"
+            WITH docs AS (
+                SELECT 'A22' AS Tipo,
+                       s.id AS DocId, s.id AS SalidaId, NULL::int AS DevolucionId,
+                       s.numero_salida AS Numero, s.anio AS Anio, s.fecha::timestamp AS Fecha,
+                       COALESCE(f.nombre_completo,'') AS Funcionario,
+                       TRIM(BOTH ' ·' FROM CONCAT_WS(' · ', d.nombre, s.oficina)) AS Ubicacion,
+                       (SELECT COUNT(*)::int FROM salidas_detalle x WHERE x.salida_id = s.id) AS Items,
+                       COALESCE((SELECT SUM(x.cantidad * x.valor_unitario)
+                                 FROM salidas_detalle x WHERE x.salida_id = s.id), 0) AS Total,
+                       COALESCE(s.estado,'') AS Estado,
+                       COALESCE(s.anulada,false) AS Anulada,
+                       EXISTS (
+                           SELECT 1 FROM salidas_detalle x
+                           WHERE x.salida_id = s.id
+                             AND COALESCE(x.cantidad,0) > COALESCE((
+                                 SELECT SUM(dd.cantidad)
+                                 FROM devoluciones_detalle dd
+                                 JOIN devoluciones dv ON dv.id = dd.devolucion_id
+                                 WHERE dd.salida_detalle_id = x.id
+                                   AND UPPER(dv.estado) IN ('APROBADO','APROBADA')
+                                   AND NOT COALESCE(dv.anulada,false)), 0)
+                       ) AS TienePendientes
+                FROM salidas s
+                LEFT JOIN dependencias d ON d.id = s.dependencia_id
+                LEFT JOIN funcionarios f ON f.id = s.funcionario_recibe_id
+                WHERE UPPER(COALESCE(s.tipo_salida,'')) = 'DEVOLUTIVO'
+            )";
+
+        const string filtroSql = @"
+            WHERE (CAST(@Filtro AS text) IS NULL
+                   OR CAST(Numero AS TEXT) = CAST(@Exacto AS text)
+                   OR ('A22-' || LPAD(CAST(COALESCE(Numero,0) AS TEXT), 4, '0') || '/' || Anio) ILIKE @Filtro
+                   OR Funcionario ILIKE @Filtro
+                   OR Ubicacion ILIKE @Filtro)";
+
+        var p = new DynamicParameters();
+        p.Add("Filtro", string.IsNullOrWhiteSpace(filtro) ? null : "%" + filtro.Trim() + "%", System.Data.DbType.String);
+        p.Add("Exacto", string.IsNullOrWhiteSpace(filtro) ? null : filtro.Trim(), System.Data.DbType.String);
+        p.Add("Tamano", tamano);
+        p.Add("Offset", (pagina - 1) * tamano);
+
+        var sqlCount = docs + " SELECT COUNT(*) FROM docs " + filtroSql + ";";
+
+        var sqlData = docs + @"
+            SELECT docs.*,
+                   FALSE AS EsUltimo
+            FROM docs " + filtroSql + @"
+            ORDER BY SalidaId DESC
+            LIMIT @Tamano OFFSET @Offset;";
+
+        using var cn = new NpgsqlConnection(_cs);
+        var total = await cn.ExecuteScalarAsync<int>(sqlCount, p);
+        var items = (await cn.QueryAsync<DevolutivoDTO>(sqlData, p)).ToList();
+
+        return new ResultadoPaginado<DevolutivoDTO>
+        {
+            Items = items,
+            TotalRegistros = total,
+            PaginaActual = pagina,
+            TamanoPagina = tamano
+        };
+    }
+
     // ═════════════════ DASHBOARD: RESUMEN POR PLACA ═════════════════
     private const string MovCte = @"
         WITH mov AS (
@@ -900,6 +1051,7 @@ public class SalidaRepository : ISalidaRepository
             WHERE UPPER(COALESCE(s.tipo_salida,'')) = 'DEVOLUTIVO'
               AND NOT COALESCE(s.anulada, false)
               AND sd.placa IS NOT NULL AND TRIM(sd.placa) <> ''
+              AND (@SalidaId IS NULL OR s.id = @SalidaId)
 
             UNION ALL
 
@@ -914,6 +1066,7 @@ public class SalidaRepository : ISalidaRepository
             LEFT JOIN funcionarios f ON f.id = dv.funcionario_id
             WHERE NOT COALESCE(dv.anulada, false)
               AND dd.placa IS NOT NULL AND TRIM(dd.placa) <> ''
+              AND (@SalidaId IS NULL OR dv.salida_id = @SalidaId)
         ),
         filtrado AS (
             SELECT * FROM mov
@@ -924,7 +1077,7 @@ public class SalidaRepository : ISalidaRepository
         )";
 
     public async Task<ResultadoPaginado<DevolutivoPlacaDTO>> ObtenerDevolutivosPorPlacaPaginadoAsync(
-        int pagina = 1, int tamano = 50, string? filtro = null)
+        int pagina = 1, int tamano = 50, string? filtro = null, int? salidaId = null)
     {
         if (pagina < 1) pagina = 1;
         if (tamano < 1) tamano = 50;
@@ -933,6 +1086,7 @@ public class SalidaRepository : ISalidaRepository
         var p = new DynamicParameters();
         p.Add("Filtro", string.IsNullOrWhiteSpace(filtro) ? null : "%" + filtro.Trim() + "%", System.Data.DbType.String);
         p.Add("Anio", DateTime.Today.Year);
+        p.Add("SalidaId", salidaId, System.Data.DbType.Int32);
         p.Add("Tamano", tamano);
         p.Add("Offset", (pagina - 1) * tamano);
 
@@ -949,7 +1103,8 @@ public class SalidaRepository : ISalidaRepository
                               CASE WHEN Tipo = 'A23' THEN 1 ELSE 0 END DESC, DocId DESC))[1] AS UltimoTipo,
                    COUNT(*) AS Movimientos,
                    COUNT(*) FILTER (WHERE Anio = @Anio) AS MovimientosAnio,
-                   MAX(Fecha) AS UltimaFecha
+                   MAX(Fecha) AS UltimaFecha,
+                   (SELECT pl.estado FROM placas pl WHERE pl.placa = filtrado.Placa LIMIT 1) AS Estado
             FROM filtrado
             GROUP BY Placa
             ORDER BY Placa
@@ -1159,8 +1314,13 @@ public class SalidaRepository : ISalidaRepository
 
             if (esDevolutivo)
             {
-                if (string.IsNullOrWhiteSpace(l.Placa) && string.IsNullOrWhiteSpace(l.Serie))
-                    throw new InvalidOperationException($"'{l.BienNombre}': debe registrar placa o serie.");
+                if (l.PlacaId is null or <= 0)
+                    throw new InvalidOperationException(
+                        $"'{l.BienNombre}': debe seleccionar una placa del inventario (Agregar devolutivo).");
+
+                if (l.Cantidad != 1)
+                    throw new InvalidOperationException(
+                        $"'{l.BienNombre}': cada línea es una placa; la cantidad debe ser 1.");
 
                 if (l.ValorUnitario <= 0)
                     throw new InvalidOperationException(
@@ -1315,11 +1475,11 @@ public class SalidaRepository : ISalidaRepository
             INSERT INTO salidas_detalle
               (salida_id, bien_id, codigo, descripcion, unidad_medida,
                cantidad_solicitada, cantidad, valor_unitario, valor_total, orden,
-               placa, serie, marca, especificaciones, origen_bodega)
+               placa, serie, marca, especificaciones, origen_bodega, placa_id)
             VALUES
               (@SalidaId, @BienId, @Codigo, @Descripcion, @UnidadMedida,
                @CantidadSolicitada, @Cantidad, @ValorUnitario, @ValorTotal, @Orden,
-               @Placa, @Serie, @Marca, @Especificaciones, @OrigenBodega);";
+               @Placa, @Serie, @Marca, @Especificaciones, @OrigenBodega, @PlacaId);";
 
         var orden = 0;
         foreach (var l in lineas)
@@ -1341,44 +1501,99 @@ public class SalidaRepository : ISalidaRepository
                 l.Serie,
                 l.Marca,
                 l.Especificaciones,
-                OrigenBodega = esDevolutivo && l.OrigenBodega
+                OrigenBodega = esDevolutivo && l.OrigenBodega,
+                l.PlacaId
             }, tx);
         }
     }
 
-    private static async Task ValidarCustodiaUnicaAsync(
+    // A22 por placa: toda línea debe traer placa_id, sin repetir, del mismo bien y disponible.
+    private static async Task ValidarPlacasDeSalidaAsync(
         NpgsqlConnection cn, NpgsqlTransaction tx, int salidaId)
     {
-        var duplicados = (await cn.QueryAsync<string>(@"
-            SELECT DISTINCT COALESCE(f.nombre_completo,'(sin funcionario)')
-                   || ' · A22-' || s.numero_salida || '/' || s.anio
-            FROM salidas s
-            JOIN salidas_detalle x ON x.salida_id = s.id
-            LEFT JOIN funcionarios f ON f.id = s.funcionario_recibe_id
-            WHERE UPPER(s.tipo_salida) = 'DEVOLUTIVO'
-              AND UPPER(COALESCE(s.estado,'')) = 'APROBADO'
-              AND NOT COALESCE(s.anulada, false)
-              AND s.id <> @Id
-              AND (x.bien_id IS NOT NULL OR NULLIF(TRIM(x.placa), '') IS NOT NULL)
-              AND COALESCE(NULLIF(TRIM(x.placa), ''), 'BIEN-' || x.bien_id)
-                  IN (
-                      SELECT COALESCE(NULLIF(TRIM(y.placa), ''), 'BIEN-' || y.bien_id)
-                      FROM salidas_detalle y
-                      WHERE y.salida_id = @Id
-                        AND (y.bien_id IS NOT NULL OR NULLIF(TRIM(y.placa), '') IS NOT NULL))
-              AND COALESCE(x.cantidad, 0) > COALESCE((
-                    SELECT SUM(dd.cantidad)
-                    FROM devoluciones_detalle dd
-                    JOIN devoluciones dv ON dv.id = dd.devolucion_id
-                    WHERE dd.salida_detalle_id = x.id
-                      AND UPPER(dv.estado) IN ('APROBADO','APROBADA')
-                      AND NOT COALESCE(dv.anulada, false)), 0)",
-            new { Id = salidaId }, tx)).ToList();
+        var sinPlaca = await cn.ExecuteScalarAsync<int>(@"
+            SELECT COUNT(*) FROM salidas_detalle
+            WHERE salida_id = @Id AND placa_id IS NULL;", new { Id = salidaId }, tx);
 
-        if (duplicados.Count > 0)
+        if (sinPlaca > 0)
             throw new InvalidOperationException(
-                "Esas placas ya están en custodia en: " + string.Join("; ", duplicados) +
-                ". Registre primero el A23 de esa entrega.");
+                "Hay líneas sin placa del inventario. Elimínelas y vuelva a agregar las placas.");
+
+        var repetidas = (await cn.QueryAsync<string>(@"
+            SELECT p.placa
+            FROM salidas_detalle x
+            JOIN placas p ON p.id = x.placa_id
+            WHERE x.salida_id = @Id
+            GROUP BY p.placa
+            HAVING COUNT(*) > 1;", new { Id = salidaId }, tx)).ToList();
+
+        if (repetidas.Count > 0)
+            throw new InvalidOperationException("Placas repetidas en la entrega: " + string.Join(", ", repetidas) + ".");
+
+        var malBien = (await cn.QueryAsync<string>(@"
+            SELECT p.placa || ' → ' || b.nombre
+            FROM salidas_detalle x
+            JOIN placas p ON p.id = x.placa_id
+            JOIN bienes b ON b.id = x.bien_id
+            WHERE x.salida_id = @Id
+              AND p.bien_id <> x.bien_id;", new { Id = salidaId }, tx)).ToList();
+
+        if (malBien.Count > 0)
+            throw new InvalidOperationException(
+                "Hay placas que no corresponden al bien de la línea: " + string.Join("; ", malBien) + ".");
+
+        var estados = (await cn.QueryAsync<PlacaEstado>(@"
+            SELECT p.id AS Id, p.placa AS Placa, p.estado AS Estado
+            FROM placas p
+            JOIN salidas_detalle x ON x.placa_id = p.id
+            WHERE x.salida_id = @Id
+            ORDER BY p.placa
+            FOR UPDATE OF p;", new { Id = salidaId }, tx)).ToList();
+
+        var noDisponibles = estados
+            .Where(e => !string.Equals(e.Estado, "en_bodega", StringComparison.OrdinalIgnoreCase)
+                     && !string.Equals(e.Estado, "devuelta", StringComparison.OrdinalIgnoreCase))
+            .Select(e => $"{e.Placa} ({e.Estado})")
+            .ToList();
+
+        if (noDisponibles.Count > 0)
+            throw new InvalidOperationException(
+                "Estas placas ya no están disponibles: " + string.Join("; ", noDisponibles) + ".");
+    }
+
+    // Anular un A22 aprobado: devuelve sus placas de en_custodia → en_bodega.
+    private static async Task RevertirPlacasDeSalidaAsync(
+        NpgsqlConnection cn, NpgsqlTransaction tx, int salidaId)
+    {
+        var estados = (await cn.QueryAsync<PlacaEstado>(@"
+            SELECT p.id AS Id, p.placa AS Placa, p.estado AS Estado
+            FROM placas p
+            JOIN salidas_detalle x ON x.placa_id = p.id
+            WHERE x.salida_id = @Id
+            ORDER BY p.placa
+            FOR UPDATE OF p;", new { Id = salidaId }, tx)).ToList();
+
+        if (estados.Count == 0)
+            throw new InvalidOperationException(
+                "La salida no tiene placas asociadas (documento viejo); no se puede anular por este medio.");
+
+        var noEnCustodia = estados
+            .Where(e => !string.Equals(e.Estado, "en_custodia", StringComparison.OrdinalIgnoreCase))
+            .Select(e => $"{e.Placa} ({e.Estado})")
+            .ToList();
+
+        if (noEnCustodia.Count > 0)
+            throw new InvalidOperationException(
+                "No se puede anular: estas placas ya no están en custodia: " + string.Join("; ", noEnCustodia) + ".");
+
+        await cn.ExecuteAsync(@"
+            UPDATE placas p
+               SET estado = 'en_bodega',
+                   updated_at = NOW()
+              FROM salidas_detalle x
+             WHERE x.salida_id = @Id
+               AND x.placa_id = p.id
+               AND p.estado = 'en_custodia';", new { Id = salidaId }, tx);
     }
 
     private async Task AplicarSalidaAsync(
@@ -1570,6 +1785,7 @@ public class SalidaRepository : ISalidaRepository
         public int BienId { get; set; }
         public decimal Cantidad { get; set; }
         public bool OrigenBodega { get; set; }
+        public int? PlacaId { get; set; }
         public string Descripcion { get; set; } = "";
     }
 
@@ -1593,5 +1809,12 @@ public class SalidaRepository : ISalidaRepository
         public string? TipoBien { get; set; }
         public int InstitucionId { get; set; }
         public int? DependenciaId { get; set; }
+    }
+
+    private sealed class PlacaEstado
+    {
+        public int Id { get; set; }
+        public string Placa { get; set; } = "";
+        public string Estado { get; set; } = "";
     }
 }

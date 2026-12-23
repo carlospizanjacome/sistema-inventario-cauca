@@ -597,6 +597,7 @@ WHERE b.id = @BienId;",
                     throw new InvalidOperationException($"El artículo con id {l.BienId} no existe en el catálogo.");
             }
 
+            await RecalcularTotalAsync(cn, tx, entradaId);
             await tx.CommitAsync();
             return lista.Count;
         }
@@ -616,7 +617,7 @@ WHERE b.id = @BienId;",
         try
         {
             var cab = await cn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT estado, numero, anio, dependencia_id, bodega_id, factura, orden_compra, " +
+                "SELECT estado, numero, anio, fecha, dependencia_id, bodega_id, factura, orden_compra, " +
                 "proveedor_id, proveedor, valor_factura " +
                 "FROM entradas WHERE id = @Id FOR UPDATE;",
                 new { Id = id }, tx);
@@ -732,21 +733,23 @@ WHERE b.id = @BienId;",
                 else
                 {
                     await cn.ExecuteAsync(
-    "UPDATE bienes SET " +
-    "cantidad = COALESCE(cantidad, 0) + @Cantidad, " +
-    "stock_actual = COALESCE(stock_actual, 0) + @Cantidad, " +
-    "dependencia_id = COALESCE(dependencia_id, @DependenciaId), " +
-    "valor_adquisicion = COALESCE(NULLIF(valor_adquisicion, 0), @ValorUnitario), " +
-    "fecha_adquisicion = COALESCE(fecha_adquisicion, @Fecha), " +
-    "updated_at = NOW() WHERE id = @BienId;",
-    new
-    {
-        Cantidad = cantidad,
-        BienId = (int)l.bien_id,
-        DependenciaId = dep,
-        ValorUnitario = (decimal)l.valor_unitario,
-        Fecha = cab.Fecha.Date
-    }, tx);
+        "UPDATE bienes SET " +
+        "cantidad = COALESCE(cantidad, 0) + @Cantidad, " +
+        "stock_actual = COALESCE(stock_actual, 0) + @Cantidad, " +
+        "dependencia_id = COALESCE(dependencia_id, @DependenciaId), " +
+        "valor_adquisicion = COALESCE(NULLIF(valor_adquisicion, 0), @ValorUnitario), " +
+        "fecha_adquisicion = COALESCE(fecha_adquisicion, @Fecha), " +
+        "updated_at = NOW() WHERE id = @BienId;",
+        new
+        {
+            Cantidad = cantidad,
+            BienId = (int)l.bien_id,
+            DependenciaId = dep,
+            ValorUnitario = (decimal)l.valor_unitario,
+
+            Fecha = ((DateOnly)cab.fecha).ToDateTime(TimeOnly.MinValue)
+
+        }, tx);
 
                 }
             }
@@ -754,6 +757,11 @@ WHERE b.id = @BienId;",
             await cn.ExecuteAsync(
                 "UPDATE entradas SET estado = 'APROBADA' WHERE id = @Id;",
                 new { Id = id }, tx);
+
+            // Genera una placa por cada unidad de las líneas devolutivas (idempotente).
+            await cn.ExecuteAsync(
+                "SELECT public.fn_generar_placas_entrada(@EntradaId);",
+                new { EntradaId = id }, tx);
 
             await tx.CommitAsync();
         }
@@ -763,6 +771,7 @@ WHERE b.id = @BienId;",
             throw;
         }
     }
+
 
     public async Task AnularAsync(int id, string motivo)
     {
@@ -816,6 +825,19 @@ WHERE b.id = @BienId;",
                             new { Cantidad = (int)l.cantidad, BienId = (int)l.bien_id }, tx);
                     }
                 }
+
+                var noEnBodega = await cn.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(*)::int FROM placas WHERE entrada_id = @Id AND estado <> 'en_bodega';",
+                    new { Id = id }, tx);
+
+                if (noEnBodega > 0)
+                    throw new InvalidOperationException(
+                        "No se puede anular la entrada: hay placas que no están en bodega.");
+
+                await cn.ExecuteAsync(
+                    "UPDATE placas SET estado = 'anulada', updated_at = NOW() " +
+                    "WHERE entrada_id = @Id AND estado = 'en_bodega';",
+                    new { Id = id }, tx);
             }
 
             await cn.ExecuteAsync(
@@ -849,6 +871,26 @@ WHERE b.id = @BienId;",
             Filtro = string.IsNullOrWhiteSpace(filtro) ? null : "%" + filtro.Trim() + "%",
             Limite = limite
         });
+    }
+
+    public async Task<List<PlacaEntradaDTO>> ObtenerPlacasDeEntradaAsync(int entradaId)
+    {
+        const string sql = @"
+            SELECT p.id                AS Id,
+                   p.placa             AS Placa,
+                   p.bien_id           AS BienId,
+                   b.codigo            AS BienCodigo,
+                   b.nombre            AS BienNombre,
+                   p.valor_adquisicion AS ValorAdquisicion,
+                   p.serie             AS Serie,
+                   p.estado            AS Estado
+              FROM placas p
+              JOIN bienes b ON b.id = p.bien_id
+             WHERE p.entrada_id = @EntradaId
+             ORDER BY p.id;";
+
+        using var cn = new NpgsqlConnection(_cs);
+        return (await cn.QueryAsync<PlacaEntradaDTO>(sql, new { EntradaId = entradaId })).ToList();
     }
 
     public async Task<ResultadoPaginado<EntradaDetalleDTO>> BuscarArticulosParaEntradaAsync(

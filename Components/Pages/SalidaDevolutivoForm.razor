@@ -232,23 +232,10 @@
                                 <td><code>@ln.BienCodigo</code></td>
                                 <td>@ln.BienNombre</td>
                                 <td>@(string.IsNullOrWhiteSpace(ln.UnidadMedida) ? "—" : ln.UnidadMedida)</td>
-                                <td class="text-center">
-                                    <input type="number" min="1" step="1" class="form-control sol-input-cant"
-                                           disabled="@(!PuedeEditar)" value="@DecTexto(ln.Cantidad)"
-                                           @onchange="e => ln.Cantidad = ParseDec(e)" />
-                                </td>
-                                <td style="padding:0 4px !important;">
-                                    <input type="text" class="form-control" disabled="@(!PuedeEditar)"
-                                           placeholder="Placa" value="@ln.Placa" @onchange="e => ln.Placa = e.Value?.ToString()" />
-                                </td>
-                                <td style="padding:0 4px !important;">
-                                    <input type="text" class="form-control" disabled="@(!PuedeEditar)"
-                                           placeholder="Serie" value="@ln.Serie" @onchange="e => ln.Serie = e.Value?.ToString()" />
-                                </td>
-                                <td style="padding:0 4px !important;">
-                                    <input type="text" class="form-control" disabled="@(!PuedeEditar)"
-                                           placeholder="Marca" value="@ln.Marca" @onchange="e => ln.Marca = e.Value?.ToString()" />
-                                </td>
+                                <td class="text-center">@DecTexto(ln.Cantidad)</td>
+                                <td style="padding:0 4px !important;"><code>@ln.Placa</code></td>
+                                <td>@(string.IsNullOrWhiteSpace(ln.Serie) ? "—" : ln.Serie)</td>
+                                <td>@(string.IsNullOrWhiteSpace(ln.Marca) ? "—" : ln.Marca)</td>
                                 <td style="padding:0 4px !important;">
                                     <input type="text" class="form-control" disabled="@(!PuedeEditar)"
                                            placeholder="Especificaciones" value="@ln.Especificaciones"
@@ -295,15 +282,15 @@
     </div>
 </div>
 
-@* ═══ MODAL DEVOLUTIVOS ═══ *@
+@* ═══ MODAL PLACAS DISPONIBLES ═══ *@
 @if (_modalDevolutivos)
 {
     <div class="sol-modal-backdrop">
         <div class="sol-modal">
             <div class="sol-modal-header">
                 <div>
-                    <h3><i class="bi bi-box-seam"></i> Agregar devolutivos</h3>
-                    <small>@(_paginaArticulos?.TotalRegistros ?? 0) artículos · @_seleccionados.Count seleccionados</small>
+                    <h3><i class="bi bi-upc-scan"></i> Agregar placas (devolutivos)</h3>
+                    <small>@(_paginaPlacas?.TotalRegistros ?? 0) placas · @_seleccionadas.Count seleccionadas</small>
                 </div>
                 <button class="sol-close" @onclick="CerrarModalDevolutivos"><i class="bi bi-x-lg"></i></button>
             </div>
@@ -312,7 +299,7 @@
                 <div class="sol-modal-toolbar">
                     <div class="sol-buscar">
                         <i class="bi bi-search"></i>
-                        <input type="text" placeholder="Buscar por código o nombre…"
+                        <input type="text" placeholder="Buscar por placa, código, nombre o serie…"
                                @bind="_busqueda" @bind:event="oninput" @bind:after="BuscarDebounce" />
                     </div>
                 </div>
@@ -321,32 +308,34 @@
                     <thead>
                         <tr>
                             <th style="width:36px;"></th>
+                            <th style="width:120px;">Placa</th>
                             <th style="width:110px;">Código</th>
                             <th>Elemento</th>
-                            <th style="width:85px;">Unidad</th>
-                            <th class="text-center" style="width:70px;">Stock</th>
-                            <th class="text-end" style="width:120px;">Valor unit.</th>
+                            <th style="width:110px;">Serie</th>
+                            <th style="width:110px;">Marca</th>
+                            <th class="text-end" style="width:110px;">Valor</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @if (_paginaArticulos is null || _paginaArticulos.Items.Count == 0)
+                        @if (_paginaPlacas is null || _paginaPlacas.Items.Count == 0)
                         {
-                            <tr><td colspan="6" class="text-center py-4 sol-muted">Sin devolutivos disponibles.</td></tr>
+                            <tr><td colspan="7" class="text-center py-4 sol-muted">Sin placas disponibles.</td></tr>
                         }
                         else
                         {
-                            @foreach (var a in _paginaArticulos.Items)
+                            @foreach (var pc in _paginaPlacas.Items)
                             {
-                                <tr @key="a.BienId">
+                                <tr @key="pc.Id">
                                     <td class="text-center">
-                                        <input type="checkbox" checked="@_seleccionados.ContainsKey(a.BienId)"
-                                               @onchange="e => Toggle(a, e)" />
+                                        <input type="checkbox" checked="@_seleccionadas.ContainsKey(pc.Id)"
+                                               @onchange="e => Toggle(pc, e)" />
                                     </td>
-                                    <td><code>@a.BienCodigo</code></td>
-                                    <td>@a.BienNombre</td>
-                                    <td>@(string.IsNullOrWhiteSpace(a.UnidadMedida) ? "—" : a.UnidadMedida)</td>
-                                    <td class="text-center">@((a.StockActual ?? 0).ToString("N0"))</td>
-                                    <td class="text-end">@a.ValorUnitario.ToString("N2")</td>
+                                    <td><code>@pc.Placa</code></td>
+                                    <td><code>@pc.BienCodigo</code></td>
+                                    <td>@pc.BienNombre</td>
+                                    <td>@(string.IsNullOrWhiteSpace(pc.Serie) ? "—" : pc.Serie)</td>
+                                    <td>@(string.IsNullOrWhiteSpace(pc.Marca) ? "—" : pc.Marca)</td>
+                                    <td class="text-end">@pc.ValorAdquisicion.ToString("N2")</td>
                                 </tr>
                             }
                         }
@@ -369,8 +358,8 @@
             <div class="sol-modal-footer">
                 <button type="button" class="btn btn-cancel" @onclick="CerrarModalDevolutivos">Cancelar</button>
                 <button type="button" class="btn btn-save" @onclick="AgregarSeleccionados"
-                        disabled="@(_seleccionados.Count == 0)">
-                    <i class="bi bi-arrow-right-circle"></i> Agregar (@_seleccionados.Count)
+                        disabled="@(_seleccionadas.Count == 0)">
+                    <i class="bi bi-arrow-right-circle"></i> Agregar (@_seleccionadas.Count)
                 </button>
             </div>
         </div>
@@ -441,10 +430,10 @@
 
     private bool _modalDevolutivos;
     private string? _busqueda;
-    private ResultadoPaginado<SalidaDetalleDTO>? _paginaArticulos;
+    private ResultadoPaginado<PlacaDisponibleDTO>? _paginaPlacas;
     private int _paginaActual = 1;
     private const int Tamano = 15;
-    private readonly Dictionary<int, SalidaDetalleDTO> _seleccionados = new();
+    private readonly Dictionary<int, PlacaDisponibleDTO> _seleccionadas = new();
     private CancellationTokenSource? _debounce;
 
     protected override async Task OnInitializedAsync()
@@ -535,6 +524,7 @@
             Cantidad = l.Cantidad,
             CantidadSolicitada = l.Cantidad,
             ValorUnitario = l.ValorUnitario,
+            PlacaId = l.PlacaId,
             Placa = l.Placa,
             Serie = l.Serie,
             Marca = l.Marca,
@@ -668,7 +658,7 @@
     {
         if (!PuedeEditar) return;
 
-        _seleccionados.Clear();
+        _seleccionadas.Clear();
         _busqueda = null;
         _paginaActual = 1;
         _modalDevolutivos = true;
@@ -683,7 +673,7 @@
 
     private async Task Buscar()
     {
-        _paginaArticulos = await SalidaRepo.BuscarArticulosDevolutivosAsync(_busqueda, _paginaActual, Tamano);
+        _paginaPlacas = await SalidaRepo.BuscarPlacasDisponiblesAsync(_busqueda, _paginaActual, Tamano);
         StateHasChanged();
     }
 
@@ -712,37 +702,44 @@
 
     private int TotalPaginas()
     {
-        var total = _paginaArticulos?.TotalRegistros ?? 0;
+        var total = _paginaPlacas?.TotalRegistros ?? 0;
         return total == 0 ? 1 : (int)Math.Ceiling(total / (double)Tamano);
     }
 
-    private void Toggle(SalidaDetalleDTO art, ChangeEventArgs e)
+    private void Toggle(PlacaDisponibleDTO pc, ChangeEventArgs e)
     {
-        if (e.Value is bool b && b) _seleccionados[art.BienId] = art;
-        else _seleccionados.Remove(art.BienId);
+        if (e.Value is bool b && b) _seleccionadas[pc.Id] = pc;
+        else _seleccionadas.Remove(pc.Id);
     }
 
     private void AgregarSeleccionados()
     {
-        foreach (var art in _seleccionados.Values)
+        foreach (var pc in _seleccionadas.Values)
         {
+            if (_salida.Lineas.Any(l => l.PlacaId == pc.Id)) continue;   // no repetir la misma placa
+
             _salida.Lineas.Add(new SalidaDetalleDTO
             {
-                BienId = art.BienId,
-                BienCodigo = art.BienCodigo,
-                BienNombre = art.BienNombre,
-                Descripcion = art.BienNombre,
-                UnidadMedida = art.UnidadMedida,
+                PlacaId = pc.Id,
+                BienId = pc.BienId,
+                BienCodigo = pc.BienCodigo,
+                BienNombre = pc.BienNombre,
+                Descripcion = pc.BienNombre,
+                UnidadMedida = pc.UnidadMedida,
                 TipoBien = "devolutivo",
                 Cantidad = 1,
                 CantidadSolicitada = 1,
-                ValorUnitario = art.ValorUnitario,
-                OrigenBodega = art.OrigenBodega,
+                ValorUnitario = pc.ValorAdquisicion,
+                Placa = pc.Placa,
+                Serie = pc.Serie,
+                Marca = pc.Marca,
+                EstadoFisico = pc.EstadoFisico,
+                OrigenBodega = true,
                 Orden = _salida.Lineas.Count + 1
             });
         }
 
-        _seleccionados.Clear();
+        _seleccionadas.Clear();
         _modalDevolutivos = false;
         StateHasChanged();
     }
@@ -808,13 +805,10 @@
             return;
         }
 
-        var sinPlaca = _salida.Lineas
-            .Where(l => string.IsNullOrWhiteSpace(l.Placa) && string.IsNullOrWhiteSpace(l.Serie))
-            .ToList();
-
+        var sinPlaca = _salida.Lineas.Where(l => l.PlacaId is null or <= 0).ToList();
         if (sinPlaca.Count > 0)
         {
-            Toast.Error("Cada devolutivo debe tener placa o serie.");
+            Toast.Error("Cada devolutivo debe ser una placa del inventario (use 'Agregar devolutivo').");
             return;
         }
 

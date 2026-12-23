@@ -44,133 +44,229 @@
             </div>
         }
 
-        <div class="row g-3">
-            <div class="col-lg-6">
-                <div class="card p-3">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h5 class="mb-0">Devolutivos por placa</h5>
-                        <input type="text" class="form-control" style="max-width:260px;"
-                               placeholder="Buscar placa, bien o funcionario…"
-                               @bind="_filtro" @bind:event="oninput" @bind:after="BuscarDebounce" />
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <button type="button" class="nav-link @(_tab == "documento" ? "active" : "")"
+                        @onclick="IrTabDocumentoAsync">
+                    <i class="bi bi-file-earmark-text"></i> Por documento (A22)
+                </button>
+            </li>
+            <li class="nav-item">
+                <button type="button" class="nav-link @(_tab == "placa" ? "active" : "")"
+                        @onclick="IrTabPlacaAsync">
+                    <i class="bi bi-upc-scan"></i> Por placa
+                </button>
+            </li>
+        </ul>
+
+        @if (_tab == "documento")
+        {
+            <div class="card p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="mb-0">Documentos A22</h5>
+                    <input type="text" class="form-control" style="max-width:280px;"
+                           placeholder="Buscar Nº A22, funcionario o ubicación…"
+                           @bind="_filtroDocs" @bind:event="oninput" @bind:after="BuscarDocsDebounce" />
+                </div>
+
+                @if (_paginaDocs is null || !_paginaDocs.Items.Any())
+                {
+                    <div class="text-center py-4 text-muted">Sin documentos A22.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table modern-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Nº A22</th>
+                                    <th>Fecha</th>
+                                    <th>Funcionario</th>
+                                    <th>Ubicación</th>
+                                    <th class="text-center">Ítems</th>
+                                    <th class="text-end">Total</th>
+                                    <th>Estado</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var d in _paginaDocs.Items)
+                                {
+                                    <tr style="cursor:pointer;" @onclick="() => AbrirDocumentoAsync(d)">
+                                        <td><code>@(d.Numero is int nn ? $"A22-{nn:0000}/{d.Anio}" : $"A22 #{d.SalidaId}")</code></td>
+                                        <td>@($"{d.Fecha:dd MMM yyyy}")</td>
+                                        <td>@(string.IsNullOrWhiteSpace(d.Funcionario) ? "—" : d.Funcionario)</td>
+                                        <td>@(string.IsNullOrWhiteSpace(d.Ubicacion) ? "—" : d.Ubicacion)</td>
+                                        <td class="text-center">@d.Items</td>
+                                        <td class="text-end">@($"{d.Total:N2}")</td>
+                                        <td>
+                                            @if (d.Anulada)
+                                            {
+                                                <span class="badge badge-neutral">Anulada</span>
+                                            }
+                                            else if (d.TienePendientes)
+                                            {
+                                                <span class="badge badge-neutral">Pendiente</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge badge-ok">Completa</span>
+                                            }
+                                        </td>
+                                        <td class="text-end"><i class="bi bi-chevron-right"></i></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
                     </div>
 
-                    @if (_pagina is null || !_pagina.Items.Any())
-                    {
-                        <div class="text-center py-4 text-muted">Sin devolutivos registrados.</div>
-                    }
-                    else
-                    {
-                        <div class="table-responsive" style="max-height:380px;overflow:auto;">
-                            <table class="table modern-table mb-0">
-                                <thead>
-                                    <tr>
-                                        <th>Placa</th>
-                                        <th>Bien</th>
-                                        <th>Ubicación actual</th>
-                                        <th>Estado</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var p in _pagina.Items)
-                                    {
-                                        <tr style="cursor:pointer;" class="@(p.Placa == _placaSel ? "table-active" : "")"
-                                            @onclick="() => SeleccionarAsync(p.Placa)">
-                                            <td><code>@p.Placa</code></td>
-                                            <td>@(string.IsNullOrWhiteSpace(p.Bien) ? "—" : p.Bien)</td>
-                                            <td>@(p.Ubicacion ?? "—")</td>
-                                            <td>
-                                                <span class="badge @(p.EnBodega ? "badge-ok" : "badge-neutral")">
-                                                    @(p.EnBodega ? "En bodega" : "En custodia")
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
+                    <Paginador T="DevolutivoDTO" Resultado="_paginaDocs"
+                               OnCambioPagina="CambioPaginaDocs" OnCambioTamano="CambioTamanoDocs" />
+                }
+            </div>
+        }
+        else
+        {
+            @if (_salidaFiltroId is not null)
+            {
+                <div class="mb-2">
+                    <span class="badge badge-neutral">
+                        Filtrando por @_salidaFiltroNumero
+                        <button type="button" class="btn-icon" @onclick="QuitarFiltroSalidaAsync" title="Quitar filtro">
+                            <i class="bi bi-x"></i>
+                        </button>
+                    </span>
+                </div>
+            }
+
+            <div class="row g-3">
+                <div class="col-lg-6">
+                    <div class="card p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h5 class="mb-0">Devolutivos por placa</h5>
+                            <input type="text" class="form-control" style="max-width:260px;"
+                                   placeholder="Buscar placa, bien o funcionario…"
+                                   @bind="_filtro" @bind:event="oninput" @bind:after="BuscarDebounce" />
                         </div>
 
-                        <Paginador T="DevolutivoPlacaDTO" Resultado="_pagina"
-                                   OnCambioPagina="CambioPagina" OnCambioTamano="CambioTamano" />
-                    }
-                </div>
-            </div>
-
-            <div class="col-lg-6">
-                <div class="card p-3">
-                    <h5 class="mb-3">
-                        Hoja de vida
-                        @if (!string.IsNullOrWhiteSpace(_placaSel))
+                        @if (_pagina is null || !_pagina.Items.Any())
                         {
-                            <small class="text-muted">placa @_placaSel</small>
+                            <div class="text-center py-4 text-muted">Sin devolutivos registrados.</div>
                         }
-                    </h5>
+                        else
+                        {
+                            <div class="table-responsive" style="max-height:380px;overflow:auto;">
+                                <table class="table modern-table mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Placa</th>
+                                            <th>Bien</th>
+                                            <th>Ubicación actual</th>
+                                            <th>Estado</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var p in _pagina.Items)
+                                        {
+                                            <tr style="cursor:pointer;" class="@(p.Placa == _placaSel ? "table-active" : "")"
+                                                @onclick="() => SeleccionarAsync(p.Placa)">
+                                                <td><code>@p.Placa</code></td>
+                                                <td>@(string.IsNullOrWhiteSpace(p.Bien) ? "—" : p.Bien)</td>
+                                                <td>@(p.Ubicacion ?? "—")</td>
+                                                <td>
+                                                    <span class="badge @(p.EnBodega ? "badge-ok" : "badge-neutral")">
+                                                        @(p.EnBodega ? "En bodega" : "En custodia")
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
 
-                    @if (string.IsNullOrWhiteSpace(_placaSel))
-                    {
-                        <div class="text-center py-4 text-muted">Seleccione una placa del listado.</div>
-                    }
-                    else if (_cargandoHoja)
-                    {
-                        <div class="text-center py-4 text-muted">Cargando movimientos…</div>
-                    }
-                    else if (!_movsSel.Any())
-                    {
-                        <div class="text-center py-4 text-muted">Sin movimientos.</div>
-                    }
-                    else
-                    {
-                        <div style="max-height:420px;overflow:auto;">
-                            @foreach (var m in _movsSel)
+                            <Paginador T="DevolutivoPlacaDTO" Resultado="_pagina"
+                                       OnCambioPagina="CambioPagina" OnCambioTamano="CambioTamano" />
+                        }
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card p-3">
+                        <h5 class="mb-3">
+                            Hoja de vida
+                            @if (!string.IsNullOrWhiteSpace(_placaSel))
                             {
-                                var esA23 = m.Tipo == "A23";
-                                var aprobado = string.Equals(m.Estado, "APROBADO", StringComparison.OrdinalIgnoreCase) && !m.Anulada;
-                                var activo = EsActivo(m);
-                                <div class="d-flex gap-2 mb-3 align-items-start" style="cursor:pointer;"
-                                     title="Abrir @(m.Tipo)-@m.Numero.ToString("0000")/@m.Anio"
-                                     @onclick="() => AbrirMovimiento(m)">
-                                    <div style="width:34px;text-align:center;">
-                                        <i class="bi @(esA23 ? "bi-arrow-return-left" : "bi-box-arrow-up-right")"
-                                           style="color:@(esA23 ? "#64748b" : "#16a34a");font-size:1.1rem;"></i>
-                                    </div>
-                                    <div class="flex-grow-1">
-                                        <div>
-                                            <strong>@(esA23 ? "Devolución" : "Entrega")</strong>
-                                            <code class="ms-1">@(m.Tipo)-@m.Numero.ToString("0000")/@m.Anio</code>
-                                            <span class="cadena-chip @(m.Anulada ? "anulada" : activo ? "activa" : "protegida") ms-1">
-                                                @(m.Anulada ? "Anulada" : activo ? "Activa" : "Inactiva")
-                                            </span>
-                                        </div>
-                                        <small class="text-muted">
-                                            @(esA23
-                                                ? $"Devuelve {m.Funcionario ?? "—"} → almacén"
-                                                : $"Entrega almacén → {m.Funcionario ?? "—"}")
-                                            · @m.Fecha.ToString("dd MMM yyyy")
-                                        </small>
-                                        <div><small class="text-muted">@m.Ubicacion</small></div>
-                                    </div>
-                                    @if (!esA23 && activo && aprobado)
-                                    {
-                                        <button class="btn-icon" @onclick:stopPropagation="true"
-                                                @onclick="() => AbrirA23(m.SalidaId)"
-                                                title="Registrar devolución (A23)">
-                                            <i class="bi bi-arrow-return-left"></i>
-                                        </button>
-                                    }
-                                    @if (esA23 && activo && aprobado)
-                                    {
-                                        <button class="btn-icon" @onclick:stopPropagation="true"
-                                                @onclick="() => Reentrega(m.SalidaId)"
-                                                title="Nuevo A22 (reentrega)">
-                                            <i class="bi bi-arrow-repeat"></i>
-                                        </button>
-                                    }
-                                </div>
+                                <small class="text-muted">placa @_placaSel</small>
                             }
-                        </div>
-                    }
+                        </h5>
+
+                        @if (string.IsNullOrWhiteSpace(_placaSel))
+                        {
+                            <div class="text-center py-4 text-muted">Seleccione una placa del listado.</div>
+                        }
+                        else if (_cargandoHoja)
+                        {
+                            <div class="text-center py-4 text-muted">Cargando movimientos…</div>
+                        }
+                        else if (!_movsSel.Any())
+                        {
+                            <div class="text-center py-4 text-muted">Sin movimientos.</div>
+                        }
+                        else
+                        {
+                            <div style="max-height:420px;overflow:auto;">
+                                @foreach (var m in _movsSel)
+                                {
+                                    var esA23 = m.Tipo == "A23";
+                                    var aprobado = string.Equals(m.Estado, "APROBADO", StringComparison.OrdinalIgnoreCase) && !m.Anulada;
+                                    var activo = EsActivo(m);
+                                    <div class="d-flex gap-2 mb-3 align-items-start" style="cursor:pointer;"
+                                         title="Abrir @(m.Tipo)-@m.Numero.ToString("0000")/@m.Anio"
+                                         @onclick="() => AbrirMovimiento(m)">
+                                        <div style="width:34px;text-align:center;">
+                                            <i class="bi @(esA23 ? "bi-arrow-return-left" : "bi-box-arrow-up-right")"
+                                               style="color:@(esA23 ? "#64748b" : "#16a34a");font-size:1.1rem;"></i>
+                                        </div>
+                                        <div class="flex-grow-1">
+                                            <div>
+                                                <strong>@(esA23 ? "Devolución" : "Entrega")</strong>
+                                                <code class="ms-1">@(m.Tipo)-@m.Numero.ToString("0000")/@m.Anio</code>
+                                                <span class="cadena-chip @(m.Anulada ? "anulada" : activo ? "activa" : "protegida") ms-1">
+                                                    @(m.Anulada ? "Anulada" : activo ? "Activa" : "Inactiva")
+                                                </span>
+                                            </div>
+                                            <small class="text-muted">
+                                                @(esA23
+                                                    ? $"Devuelve {m.Funcionario ?? "—"} → almacén"
+                                                    : $"Entrega almacén → {m.Funcionario ?? "—"}")
+                                                · @m.Fecha.ToString("dd MMM yyyy")
+                                            </small>
+                                            <div><small class="text-muted">@m.Ubicacion</small></div>
+                                        </div>
+                                        @if (!esA23 && activo && aprobado)
+                                        {
+                                            <button class="btn-icon" @onclick:stopPropagation="true"
+                                                    @onclick="() => AbrirA23(m.SalidaId)"
+                                                    title="Registrar devolución (A23)">
+                                                <i class="bi bi-arrow-return-left"></i>
+                                            </button>
+                                        }
+                                        @if (esA23 && activo && aprobado)
+                                        {
+                                            <button class="btn-icon" @onclick:stopPropagation="true"
+                                                    @onclick="() => Reentrega(m.SalidaId)"
+                                                    title="Nuevo A22 (reentrega)">
+                                                <i class="bi bi-arrow-repeat"></i>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
                 </div>
             </div>
-        </div>
+        }
     }
 </div>
 
@@ -185,6 +281,18 @@
     private bool _cargando;
     private bool _cargandoHoja;
     private CancellationTokenSource? _debounce;
+
+    // Pestaña "Por documento (A22)"
+    private string _tab = "documento";
+    private ResultadoPaginado<DevolutivoDTO>? _paginaDocs;
+    private int _paginaDocsActual = 1;
+    private int _tamanoDocs = 15;
+    private string _filtroDocs = "";
+    private CancellationTokenSource? _debounceDocs;
+
+    // Filtro de la pestaña "Por placa" (al entrar desde un documento)
+    private int? _salidaFiltroId;
+    private string? _salidaFiltroNumero;
 
     private bool _mostrarFormulario;
     private int _salidaA22Id;
@@ -211,6 +319,7 @@
         _cargando = true;
         try
         {
+            await CargarDocumentos();
             await CargarPagina();
 
             var primera = _pagina?.Items.FirstOrDefault();
@@ -234,7 +343,73 @@
     {
         _pagina = await SalidaRepo.ObtenerDevolutivosPorPlacaPaginadoAsync(
             _paginaActual, _tamanoPagina,
-            string.IsNullOrWhiteSpace(_filtro) ? null : _filtro);
+            string.IsNullOrWhiteSpace(_filtro) ? null : _filtro,
+            _salidaFiltroId);
+    }
+
+    private async Task CargarDocumentos()
+    {
+        _paginaDocs = await SalidaRepo.ObtenerDocumentosA22PaginadoAsync(
+            _paginaDocsActual, _tamanoDocs,
+            string.IsNullOrWhiteSpace(_filtroDocs) ? null : _filtroDocs);
+    }
+
+    private async Task IrTabDocumentoAsync() => await IrTabAsync("documento");
+    private async Task IrTabPlacaAsync() => await IrTabAsync("placa");
+
+    private async Task IrTabAsync(string tab)
+    {
+        if (_tab == tab) return;
+        _tab = tab;
+
+        if (tab == "documento")
+        {
+            _paginaDocsActual = 1;
+            await CargarDocumentos();
+        }
+        else
+        {
+            _paginaActual = 1;
+            await CargarPagina();
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task AbrirDocumentoAsync(DevolutivoDTO d)
+    {
+        _salidaFiltroId = d.SalidaId;
+        _salidaFiltroNumero = d.Numero is int n
+            ? $"A22-{n:0000}/{d.Anio}"
+            : $"A22 #{d.SalidaId}";
+        _tab = "placa";
+        _paginaActual = 1;
+        _filtro = "";
+
+        await CargarPagina();
+
+        var primera = _pagina?.Items.FirstOrDefault();
+        if (primera is not null)
+        {
+            _placaSel = primera.Placa;
+            _movsSel = await SalidaRepo.ObtenerHojaRutaPlacaAsync(primera.Placa);
+        }
+        else
+        {
+            _placaSel = null;
+            _movsSel = new List<DevolutivoMovimientoDTO>();
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task QuitarFiltroSalidaAsync()
+    {
+        _salidaFiltroId = null;
+        _salidaFiltroNumero = null;
+        _paginaActual = 1;
+        await CargarPagina();
+        StateHasChanged();
     }
 
     private async Task BuscarDebounce()
@@ -254,6 +429,23 @@
         catch (TaskCanceledException) { }
     }
 
+    private async Task BuscarDocsDebounce()
+    {
+        _debounceDocs?.Cancel();
+        _debounceDocs = new CancellationTokenSource();
+        var token = _debounceDocs.Token;
+
+        try
+        {
+            await Task.Delay(350, token);
+            if (token.IsCancellationRequested) return;
+            _paginaDocsActual = 1;
+            await CargarDocumentos();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException) { }
+    }
+
     private async Task CambioPagina(int p)
     {
         _paginaActual = p;
@@ -266,6 +458,21 @@
         _tamanoPagina = t;
         _paginaActual = 1;
         await CargarPagina();
+        StateHasChanged();
+    }
+
+    private async Task CambioPaginaDocs(int p)
+    {
+        _paginaDocsActual = p;
+        await CargarDocumentos();
+        StateHasChanged();
+    }
+
+    private async Task CambioTamanoDocs(int t)
+    {
+        _tamanoDocs = t;
+        _paginaDocsActual = 1;
+        await CargarDocumentos();
         StateHasChanged();
     }
 
@@ -288,7 +495,6 @@
         }
     }
 
-    
     // Solo el último movimiento registrado de la hoja de vida queda Activo.
     private bool EsActivo(DevolutivoMovimientoDTO m)
     {
@@ -355,6 +561,7 @@
         _mostrarA23 = false;
         _salidaA23Id = 0;
 
+        await CargarDocumentos();
         await CargarPagina();
         if (!string.IsNullOrWhiteSpace(_placaSel))
             _movsSel = await SalidaRepo.ObtenerHojaRutaPlacaAsync(_placaSel);

@@ -29,6 +29,9 @@ public interface ISalidaRepository
     Task<ResultadoPaginado<SalidaDetalleDTO>> BuscarArticulosDevolutivosAsync(
         string? filtro = null, int pagina = 1, int tamano = 15);
 
+    Task<ResultadoPaginado<PlacaDisponibleDTO>> BuscarPlacasDisponiblesAsync(
+        string? filtro = null, int pagina = 1, int tamano = 15);
+
     // ═════════════════ ESCRITURA ═════════════════
     Task<int> CrearEntregaAsync(SalidaDTO dto);
     Task ActualizarAsync(SalidaDTO dto);
@@ -42,9 +45,12 @@ public interface ISalidaRepository
     Task<ResultadoPaginado<DevolutivoDTO>> ObtenerCadenaPaginadoAsync(
         int pagina = 1, int tamano = 25, string? filtro = null);
 
+    Task<ResultadoPaginado<DevolutivoDTO>> ObtenerDocumentosA22PaginadoAsync(
+        int pagina = 1, int tamano = 15, string? filtro = null);
+
     // ═════════════════ DASHBOARD DEVOLUTIVOS ═════════════════
     Task<ResultadoPaginado<DevolutivoPlacaDTO>> ObtenerDevolutivosPorPlacaPaginadoAsync(
-        int pagina = 1, int tamano = 50, string? filtro = null);
+        int pagina = 1, int tamano = 50, string? filtro = null, int? salidaId = null);
 
     Task<DevolutivoResumenDTO> ObtenerResumenDevolutivosAsync();
 

@@ -779,3 +779,48 @@
         outline: none;
         box-shadow: 0 0 0 3px rgba(31, 122, 77, .25);
     }
+.tabla-lista {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 0;
+    font-size: 13px;
+}
+
+    .tabla-lista th,
+    .tabla-lista td {
+        border: 1px solid #c5d3e3;
+        padding: 4px 10px;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    .tabla-lista th {
+        background: #dce6f1;
+        color: #3d5373;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .tabla-lista tbody tr:nth-child(even) td {
+        background: #f7f9fc;
+    }
+
+    .tabla-lista tbody tr:hover td {
+        background: #e8f0fe;
+    }
+
+    /* Proveedor ocupa el espacio disponible */
+    .tabla-lista th:nth-child(4),
+    .tabla-lista td:nth-child(4) {
+        width: 100%;
+        min-width: 260px;
+        white-space: normal;
+    }
+
+    /* Botones de acciones en una sola fila y compactos */
+    .tabla-lista td:last-child .btn-icon {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+    }

@@ -58,7 +58,7 @@
             <div class="wizard-card-header">
                 <h2><i class="bi bi-upload"></i> Cargar archivo</h2>
                 <p>Consumo: CÓDIGO | NOMBRE | UNIDAD | CANTIDAD | COSTO_UNITARIO | VALOR_TOTAL</p>
-                <p>Devolutivo: CÓDIGO | NOMBRE | UNIDAD | PLACA | SERIE | CANTIDAD | COSTO_UNITARIO | VALOR_TOTAL</p>
+                <p>Devolutivo: CODIGO_EXTERNO | DESCRIPCION | PLACA | CANTIDAD | VALOR_ARTICULO | FECHA_ADQUISICION | FECHA_ENTRADA | MODELO | PERIODO | ESTADO</p>
             </div>
 
             @if (_import is null)
@@ -255,6 +255,7 @@
                     <div>
                         <strong>Hay @_errores línea(s) con error.</strong>
                         <p>Corrija el archivo y vuelva a cargarlo. No se importará nada.</p>
+                        <p><strong>Motivo: @_filas.FirstOrDefault(x => !x.Ok)?.Error</strong></p>
                     </div>
                 </div>
             }
@@ -425,6 +426,11 @@
         public decimal Costo { get; set; }
         public string? Placa { get; set; }
         public string? Serie { get; set; }
+        public string? Modelo { get; set; }
+        public DateTime? FechaAdquisicion { get; set; }
+        public DateTime? FechaEntrada { get; set; }
+        public string? Periodo { get; set; }
+        public string? Estado { get; set; }
         public int BienId { get; set; }
         public string? Error { get; set; }
         public bool Ok => BienId > 0 && string.IsNullOrEmpty(Error);
@@ -481,7 +487,12 @@
                     Cantidad = l.Cantidad,
                     Costo = l.CostoUnitario,
                     Placa = string.IsNullOrWhiteSpace(l.Placa) ? null : l.Placa.Trim(),
-                    Serie = string.IsNullOrWhiteSpace(l.Serie) ? null : l.Serie.Trim()
+                    Serie = string.IsNullOrWhiteSpace(l.Serie) ? null : l.Serie.Trim(),
+                    Modelo = string.IsNullOrWhiteSpace(l.Modelo) ? null : l.Modelo.Trim(),
+                    FechaAdquisicion = l.FechaAdquisicion,
+                    FechaEntrada = l.FechaEntrada,
+                    Periodo = l.Periodo,
+                    Estado = l.Estado
                 });
             }
 
@@ -589,18 +600,30 @@
             {
                 foreach (var f in _filas.Where(x => x.Ok))
                 {
-                    if (string.IsNullOrWhiteSpace(f.Placa) && string.IsNullOrWhiteSpace(f.Serie))
-                        f.Error = "Falta PLACA o SERIE";
+                    if (string.IsNullOrWhiteSpace(f.Placa))
+                        f.Error = "Falta PLACA";
+                    else if (f.Cantidad != 1)
+                        f.Error = "Cantidad debe ser 1 (una fila = una placa)";
                 }
 
                 var repetidos = _filas
                     .Where(x => x.Ok)
-                    .GroupBy(x => $"{x.Codigo}|{(x.Placa ?? "").ToUpperInvariant()}|{(x.Serie ?? "").ToUpperInvariant()}")
+                    .GroupBy(x => (x.Placa ?? "").Trim().ToUpperInvariant())
                     .Where(g => g.Count() > 1);
 
                 foreach (var g in repetidos)
                     foreach (var f in g)
-                        f.Error = "Placa/serie repetida";
+                        f.Error = "Placa repetida";
+
+                if (_filas.Any(x => x.Ok))
+                {
+                    var existentes = await SaldoRepo.BuscarPlacasExistentesAsync(
+                        _filas.Where(x => x.Ok).Select(x => x.Placa!));
+
+                    foreach (var f in _filas.Where(x => x.Ok))
+                        if (existentes.Contains((f.Placa ?? "").Trim()))
+                            f.Error = "La placa ya existe en placas";
+                }
             }
         }
     }
@@ -634,7 +657,10 @@
                         Cantidad = f.Cantidad,
                         CostoUnitario = f.Costo,
                         Placa = f.Placa,
-                        Serie = f.Serie
+                        Serie = f.Serie,
+                        Modelo = f.Modelo,
+                        FechaAdquisicion = f.FechaAdquisicion,
+                        FechaEntrada = f.FechaEntrada
                     });
                 }
             }

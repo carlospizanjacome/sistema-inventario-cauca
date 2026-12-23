@@ -22,6 +22,9 @@ public interface IBienRepository
         int pagina = 1,
         int tamano = 25);
 
+    Task<ResultadoPaginado<Bien>> ObtenerEtiquetasQrAsync(FiltroBienDTO filtro, int pagina = 1, int tamano = 25);
+
+
     Task<IEnumerable<Bien>> ObtenerPorFuncionarioAsync(int funcionarioId);
 
     // Verificar si el bien tiene historia antes de eliminar

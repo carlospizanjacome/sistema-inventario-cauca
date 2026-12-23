@@ -69,6 +69,15 @@ public class ActaAperturaDetalleDTO
     /// <summary>Solo devolutivos.</summary>
     public string? Serie { get; set; }
 
+    /// <summary>Solo devolutivos.</summary>
+    public string? Modelo { get; set; }
+
+    /// <summary>Solo devolutivos.</summary>
+    public DateTime? FechaAdquisicion { get; set; }
+
+    /// <summary>Solo devolutivos.</summary>
+    public DateTime? FechaEntrada { get; set; }
+
     public int Orden { get; set; }
 
     public decimal ValorTotal => Math.Round(Cantidad * CostoUnitario, 2);
@@ -103,6 +112,12 @@ public class SaldoInicialLineaImportadaDTO
 
     /// <summary>Opcional; obligatorio para devolutivos.</summary>
     public string? Serie { get; set; }
+
+    public string? Modelo { get; set; }
+    public DateTime? FechaAdquisicion { get; set; }
+    public DateTime? FechaEntrada { get; set; }
+    public string? Periodo { get; set; }
+    public string? Estado { get; set; }
 
     public string? Descripcion { get; set; }
 }

@@ -103,15 +103,36 @@
                         <label>Categoría *</label>
                         <div class="input-icon">
                             <i class="bi bi-tags"></i>
-                            <select class="form-control" @onchange="OnCategoriaChange">
-                                <option value="">Seleccione categoría</option>
-                                @foreach (var cat in CategoriasDelTipo())
+                            <div class="cat-combo">
+                                <input type="text" class="form-control"
+                                       placeholder="Buscar categoría por código o nombre…"
+                                       value="@_categoriaTexto"
+                                       @onfocus="AbrirCategoria"
+                                       @oninput="OnCategoriaTextoInput"
+                                       @onblur="CerrarCategoria" />
+
+                                @if (_categoriaDropdownAbierto)
                                 {
-                                    <option value="@cat.Id" selected="@(bienDTO.CategoriaId == cat.Id)">
-                                        @(string.IsNullOrWhiteSpace(cat.CodigoGrupo) ? cat.Nombre : $"{cat.CodigoGrupo} · {cat.Nombre}")
-                                    </option>
+                                    <div class="cat-combo-lista">
+                                        @{
+                                            var cats = CategoriasFiltradas().ToList();
+                                        }
+                                        @if (cats.Count == 0)
+                                        {
+                                            <div class="cat-combo-vacio">Sin resultados</div>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var cat in cats)
+                                            {
+                                                <div class="cat-combo-item" @onclick="() => SeleccionarCategoria(cat)">
+                                                    @ResaltarTexto(FormatearCategoria(cat))
+                                                </div>
+                                            }
+                                        }
+                                    </div>
                                 }
-                            </select>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -389,6 +410,8 @@
 
     private string _textoCgnVisual = "Se asigna desde la categoría";
     private string? _codigoPrevio;
+    private string _categoriaTexto = string.Empty;
+    private bool _categoriaDropdownAbierto;
 
     private bool _hayFiltrosActivos =>
         !string.IsNullOrEmpty(_filtroTexto) ||
@@ -406,6 +429,61 @@
             .Where(c => string.Equals(c.TipoBien, bienDTO.TipoBien, StringComparison.OrdinalIgnoreCase))
             .OrderBy(c => c.CodigoGrupo)
             .ThenBy(c => c.Nombre);
+
+    private IEnumerable<Categoria> CategoriasFiltradas()
+        => CategoriasDelTipo()
+            .Where(c => string.IsNullOrWhiteSpace(_categoriaTexto)
+                        || (c.Nombre ?? "").Contains(_categoriaTexto, StringComparison.OrdinalIgnoreCase)
+                        || (c.CodigoGrupo ?? "").Contains(_categoriaTexto, StringComparison.OrdinalIgnoreCase));
+
+    private static string FormatearCategoria(Categoria c)
+        => string.IsNullOrWhiteSpace(c.CodigoGrupo) ? c.Nombre : $"{c.CodigoGrupo} · {c.Nombre}";
+
+    private RenderFragment ResaltarTexto(string texto) => builder =>
+    {
+        if (string.IsNullOrEmpty(texto) || string.IsNullOrWhiteSpace(_categoriaTexto))
+        {
+            builder.AddContent(0, texto ?? "");
+            return;
+        }
+
+        var filtro = _categoriaTexto.Trim();
+        var idx = texto.IndexOf(filtro, StringComparison.OrdinalIgnoreCase);
+
+        if (idx < 0)
+        {
+            builder.AddContent(0, texto);
+            return;
+        }
+
+        builder.AddContent(0, texto[..idx]);
+        builder.OpenElement(1, "mark");
+        builder.AddAttribute(2, "class", "cat-combo-match");
+        builder.AddContent(3, texto.Substring(idx, filtro.Length));
+        builder.CloseElement();
+        builder.AddContent(4, texto[(idx + filtro.Length)..]);
+    };
+
+    private void AbrirCategoria() => _categoriaDropdownAbierto = true;
+
+    private void OnCategoriaTextoInput(ChangeEventArgs e)
+    {
+        _categoriaTexto = e.Value?.ToString() ?? "";
+        _categoriaDropdownAbierto = true;
+    }
+
+    private async Task CerrarCategoria()
+    {
+        await Task.Delay(200);
+        _categoriaDropdownAbierto = false;
+        StateHasChanged();
+    }
+
+    private async Task SeleccionarCategoria(Categoria cat)
+    {
+        _categoriaDropdownAbierto = false;
+        await OnCategoriaChange(new ChangeEventArgs { Value = cat.Id.ToString() });
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -447,6 +525,8 @@
         _mostrarFormulario = true;
         _mostrarFiltros = false;
         _textoCgnVisual = "Se asigna desde la categoría";
+        _categoriaTexto = string.Empty;
+        _categoriaDropdownAbierto = false;
     }
 
     private void CerrarFormulario()
@@ -458,6 +538,8 @@
         _bienAntesDeEditar = null;
         _codigoPrevio = null;
         _textoCgnVisual = "Se asigna desde la categoría";
+        _categoriaTexto = string.Empty;
+        _categoriaDropdownAbierto = false;
         StateHasChanged();
     }
 
@@ -483,6 +565,8 @@
         bienDTO.VidaUtilId = null;
         _codigoPrevio = null;
         _textoCgnVisual = "Se asigna desde la categoría";
+        _categoriaTexto = string.Empty;
+        _categoriaDropdownAbierto = false;
         StateHasChanged();
     }
 
@@ -495,6 +579,8 @@
 
             if (catSeleccionada != null)
             {
+                _categoriaTexto = FormatearCategoria(catSeleccionada);
+
                 if (!string.IsNullOrWhiteSpace(catSeleccionada.TipoBien))
                     bienDTO.TipoBien = catSeleccionada.TipoBien!;
 
@@ -522,6 +608,10 @@
 
                 _codigoPrevio = await BienRepository.GenerarCodigoArticuloAsync(catId);
             }
+            else
+            {
+                _categoriaTexto = string.Empty;
+            }
         }
         else
         {
@@ -529,6 +619,7 @@
             bienDTO.VidaUtilId = null;
             _codigoPrevio = null;
             _textoCgnVisual = "Se asigna desde la categoría";
+            _categoriaTexto = string.Empty;
         }
 
         StateHasChanged();
@@ -741,6 +832,8 @@
             CodigoBarras = bien.CodigoBarras,
             Observaciones = bien.Observaciones
         };
+
+        _categoriaTexto = string.Empty;
 
         if (bienDTO.CategoriaId is > 0)
             _ = OnCategoriaChange(new ChangeEventArgs { Value = bienDTO.CategoriaId.ToString() });

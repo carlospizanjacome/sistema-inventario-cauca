@@ -34,4 +34,6 @@ public interface IEntradaRepository
     Task<IReadOnlyList<EntradaDetalleDTO>> BuscarBienesPorCodigosAsync(IEnumerable<string> codigos);
     Task<IReadOnlyList<EntradaDetalleDTO>> BuscarBienesPorSufijoAsync(string sufijo, int limite = 10);
     Task<int> ImportarLineasAsync(int entradaId, IEnumerable<EntradaDetalleDTO> lineas);
+    Task<List<PlacaEntradaDTO>> ObtenerPlacasDeEntradaAsync(int entradaId);
+
 }

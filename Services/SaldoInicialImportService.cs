@@ -72,9 +72,14 @@ public class SaldoInicialImportService
 
         int colCodigo = BuscarColumna(norm, "codigo", "cod", "codigo inventario");
         int colCantidad = BuscarColumna(norm, "cantidad", "cant");
-        int colCosto = BuscarColumna(norm, "costo unitario", "costo_unitario", "costo", "valor unitario", "valor_unitario");
+        int colCosto = BuscarColumna(norm, "costo unitario", "costo_unitario", "costo", "valor unitario", "valor_unitario", "valor articulo", "valor_articulo");
         int colPlaca = BuscarColumna(norm, "placa");
         int colSerie = BuscarColumna(norm, "serie", "serial");
+        int colModelo = BuscarColumna(norm, "modelo");
+        int colFechaAdq = BuscarColumna(norm, "fecha adquisicion", "fecha_adquisicion");
+        int colFechaEnt = BuscarColumna(norm, "fecha entrada", "fecha_entrada");
+        int colPeriodo = BuscarColumna(norm, "periodo");
+        int colEstado = BuscarColumna(norm, "estado");
 
         if (colCodigo < 0 || colCantidad < 0 || colCosto < 0)
         {
@@ -92,6 +97,11 @@ public class SaldoInicialImportService
             var costo = ParseDecimal(Obtener(cols, colCosto));
             var placa = colPlaca >= 0 ? Obtener(cols, colPlaca) : null;
             var serie = colSerie >= 0 ? Obtener(cols, colSerie) : null;
+            var modelo = colModelo >= 0 ? Obtener(cols, colModelo) : null;
+            var fechaAdq = colFechaAdq >= 0 ? Obtener(cols, colFechaAdq) : null;
+            var fechaEnt = colFechaEnt >= 0 ? Obtener(cols, colFechaEnt) : null;
+            var periodo = colPeriodo >= 0 ? Obtener(cols, colPeriodo) : null;
+            var estado = colEstado >= 0 ? Obtener(cols, colEstado) : null;
 
             if (string.IsNullOrWhiteSpace(codigo))
             {
@@ -117,7 +127,12 @@ public class SaldoInicialImportService
                 Cantidad = cantidad,
                 CostoUnitario = costo,
                 Placa = string.IsNullOrWhiteSpace(placa) ? null : placa,
-                Serie = string.IsNullOrWhiteSpace(serie) ? null : serie
+                Serie = string.IsNullOrWhiteSpace(serie) ? null : serie,
+                Modelo = string.IsNullOrWhiteSpace(modelo) ? null : modelo,
+                FechaAdquisicion = ParseFecha(fechaAdq),
+                FechaEntrada = ParseFecha(fechaEnt),
+                Periodo = string.IsNullOrWhiteSpace(periodo) ? null : periodo,
+                Estado = string.IsNullOrWhiteSpace(estado) ? null : estado
             });
         }
 
@@ -176,9 +191,14 @@ public class SaldoInicialImportService
 
         int colCodigo = BuscarColumna(encabezados, "codigo", "cod", "codigo inventario");
         int colCantidad = BuscarColumna(encabezados, "cantidad", "cant");
-        int colCosto = BuscarColumna(encabezados, "costo unitario", "costo_unitario", "costo", "valor unitario", "valor_unitario");
+        int colCosto = BuscarColumna(encabezados, "costo unitario", "costo_unitario", "costo", "valor unitario", "valor_unitario", "valor articulo", "valor_articulo");
         int colPlaca = BuscarColumna(encabezados, "placa");
         int colSerie = BuscarColumna(encabezados, "serie", "serial");
+        int colModelo = BuscarColumna(encabezados, "modelo");
+        int colFechaAdq = BuscarColumna(encabezados, "fecha adquisicion", "fecha_adquisicion");
+        int colFechaEnt = BuscarColumna(encabezados, "fecha entrada", "fecha_entrada");
+        int colPeriodo = BuscarColumna(encabezados, "periodo");
+        int colEstado = BuscarColumna(encabezados, "estado");
 
         if (colCodigo < 0 || colCantidad < 0 || colCosto < 0)
         {
@@ -197,6 +217,11 @@ public class SaldoInicialImportService
             var costo = ParseDecimal(fila.Cell(colCosto + 1).GetFormattedString());
             var placa = colPlaca >= 0 ? fila.Cell(colPlaca + 1).GetFormattedString().Trim() : null;
             var serie = colSerie >= 0 ? fila.Cell(colSerie + 1).GetFormattedString().Trim() : null;
+            var modelo = colModelo >= 0 ? fila.Cell(colModelo + 1).GetFormattedString().Trim() : null;
+            var fechaAdq = colFechaAdq >= 0 ? fila.Cell(colFechaAdq + 1).GetFormattedString().Trim() : null;
+            var fechaEnt = colFechaEnt >= 0 ? fila.Cell(colFechaEnt + 1).GetFormattedString().Trim() : null;
+            var periodo = colPeriodo >= 0 ? fila.Cell(colPeriodo + 1).GetFormattedString().Trim() : null;
+            var estado = colEstado >= 0 ? fila.Cell(colEstado + 1).GetFormattedString().Trim() : null;
             var nroFila = fila.RowNumber();
 
             if (cantidad <= 0)
@@ -217,7 +242,12 @@ public class SaldoInicialImportService
                 Cantidad = cantidad,
                 CostoUnitario = costo,
                 Placa = string.IsNullOrWhiteSpace(placa) ? null : placa,
-                Serie = string.IsNullOrWhiteSpace(serie) ? null : serie
+                Serie = string.IsNullOrWhiteSpace(serie) ? null : serie,
+                Modelo = string.IsNullOrWhiteSpace(modelo) ? null : modelo,
+                FechaAdquisicion = ParseFecha(fechaAdq),
+                FechaEntrada = ParseFecha(fechaEnt),
+                Periodo = string.IsNullOrWhiteSpace(periodo) ? null : periodo,
+                Estado = string.IsNullOrWhiteSpace(estado) ? null : estado
             });
         }
 
@@ -298,6 +328,19 @@ public class SaldoInicialImportService
                 return i;
         }
         return -1;
+    }
+
+    private static DateTime? ParseFecha(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+
+        var t = s.Trim();
+        string[] fmts = { "MM/dd/yyyy HH:mm:ss", "MM/dd/yyyy H:mm:ss", "M/d/yyyy H:mm:ss", "MM/dd/yyyy", "M/d/yyyy" };
+
+        if (DateTime.TryParseExact(t, fmts, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            return d;
+
+        return DateTime.TryParse(t, CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : null;
     }
 
     private static decimal ParseDecimal(string? s)

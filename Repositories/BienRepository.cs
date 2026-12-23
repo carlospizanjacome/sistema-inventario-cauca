@@ -403,6 +403,70 @@ namespace Almacen.Repositories
             };
         }
 
+        public async Task<ResultadoPaginado<Bien>> ObtenerEtiquetasQrAsync(
+        FiltroBienDTO filtro, int pagina = 1, int tamano = 25)
+        {
+            if (pagina < 1) pagina = 1;
+            if (tamano < 1) tamano = 25;
+            if (tamano > 200) tamano = 200;
+
+            var (filtroBase, parametros) = ConstruirFiltros("b");
+            var condiciones = new List<string>();
+
+            if (!string.IsNullOrWhiteSpace(filtro.Texto))
+            {
+                condiciones.Add("(p.placa ILIKE @Texto OR b.nombre ILIKE @Texto OR b.codigo ILIKE @Texto)");
+                parametros.Add("Texto", $"%{filtro.Texto}%");
+            }
+            if (filtro.CategoriaId.HasValue)
+            {
+                condiciones.Add("b.categoria_id = @CategoriaId");
+                parametros.Add("CategoriaId", filtro.CategoriaId.Value);
+            }
+            if (filtro.Activo.HasValue)
+            {
+                condiciones.Add("b.activo = @Activo");
+                parametros.Add("Activo", filtro.Activo.Value);
+            }
+
+            var whereExtra = condiciones.Count > 0 ? " AND " + string.Join(" AND ", condiciones) : "";
+
+            parametros.Add("Tamano", tamano);
+            parametros.Add("Offset", (pagina - 1) * tamano);
+
+            var fromWhere = $@"
+        FROM placas p
+        JOIN bienes b ON b.id = p.bien_id
+        LEFT JOIN ubicaciones u ON u.id = p.bodega_id
+        WHERE b.tipo_bien = 'devolutivo' {filtroBase} {whereExtra}";
+
+            var sqlCount = $"SELECT COUNT(*) {fromWhere};";
+            var sqlData = $@"
+        SELECT p.id                AS Id,
+               p.placa             AS Codigo,
+               b.nombre            AS Nombre,
+               b.tipo_bien         AS TipoBien,
+               b.stock_actual      AS StockActual,
+               u.nombre            AS UbicacionNombre
+        {fromWhere}
+        ORDER BY p.placa
+        LIMIT @Tamano OFFSET @Offset;";
+
+            using var connection = Connection;
+            var total = await connection.ExecuteScalarAsync<int>(sqlCount, parametros);
+            var items = (await connection.QueryAsync<Bien>(sqlData, parametros)).ToList();
+
+            return new ResultadoPaginado<Bien>
+            {
+                Items = items,
+                TotalRegistros = total,
+                PaginaActual = pagina,
+                TamanoPagina = tamano
+            };
+        }
+
+
+
         [Obsolete("El responsable ya no vive en el artículo; se obtiene de asignaciones/salidas.")]
         public Task<IEnumerable<Bien>> ObtenerPorFuncionarioAsync(int funcionarioId)
             => Task.FromResult<IEnumerable<Bien>>(Enumerable.Empty<Bien>());

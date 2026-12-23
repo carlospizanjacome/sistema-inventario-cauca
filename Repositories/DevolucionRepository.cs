@@ -69,6 +69,7 @@ public class DevolucionRepository : IDevolucionRepository
             SELECT d.id                        AS SalidaDetalleId,
                    d.salida_id                 AS SalidaId,
                    d.bien_id                   AS BienId,
+                   d.placa_id                  AS PlacaId,
                    COALESCE(d.placa, '')       AS Placa,
                    COALESCE(d.descripcion, '') AS Elemento,
                    COALESCE(d.marca, '')       AS Marca,
@@ -206,6 +207,7 @@ public class DevolucionRepository : IDevolucionRepository
                    devolucion_id     AS DevolucionId,
                    salida_detalle_id AS SalidaDetalleId,
                    bien_id           AS BienId,
+                   placa_id          AS PlacaId,
                    placa,
                    elemento          AS Elemento,
                    marca,
@@ -412,7 +414,7 @@ public class DevolucionRepository : IDevolucionRepository
                 new { EstadoAprobado = est.Aprobado, N = n, Anio = anio, Id = id }, tx);
 
             // Marcar devueltas las líneas del A22 que quedaron completas.
-            // Sin stock ni kardex: el devolutivo NO vuelve a bodega.
+            // Sin stock ni kardex: la existencia devolutiva se maneja por placas.
             await cn.ExecuteAsync(@"
                 UPDATE salidas_detalle sd
                    SET devuelto = true,
@@ -429,6 +431,43 @@ public class DevolucionRepository : IDevolucionRepository
                           AND UPPER(dv2.estado) = UPPER(@EstadoAprobado)
                           AND NOT COALESCE(dv2.anulada, false)), 0);",
                 new { Id = id, EstadoAprobado = est.Aprobado }, tx);
+
+            // ── Placas: en_custodia → devuelta ──
+            var sinPlaca = await cn.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(*) FROM devoluciones_detalle
+                WHERE devolucion_id = @Id AND placa_id IS NULL;", new { Id = id }, tx);
+
+            if (sinPlaca > 0)
+                throw new InvalidOperationException(
+                    "La devolución tiene líneas sin placa_id; elimínelas y vuelva a registrarlas.");
+
+            var placasA23 = (await cn.QueryAsync<PlacaEstadoA23>(@"
+                SELECT p.id AS Id, p.placa AS Placa, p.estado AS Estado
+                FROM devoluciones_detalle dd
+                JOIN placas p ON p.id = dd.placa_id
+                WHERE dd.devolucion_id = @Id
+                ORDER BY p.placa
+                FOR UPDATE OF p;", new { Id = id }, tx)).ToList();
+
+            var noCustodia = placasA23
+                .Where(x => !string.Equals(x.Estado, "en_custodia", StringComparison.OrdinalIgnoreCase))
+                .Select(x => $"{x.Placa} ({x.Estado})")
+                .ToList();
+
+            if (noCustodia.Count > 0)
+                throw new InvalidOperationException(
+                    "No se puede aprobar: estas placas no están en custodia: " + string.Join("; ", noCustodia) + ".");
+
+            await cn.ExecuteAsync(@"
+                UPDATE placas
+                   SET estado = 'devuelta',
+                       updated_at = NOW()
+                 WHERE id IN (
+                        SELECT placa_id
+                        FROM devoluciones_detalle
+                        WHERE devolucion_id = @Id
+                          AND placa_id IS NOT NULL);",
+                new { Id = id }, tx);
 
             await tx.CommitAsync();
             return n;
@@ -484,6 +523,19 @@ public class DevolucionRepository : IDevolucionRepository
                               AND NOT COALESCE(dv2.anulada, false)
                               AND dv2.id <> @Id), 0);",
                     new { Id = id, EstadoAprobado = est.Aprobado }, tx);
+
+                // ── Placas: devuelta → en_custodia ──
+                await cn.ExecuteAsync(@"
+                    UPDATE placas p
+                       SET estado = 'en_custodia',
+                           updated_at = NOW()
+                     WHERE p.id IN (
+                            SELECT dd.placa_id
+                            FROM devoluciones_detalle dd
+                            WHERE dd.devolucion_id = @Id
+                              AND dd.placa_id IS NOT NULL)
+                       AND p.estado = 'devuelta';",
+                    new { Id = id }, tx);
             }
 
             await cn.ExecuteAsync(@"
@@ -651,10 +703,11 @@ public class DevolucionRepository : IDevolucionRepository
         const string sql = @"
             INSERT INTO devoluciones_detalle
               (devolucion_id, salida_detalle_id, bien_id, placa, elemento, marca, serie,
-               especificaciones, cantidad, valor_unitario, estado_fisico)
+               especificaciones, cantidad, valor_unitario, estado_fisico, placa_id)
             VALUES
               (@DevolucionId, @SalidaDetalleId, @BienId, @Placa, @Elemento, @Marca, @Serie,
-               @Especificaciones, @Cantidad, @ValorUnitario, @EstadoFisico);";
+               @Especificaciones, @Cantidad, @ValorUnitario, @EstadoFisico,
+               (SELECT sd.placa_id FROM salidas_detalle sd WHERE sd.id = @SalidaDetalleId));";
 
         foreach (var l in lineas)
         {
@@ -682,5 +735,12 @@ public class DevolucionRepository : IDevolucionRepository
         public int? Anio { get; set; }
         public DateTime Fecha { get; set; }
         public int SalidaId { get; set; }
+    }
+
+    private sealed class PlacaEstadoA23
+    {
+        public int Id { get; set; }
+        public string Placa { get; set; } = "";
+        public string Estado { get; set; } = "";
     }
 }

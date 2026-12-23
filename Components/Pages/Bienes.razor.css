@@ -1005,3 +1005,49 @@
     .badge-sede i {
         color: #7C8899 !important;
     }
+
+.cat-combo {
+    position: relative;
+}
+
+    .cat-combo .form-control {
+        width: 100%;
+    }
+
+.cat-combo-lista {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 1050;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.15);
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 2px;
+    font-size: 13px;
+}
+
+.cat-combo-item {
+    padding: 6px 10px;
+    cursor: pointer;
+}
+
+    .cat-combo-item:hover {
+        background: #eef4ff;
+    }
+
+.cat-combo-vacio {
+    padding: 8px 10px;
+    color: #6b7280;
+    font-size: 13px;
+}
+.cat-combo-match {
+    background: #fff3a3;
+    color: inherit;
+    padding: 0 1px;
+    border-radius: 2px;
+    font-weight: 600;
+}

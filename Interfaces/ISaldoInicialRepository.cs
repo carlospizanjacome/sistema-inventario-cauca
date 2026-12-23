@@ -13,6 +13,8 @@ public interface ISaldoInicialRepository
     Task AprobarAsync(int id);
     Task AnularAsync(int id, string motivo);
     Task<List<BienActaDTO>> BuscarBienesPorCodigosAsync(IEnumerable<string> codigos);
+    Task<HashSet<string>> BuscarPlacasExistentesAsync(IEnumerable<string> placas);
+
 
     // ← ahora recibe el tipo: null = todos, "consumo" o "devolutivo"
     Task<ResultadoPaginado<EntradaDetalleDTO>> BuscarArticulosAsync(

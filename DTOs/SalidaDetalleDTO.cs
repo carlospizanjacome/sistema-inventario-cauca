@@ -18,6 +18,7 @@ public class SalidaDetalleDTO
     public decimal ValorTotal { get; set; }
     public int Orden { get; set; }
 
+    public int? PlacaId { get; set; }
     public string? Placa { get; set; }
     public string? Serie { get; set; }
     public string? Marca { get; set; }

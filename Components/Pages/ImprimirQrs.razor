@@ -10,13 +10,11 @@
 @using Microsoft.JSInterop
 
 @inject IBienRepository BienRepo
-@inject ICategoriaRepository CategoriaRepo
 @inject QrService Qr
 @inject IJSRuntime JS
 @inject SeguridadService Seguridad
 @inject NavigationManager Navigation
 @inject ToastService Toast
-@inject UsuarioSesionService Sesion
 
 <PageTitle>Imprimir QRs · Alcaldía de Popayán</PageTitle>
 
@@ -24,70 +22,45 @@
     <div class="page-header">
         <div>
             <h1><i class="bi bi-qr-code"></i> Generación de QRs</h1>
-            <p class="subtitle">Imprime etiquetas QR para pegar en los bienes de la entidad</p>
+            <p class="subtitle">Imprime etiquetas QR de las placas de los bienes devolutivos</p>
         </div>
-        <button class="btn-imprimir" @onclick="Imprimir" disabled="@_cargando">
-            <i class="bi bi-printer-fill"></i>
-            Imprimir etiquetas
-        </button>
+        <div class="acciones-qr">
+            <button class="btn-imprimir" @onclick="AbrirModal">
+                <i class="bi bi-check2-square"></i> Seleccionar placas
+            </button>
+            <button class="btn-imprimir" @onclick="Imprimir" disabled="@(_seleccionadas.Count == 0)">
+                <i class="bi bi-printer-fill"></i> Imprimir etiquetas
+            </button>
+        </div>
     </div>
 
-    <!-- Filtros -->
     <div class="filtros-card">
-        <div class="filtro-field">
-            <label>Categoría</label>
-            <select @bind="_filtroCategoriaId" @bind:after="AplicarFiltros">
-                <option value="">Todas</option>
-                @foreach (var c in _categorias)
-                {
-                    <option value="@c.Id">@c.Nombre</option>
-                }
-            </select>
-        </div>
-        <div class="filtro-field">
-            <label>Tipo</label>
-            <select @bind="_filtroTipo" @bind:after="AplicarFiltros">
-                <option value="">Todos</option>
-                <option value="devolutivo">Devolutivo</option>
-                <option value="consumo">Consumo</option>
-            </select>
-        </div>
-        <div class="filtro-field">
-            <label>Buscar</label>
-            <input type="text" placeholder="Código o nombre…" @bind="_filtroTexto" @bind:event="oninput" @bind:after="BuscarConDebounce" />
-        </div>
-        <div class="filtro-field">
-            <label>Incluir inactivos</label>
-            <input type="checkbox" @bind="_incluirInactivos" @bind:after="AplicarFiltros" />
-        </div>
         <div class="filtro-info">
-            <strong>@(_pagina?.TotalRegistros ?? 0)</strong> bienes seleccionados
+            <strong>@_seleccionadas.Count</strong> placas seleccionadas
         </div>
+        @if (_seleccionadas.Count > 0)
+        {
+            <button class="btn-limpiar" @onclick="LimpiarSeleccion">
+                <i class="bi bi-x-lg"></i> Limpiar selección
+            </button>
+        }
     </div>
 </div>
 
-<!-- Área de impresión: etiquetas -->
 <div class="qr-print-area">
-    @if (_cargando)
-    {
-        <div class="loading no-print">
-            <div class="spinner"></div>
-            <p>Cargando bienes…</p>
-        </div>
-    }
-    else if (_pagina is null || !_pagina.Items.Any())
+    @if (_seleccionadas.Count == 0)
     {
         <div class="empty no-print">
             <i class="bi bi-inbox"></i>
-            <p>No hay bienes para imprimir con los filtros seleccionados.</p>
+            <p>No hay placas seleccionadas. Use «Seleccionar placas».</p>
         </div>
     }
     else
     {
         <div class="etiquetas-grid">
-            @foreach (var b in _pagina.Items)
+            @foreach (var b in _seleccionadas)
             {
-                <div class="etiqueta">
+                <div class="etiqueta" @key="b.Codigo">
                     <img src="@Qr.GenerarDataUri(b.Codigo, 180)" alt="QR @b.Codigo" />
                     <div class="etiqueta-info">
                         <div class="etiqueta-codigo">@b.Codigo</div>
@@ -105,121 +78,176 @@
     }
 </div>
 
-<!-- PAGINADOR -->
-@if (_pagina is not null && _pagina.TotalRegistros > 0)
+@if (_modalAbierto)
 {
-    <div class="paginador no-print">
-        <Paginador T="Bien"
-                   Resultado="_pagina"
-                   OnCambioPagina="CambioPagina"
-                   OnCambioTamano="CambioTamano" />
+    <div class="qr-modal-backdrop" @onclick="CerrarModal"></div>
+    <div class="qr-modal">
+        <div class="qr-modal-header">
+            <h3><i class="bi bi-check2-square"></i> Seleccionar placas</h3>
+            <button class="qr-modal-close" @onclick="CerrarModal" title="Cerrar"><i class="bi bi-x-lg"></i></button>
+        </div>
+
+        <div class="qr-modal-buscar">
+            <i class="bi bi-search"></i>
+            <input type="text" placeholder="Placa o nombre…"
+                   @bind="_buscarModal" @bind:event="oninput" @bind:after="BuscarModalDebounce" />
+        </div>
+
+        <label class="qr-modal-todos">
+            <input type="checkbox" checked="@TodosDePaginaMarcados"
+                   @onchange="e => TogglePagina(e.Value is bool v && v)" />
+            Seleccionar las de esta página
+        </label>
+
+        <div class="qr-modal-lista">
+            @if (_resultadoModal is null || !_resultadoModal.Items.Any())
+            {
+                <div class="qr-modal-vacio">Sin resultados.</div>
+            }
+            else
+            {
+                @foreach (var p in _resultadoModal.Items)
+                {
+                    <label class="qr-modal-fila" @key="p.Codigo">
+                        <input type="checkbox"
+                               checked="@_seleccionModal.Contains(p.Codigo)"
+                               @onchange="e => ToggleSeleccion(p.Codigo, e.Value is bool v && v)" />
+                        <span class="qr-modal-placa">@p.Codigo</span>
+                        <span class="qr-modal-nombre">@p.Nombre</span>
+                        <span class="qr-modal-ubic">@p.UbicacionNombre</span>
+                    </label>
+                }
+            }
+        </div>
+
+        <div class="qr-modal-pag">
+            <button disabled="@(_paginaModal <= 1)" @onclick="() => IrPaginaModal(_paginaModal - 1)">‹</button>
+            <span>Página @_paginaModal de @TotalPaginasModal</span>
+            <button disabled="@(_paginaModal >= TotalPaginasModal)" @onclick="() => IrPaginaModal(_paginaModal + 1)">›</button>
+            <span class="qr-modal-total">@(_resultadoModal?.TotalRegistros ?? 0) placas</span>
+        </div>
+
+        <div class="qr-modal-pie">
+            <span><strong>@_seleccionModal.Count</strong> seleccionadas</span>
+            <button class="btn-cancelar" @onclick="CerrarModal">Cancelar</button>
+            <button class="btn-aplicar" @onclick="AplicarSeleccion" disabled="@(_seleccionModal.Count == 0)">Aplicar (@_seleccionModal.Count)</button>
+
+        </div>
     </div>
 }
 
 @code {
-    private ResultadoPaginado<Bien>? _pagina;
-    private List<Categoria> _categorias = new();
-    private bool _cargando = true;
+    private const int TamanoModal = 50;
 
-    private int? _filtroCategoriaId;
-    private string? _filtroTipo;
-    private string _filtroTexto = string.Empty;
-    private bool _incluirInactivos = false;
+    private List<Bien> _seleccionadas = new();
+    private HashSet<string> _seleccionModal = new();
+    private Dictionary<string, Bien> _cacheModal = new();
+    private ResultadoPaginado<Bien>? _resultadoModal;
+    private bool _modalAbierto;
+    private string _buscarModal = string.Empty;
+    private int _paginaModal = 1;
     private CancellationTokenSource? _debounceCts;
 
-    private int _paginaActual = 1;
-    private int _tamanoPagina = 24;
+    private int TotalPaginasModal =>
+        Math.Max(1, (int)Math.Ceiling((_resultadoModal?.TotalRegistros ?? 0) / (double)TamanoModal));
+
+    private bool TodosDePaginaMarcados
+    {
+        get
+        {
+            var items = _resultadoModal?.Items?.ToList() ?? new List<Bien>();
+            return items.Count > 0 && items.All(x => _seleccionModal.Contains(x.Codigo));
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         if (!await Seguridad.TienePermisoAsync("bienes.ver"))
-        {
             Navigation.NavigateTo("/");
-            return;
-        }
+    }
 
+    private async Task AbrirModal()
+    {
+        _modalAbierto = true;
+        _paginaModal = 1;
+        _buscarModal = string.Empty;
+        _seleccionModal = _seleccionadas.Select(x => x.Codigo).ToHashSet();
+        await CargarModal();
+    }
+
+    private void CerrarModal() => _modalAbierto = false;
+
+    private async Task CargarModal()
+    {
         try
         {
-            _categorias = (await CategoriaRepo.ObtenerTodosAsync()).ToList();
-            await CargarBienes();
+            _resultadoModal = await BienRepo.ObtenerEtiquetasQrAsync(
+                new FiltroBienDTO { Texto = string.IsNullOrWhiteSpace(_buscarModal) ? null : _buscarModal },
+                _paginaModal, TamanoModal);
+
+            foreach (var it in _resultadoModal.Items)
+                _cacheModal[it.Codigo] = it;
         }
         catch (Exception ex)
         {
-            Toast.Error($"Error al cargar: {ex.Message}");
+            Toast.Error($"Error al cargar placas: {ex.Message}");
         }
-        finally
-        {
-            _cargando = false;
-            StateHasChanged();
-        }
-    }
-
-    private async Task CargarBienes()
-    {
-        _cargando = true;
         StateHasChanged();
-
-        try
-        {
-            bool? activo = _incluirInactivos ? null : true;
-
-            _pagina = await BienRepo.ObtenerPaginadoConFiltrosAsync(
-                new FiltroBienDTO
-                {
-                    Texto = string.IsNullOrWhiteSpace(_filtroTexto) ? null : _filtroTexto,
-                    CategoriaId = _filtroCategoriaId,
-                    TipoBien = string.IsNullOrWhiteSpace(_filtroTipo) ? null : _filtroTipo,
-                    Activo = activo,
-                    DependenciaId = Sesion.VeTodasLasDependencias ? null : Sesion.DependenciaId
-                },
-                _paginaActual,
-                _tamanoPagina);
-        }
-        catch (Exception ex)
-        {
-            Toast.Error($"Error al cargar bienes: {ex.Message}");
-        }
-        finally
-        {
-            _cargando = false;
-            StateHasChanged();
-        }
     }
 
-    private async Task AplicarFiltros()
-    {
-        _paginaActual = 1;
-        await CargarBienes();
-    }
-
-    private async Task BuscarConDebounce()
+    private async Task BuscarModalDebounce()
     {
         _debounceCts?.Cancel();
         _debounceCts = new CancellationTokenSource();
         var token = _debounceCts.Token;
-
         try
         {
             await Task.Delay(350, token);
             if (token.IsCancellationRequested) return;
-
-            _paginaActual = 1;
-            await CargarBienes();
+            _paginaModal = 1;
+            await CargarModal();
         }
         catch (TaskCanceledException) { }
     }
 
-    private async Task CambioPagina(int nuevaPagina)
+    private async Task IrPaginaModal(int p)
     {
-        _paginaActual = nuevaPagina;
-        await CargarBienes();
+        _paginaModal = Math.Min(Math.Max(1, p), TotalPaginasModal);
+        await CargarModal();
     }
 
-    private async Task CambioTamano(int nuevoTamano)
+    private void ToggleSeleccion(string codigo, bool marcado)
     {
-        _tamanoPagina = nuevoTamano;
-        _paginaActual = 1;
-        await CargarBienes();
+        if (marcado) _seleccionModal.Add(codigo);
+        else _seleccionModal.Remove(codigo);
+    }
+
+    private void TogglePagina(bool marcar)
+    {
+        if (_resultadoModal is null) return;
+        foreach (var it in _resultadoModal.Items)
+        {
+            if (marcar) _seleccionModal.Add(it.Codigo);
+            else _seleccionModal.Remove(it.Codigo);
+        }
+    }
+
+    private void AplicarSeleccion()
+    {
+        _seleccionadas = _seleccionModal
+            .Select(c => _cacheModal.TryGetValue(c, out var b) ? b : null)
+            .Where(b => b is not null)
+            .Select(b => b!)
+            .OrderBy(b => b.Codigo)
+            .ToList();
+
+        _modalAbierto = false;
+    }
+
+    private void LimpiarSeleccion()
+    {
+        _seleccionadas = new();
+        _seleccionModal.Clear();
     }
 
     private async Task Imprimir()
